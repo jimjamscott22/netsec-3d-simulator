@@ -1,0 +1,30 @@
+{
+  "id": "sqli_login",
+  "kind": "sqli",
+  "service": "http",
+  "route": "/login.php",
+  "region": {
+    "file": "/var/www/login.php",
+    "first_line": 4,
+    "last_line": 5
+  },
+  "accept": [
+    "\\$res=\\$db->prepare\\(([\"'])SELECT \\* FROM users WHERE name = \\?\\1\\);\\$res->execute\\((\\[\\$user\\]|array\\(\\$user\\))\\);"
+  ],
+  "accept_fixtures": [
+    "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute([$user]);",
+    "$res = $db->prepare( 'SELECT * FROM users WHERE name = ?' ); // safe\n$res->execute(array($user));"
+  ],
+  "reject_fixtures": [
+    "$q = \"SELECT * FROM users WHERE name = '$user'\";\n$res = $db->query($q);",
+    "$q = \"SE\" . \"LECT * FROM users WHERE name = '\" . $user . \"'\";\n$res = $db->prepare($q);\n$d = $db->prepare(\"?\");\n$d->execute([$user]);",
+    ""
+  ],
+  "hint": "Use a prepared statement with a ? placeholder, then pass $user to execute().",
+  "exploit": {
+    "param": "user",
+    "payload": "' OR '1'='1",
+    "vulnerable_body": "Welcome, admin!",
+    "patched_body": "Login failed."
+  }
+}

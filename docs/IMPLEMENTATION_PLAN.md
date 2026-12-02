@@ -546,12 +546,19 @@ fails.
     `DeviceView.services()` copies only `id`, `port` and `root`. `Sim` wraps
     `read_file`, `patch_views`, `write_patch` and re-emits `patch_applied`.
     The loader still rejects `files`/`vulns`/`services` until 3.3.
-- [ ] **3.2 Patch matcher** (`sim/web/patch_matcher.gd`): normalization
+- [x] **3.2 Patch matcher** (`sim/web/patch_matcher.gd`): normalization
   (strip comments and whitespace outside string literals) + anchored
   full-match against `accept` regexes.
   *Tests:* normalization keeps string contents; comment markers inside
   strings are kept; full match only (extra statements fail); every
   `accept_fixtures` / `reject_fixtures` entry in SPEC §7.5 behaves as listed.
+  - Done: `PatchMatcher.normalize`, `is_accepted` and `compile` (anchors with
+    `\A(?:…)\z`, and the bare pattern must compile too, so `a)|(b` can't slip
+    out of the anchors). Backslash escapes inside strings are honoured; an
+    unterminated string is kept and an unterminated block comment dropped.
+    Whitespace goes even between words (`return $x` → `return$x`), so accept
+    patterns are written without it, as the SPEC's are. The SPEC's `sqli_login`
+    vuln is copied verbatim to `tests/web/fixtures/spec_sqli_login_vuln.json`.
 - [ ] **3.3 Schema + validator** for `files`, `services`, `vulns`
   (SPEC §7.5): compile regexes; region inside the file; reject a scenario
   whose region starts accepted, whose accept fixture fails, or whose reject

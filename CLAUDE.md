@@ -60,7 +60,9 @@ it stays unticked until a human does the new-player run and the lowest-spec
 performance check, like 1.33. M3 is under way: server source files and patch
 regions (`sim/web/`: `SourceFile`, `Vuln`, `PatchView`; `NetworkSim.read_file`,
 `patch_views`, `write_patch`, `patch_rev`, the `patch_applied` signal and
-`DeviceView.services()`, task 3.1) are done. The patch matcher (task 3.2) is next.
+`DeviceView.services()`, task 3.1) and the patch matcher (`PatchMatcher`,
+task 3.2) are done. The `files`/`services`/`vulns` schema and validator (task
+3.3) is next.
 
 ## Source of truth (read before working)
 
