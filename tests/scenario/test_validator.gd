@@ -456,14 +456,13 @@ func test_a_host_has_no_interfaces_or_vlans() -> void:
 	assert_array(_with(["devices", PC_A, "config", "interfaces"], {})).is_equal(["devices[2].config.interfaces: unknown key"])
 
 
-func test_server_only_keys_say_when_they_arrive() -> void:
+func test_server_only_keys_are_fine_on_a_server_and_refused_on_a_host() -> void:
 	var errors: Array[String] = _edit(func(d: Dictionary) -> void:
-		d["devices"].append({"id": "SRV", "type": "server", "model": "server", "rack": "rack_a", "slot": 5, "config": {"files": {}, "vulns": []}})
+		d["devices"].append({"id": "SRV", "type": "server", "model": "server", "rack": "rack_a", "slot": 5, "config": {"files": {}, "services": [], "vulns": []}})
 	)
-	assert_array(errors).is_equal([
-		"devices[4].config.files: is not supported yet (arrives in M3)",
-		"devices[4].config.vulns: is not supported yet (arrives in M3)",
-	])
+	assert_array(errors).is_empty()
+	assert_array(_with(["devices", PC_A, "config", "files"], {})).is_equal(["devices[2].config.files: only servers have files"])
+	assert_array(_with(["devices", PC_A, "config", "vulns"], [])).is_equal(["devices[2].config.vulns: only servers have vulns"])
 
 
 # --- reserved ports ---------------------------------------------------------------
