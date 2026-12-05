@@ -61,8 +61,8 @@ performance check, like 1.33. M3 is under way: server source files and patch
 regions (`sim/web/`: `SourceFile`, `Vuln`, `PatchView`; `NetworkSim.read_file`,
 `patch_views`, `write_patch`, `patch_rev`, the `patch_applied` signal and
 `DeviceView.services()`, task 3.1) and the patch matcher (`PatchMatcher`,
-task 3.2) are done. The `files`/`services`/`vulns` schema and validator (task
-3.3) is next.
+task 3.2) and the `files`/`services`/`vulns` schema, validator and loader
+(task 3.3) are done. Simulated HTTP and the HTTP log (task 3.4) is next.
 
 ## Source of truth (read before working)
 

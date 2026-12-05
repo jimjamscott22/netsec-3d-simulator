@@ -12,7 +12,7 @@ against the file name.
 
 Keys and objective types that belong to a later milestone are rejected with
 `is not supported yet (arrives in M<n>)` until that milestone adds their rules:
-server `files`/`services`/`vulns` (M3), router/switch
+router/switch
 `users`/`domain_name`/`lines` and `ssh` objectives (M4), `no_ping` (M5), plus the
 `vuln_patched` and `exploit_test` objective types. Any other
 unknown key is an error, which catches typos.
@@ -23,7 +23,8 @@ unknown key is an error, which catches typos.
 `LoadResult` (`ok`, `errors`). A bad file changes nothing. A good one replaces
 the whole sim state: devices with their starting config (a router's physical
 ports start shut, hostname defaults to the id), start links (`locked` defaults
-to false), reserved ports, `spare_cables`, log files (read with `query_logs`) and the
+to false), reserved ports, `spare_cables`, log files (read with `query_logs`), server
+services, source files and vulns (read with `read_file` and `patch_views`) and the
 player's report (filed with `submit_report`, read with `report_view`). Loading
 emits no signals; the world reads `scenario_view()` (title, briefing, hints, each
 device's placement and ordered physical interface list, links, reserved ports,
@@ -82,7 +83,8 @@ options}` and `report_max_attempts()`; never objectives, report answers or
     `vlans`, `enable_secret`. (`users`, `domain_name`, `lines` arrive in M4.)
   - Host: `ip`, `mask`, `gateway`, and `locked` (default false; true means
     the player can't change the host's addressing). `ip` and `mask` come together.
-  - Server: as host, plus `files`, `services` and `vulns` (M3; see docs/SPEC.md §7.5).
+  - Server: as host, plus `files`, `services` and `vulns` (M3; see Patch
+    regions below and docs/SPEC.md §7.5). Hosts may not have them.
 - Interface names in the file may be short form; the loader normalizes them.
   Two spellings of one interface are an error.
 
@@ -270,11 +272,42 @@ once, the first time all pass. Loading signals nothing; reloading resets this.
 
 ## Patch regions (M3)
 
+A server's `config` may carry three more keys (full example in docs/SPEC.md §7.5):
+
+- `files`: an object of absolute path (no spaces, no trailing `/`) → the file's
+  text. A server's source files and its logs share one tree, so a source path
+  can't equal a log path on the same device or sit inside one (or contain one).
+- `services`: an array of `{id, port, root}`, all required. `id` is snake_case
+  and unique on the server, `port` an integer from 1 to 65535 not used by another
+  service on it, `root` an absolute directory path.
+- `vulns`: an array of vulns. Every key is required except `reject_fixtures`:
+  - `id`: snake_case, unique on the server (two servers may share a vuln id).
+  - `kind`: `sqli` or `xss`. `service`: a service id on the same server.
+    `route`: a path such as `/login.php`, with no spaces, query or fragment.
+  - `region`: `{file, first_line, last_line}`. `file` is one of the server's
+    `files`; the lines are 1-based and inclusive, `first_line <= last_line`, and
+    `last_line` is inside the starting file (a trailing newline only ends the
+    last line, so it adds none).
+  - `accept`: a non-empty array of regexes. Each must compile on its own and
+    inside the matcher's `\A(?:…)\z` anchors.
+  - `accept_fixtures` (at least one) must each be accepted, and
+    `reject_fixtures` (may be empty) must each be rejected, by `PatchMatcher`
+    (normalize, then full-match any `accept` pattern). The starting region text
+    must not already be accepted. These are checked only when every `accept`
+    pattern compiles.
+  - `hint`: non-empty text shown when a save is rejected.
+  - `exploit`: `{param, payload, vulnerable_body, patched_body}`, all non-empty
+    strings; `payload` is not blank, and the two bodies differ.
+
 Each vuln's region is a 1-based inclusive range in its starting file. A
 scenario may declare at most one patch region for each `(device, file)` pair;
-the loader rejects duplicate or overlapping ranges, including identical
-boundaries, and reports both vuln ids and the file path before state is built.
-Regions in different files are independent.
+the validator rejects a second region in the same file before state is built,
+whether its range is identical, overlapping or apart, and the error names both
+vuln ids and the file path. Regions in different files are independent.
+
+The loader stores each file as prefix + region + suffix (`SourceFile`) and
+copies only `{id, port, root}` of each service. Views never expose `files`,
+`vulns`, `accept` patterns, fixtures or `exploit` metadata.
 
 ## Hints
 

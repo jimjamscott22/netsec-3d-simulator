@@ -23,7 +23,16 @@ const TYPE_KINDS: Dictionary = {
 	"server": Device.Kind.SERVER,
 }
 const FUTURE_NET_CONFIG: Dictionary = {"users": "M4", "domain_name": "M4", "lines": "M4"}
-const FUTURE_SERVER_CONFIG: Dictionary = {"files": "M3", "services": "M3", "vulns": "M3"}
+const SERVER_KEYS: Array[String] = ["files", "services", "vulns"]
+const SERVICE_KEYS: Array[String] = ["id", "port", "root"]
+const VULN_KEYS: Array[String] = [
+	"id", "kind", "service", "route", "region", "accept", "accept_fixtures", "reject_fixtures",
+	"hint", "exploit",
+]
+const VULN_OPTIONAL_KEYS: Array[String] = ["reject_fixtures"]
+const VULN_KINDS: Array[String] = ["sqli", "xss"]
+const REGION_KEYS: Array[String] = ["file", "first_line", "last_line"]
+const EXPLOIT_KEYS: Array[String] = ["param", "payload", "vulnerable_body", "patched_body"]
 
 const LINK_KEYS: Array[String] = ["a", "b", "locked"]
 const OBJECTIVE_COMMON_KEYS: Array[String] = ["id", "type", "description", "order"]
@@ -51,6 +60,7 @@ static var _device_id: RegEx = _compile("^[A-Za-z0-9][A-Za-z0-9_-]*$")
 # \z, not $: PCRE's $ also matches before a trailing newline.
 static var _log_path: RegEx = _compile("^(/[^\\s/]+)+\\z")
 static var _geo_code: RegEx = _compile("^[A-Z]{2}\\z")
+static var _route: RegEx = _compile("^/[^\\s?#]*\\z")
 
 var _errors: Array[String] = []
 ## device id -> {type, model}; either is "" when that field was itself invalid.
@@ -63,6 +73,9 @@ var _log_lines: Dictionary = {}
 ## source device id -> {file path -> index of the log entry}, for the server
 ## shell's file tree: a path can't be both a file and a directory.
 var _log_paths: Dictionary = {}
+## server device id -> {source file path -> its JSON path}, for every valid
+## path, so a source file can be checked against that server's logs.
+var _source_paths: Dictionary = {}
 ## True once a log entry's own `source` or `file` is invalid. Evidence that then
 ## matches no log may have meant that one, so it is not flagged on top of it.
 var _log_identity_broken: bool = false
@@ -178,6 +191,7 @@ func _check_root(data: Variant, file_id: String) -> void:
 	if d.has("spare_cables"):
 		_expect_int(d["spare_cables"], "spare_cables", 0)
 	_check_logs(d)
+	_check_source_paths_against_logs()
 	_check_report(d)
 	_check_objectives(d)
 	_check_every_report_field_is_checked()
@@ -239,7 +253,7 @@ func _check_device(entry: Variant, path: String, placements: Dictionary) -> void
 			_err(_key(path, "hostname"), "must " + hn)
 	_check_placement(dev, path, type, id, placements)
 	if dev.has("config"):
-		_check_device_config(dev["config"], _key(path, "config"), type, model)
+		_check_device_config(dev["config"], _key(path, "config"), type, model, id)
 
 
 func _hostname_problem(value: Variant) -> String:
@@ -315,7 +329,8 @@ func _check_placement(dev: Dictionary, path: String, type: String, id: String, p
 # --- device config ---------------------------------------------------------------
 
 
-func _check_device_config(value: Variant, path: String, type: String, model: String) -> void:
+## `id` is "" when the device's own id is invalid.
+func _check_device_config(value: Variant, path: String, type: String, model: String, id: String) -> void:
 	if not _expect_dict(value, path):
 		return
 	var cfg: Dictionary = value
@@ -324,6 +339,8 @@ func _check_device_config(value: Variant, path: String, type: String, model: Str
 			_check_net_config(cfg, path, type, model)
 		"host", "server":
 			_check_host_config(cfg, path, type)
+			if type == "server":
+				_check_server_config(cfg, path, id)
 
 
 func _check_net_config(cfg: Dictionary, path: String, type: String, model: String) -> void:
@@ -446,7 +463,11 @@ func _check_routes(value: Variant, path: String) -> void:
 
 
 func _check_host_config(cfg: Dictionary, path: String, type: String) -> void:
-	_check_keys(cfg, path, ScenarioFields.HOST_FIELDS.keys(), FUTURE_SERVER_CONFIG if type == "server" else {})
+	_check_keys(cfg, path, ScenarioFields.HOST_FIELDS.keys() + SERVER_KEYS)
+	if type != "server":
+		for key in SERVER_KEYS:
+			if cfg.has(key):
+				_err(_key(path, key), "only servers have %s" % key)
 	for k: Variant in cfg:
 		var name: String = str(k)
 		if ScenarioFields.HOST_FIELDS.has(name):
@@ -455,6 +476,295 @@ func _check_host_config(cfg: Dictionary, path: String, type: String) -> void:
 				_err(_key(path, name), "must " + bad)
 	if cfg.has("ip") != cfg.has("mask"):
 		_err(path, "ip and mask must be given together")
+
+
+# --- server files, services and vulns (M3) ---------------------------------------
+
+
+func _check_server_config(cfg: Dictionary, path: String, id: String) -> void:
+	var files: Variant = _check_source_files(cfg, path, id)
+	var services: Variant = _check_services(cfg, path)
+	if cfg.has("vulns"):
+		_check_vulns(cfg["vulns"], _key(path, "vulns"), files, services)
+
+
+## Each valid path -> its text, or null when the text itself is invalid. Returns
+## null when `files` is not an object, so a vuln's region file is then not checked.
+func _check_source_files(cfg: Dictionary, path: String, id: String) -> Variant:
+	if not cfg.has("files"):
+		return {}
+	var fp: String = _key(path, "files")
+	if not _expect_dict(cfg["files"], fp):
+		return null
+	var files: Dictionary = cfg["files"]
+	var out: Dictionary = {}
+	for k: Variant in files:
+		var name: String = str(k)
+		var p: String = _key(fp, name)
+		if not k is String or _log_path.search(name) == null:
+			_err(p, "must be an absolute file path such as /var/www/login.php (no spaces)")
+			continue
+		if files[k] is String:
+			out[name] = files[k]
+		else:
+			_err(p, "must be the file's text (a string)")
+			out[name] = null
+		for other: String in out:
+			if other.begins_with(name + "/") or name.begins_with(other + "/"):
+				_err(p, 'clashes with "%s": a path cannot be both a file and a directory' % other)
+				break
+		if not id.is_empty():
+			_source_paths.get_or_add(id, {})[name] = p
+	return out
+
+
+## A server's source files and logs share one tree, as the shell lists them.
+func _check_source_paths_against_logs() -> void:
+	for id: String in _source_paths:
+		var logs: Dictionary = _log_paths.get(id, {})
+		var files: Dictionary = _source_paths[id]
+		for file: String in files:
+			for log: String in logs:
+				if log == file:
+					_err(files[file], 'same path as log "%s" (logs[%d])' % [log, logs[log]])
+					break
+				if log.begins_with(file + "/") or file.begins_with(log + "/"):
+					_err(files[file], 'clashes with log "%s" (logs[%d]): a path cannot be both a file and a directory' % [log, logs[log]])
+					break
+
+
+## The set of service ids, or null when the list is malformed or any service's
+## own id is invalid, so a vuln's `service` is then not checked.
+func _check_services(cfg: Dictionary, path: String) -> Variant:
+	if not cfg.has("services"):
+		return {}
+	var sp: String = _key(path, "services")
+	if not _expect_array(cfg["services"], sp):
+		return null
+	var list: Array = cfg["services"]
+	var ids: Dictionary = {}
+	var ports: Dictionary = {}  # port -> id of the service that has it
+	var ok: bool = true
+	for i in list.size():
+		var p: String = "%s[%d]" % [sp, i]
+		if not _expect_dict(list[i], p):
+			ok = false
+			continue
+		var svc: Dictionary = list[i]
+		_check_keys(svc, p, SERVICE_KEYS)
+		var id: String = ""
+		if _need(svc, "id", p):
+			var v: Variant = svc["id"]
+			if not v is String or _scenario_id.search(v) == null:
+				_err(_key(p, "id"), "must be snake_case (lowercase letters, digits and underscores, starting with a letter)")
+				ok = false
+			elif ids.has(v):
+				_err(_key(p, "id"), 'duplicate service id "%s"' % v)
+			else:
+				ids[v] = true
+				id = v
+		else:
+			ok = false
+		if _need(svc, "port", p):
+			var port: Variant = svc["port"]
+			if not ScenarioFields.is_int(port) or ScenarioFields.to_int(port) < 1 or ScenarioFields.to_int(port) > 65535:
+				_err(_key(p, "port"), "must be a port number from 1 to 65535")
+			elif ports.has(ScenarioFields.to_int(port)):
+				_err(_key(p, "port"), 'port %d is already used by service "%s"' % [ScenarioFields.to_int(port), ports[ScenarioFields.to_int(port)]])
+			else:
+				ports[ScenarioFields.to_int(port)] = id
+		if _need(svc, "root", p):
+			var root: Variant = svc["root"]
+			if not root is String or _log_path.search(root) == null:
+				_err(_key(p, "root"), "must be an absolute directory path such as /var/www (no spaces)")
+	return ids if ok else null
+
+
+## `files` and `services` are what _check_source_files and _check_services
+## returned (null: malformed, so references to them are not checked).
+func _check_vulns(value: Variant, path: String, files: Variant, services: Variant) -> void:
+	if not _expect_array(value, path):
+		return
+	var list: Array = value
+	var ids: Dictionary = {}
+	var regions: Dictionary = {}  # file path -> {id, first, last} of its one region
+	for i in list.size():
+		_check_vuln(list[i], "%s[%d]" % [path, i], files, services, ids, regions)
+
+
+func _check_vuln(entry: Variant, path: String, files: Variant, services: Variant, ids: Dictionary, regions: Dictionary) -> void:
+	if not _expect_dict(entry, path):
+		return
+	var vuln: Dictionary = entry
+	_check_keys(vuln, path, VULN_KEYS)
+	for key in VULN_KEYS:
+		if not VULN_OPTIONAL_KEYS.has(key):
+			_need(vuln, key, path)
+	var id: String = _check_vuln_id(vuln, path, ids)
+	if vuln.has("kind") and not (vuln["kind"] is String and VULN_KINDS.has(vuln["kind"])):
+		_err(_key(path, "kind"), "must be one of %s" % ", ".join(VULN_KINDS))
+	if vuln.has("service") and _expect_string(vuln["service"], _key(path, "service")):
+		if services != null and not (services as Dictionary).has(vuln["service"]):
+			_err(_key(path, "service"), 'unknown service "%s" on this server' % vuln["service"])
+	if vuln.has("route") and not (vuln["route"] is String and _route.search(vuln["route"]) != null):
+		_err(_key(path, "route"), "must be a path such as /login.php (no spaces, query or fragment)")
+	if vuln.has("hint"):
+		_expect_string(vuln["hint"], _key(path, "hint"))
+	if vuln.has("exploit"):
+		_check_exploit(vuln["exploit"], _key(path, "exploit"))
+	var accept: Variant = _check_accept(vuln, path)
+	_check_fixtures(vuln, path, "accept_fixtures", accept)
+	_check_fixtures(vuln, path, "reject_fixtures", accept)
+	var region: Dictionary = _check_region(vuln, path, files)
+	if region.is_empty() or _region_clashes(id, region, regions):
+		return
+	if accept != null and PatchMatcher.is_accepted(region["text"], accept):
+		_err(_key(path, "region"), "the starting code is already accepted as a fix")
+
+
+## The id if it is valid and not a repeat on this server, else "".
+func _check_vuln_id(vuln: Dictionary, path: String, ids: Dictionary) -> String:
+	if not vuln.has("id"):
+		return ""
+	var v: Variant = vuln["id"]
+	var p: String = _key(path, "id")
+	if not v is String or _scenario_id.search(v) == null:
+		_err(p, "must be snake_case (lowercase letters, digits and underscores, starting with a letter)")
+		return ""
+	if ids.has(v):
+		_err(p, 'duplicate vuln id "%s"' % v)
+		return ""
+	ids[v] = true
+	return v
+
+
+func _check_exploit(value: Variant, path: String) -> void:
+	if not _expect_dict(value, path):
+		return
+	var exploit: Dictionary = value
+	_check_keys(exploit, path, EXPLOIT_KEYS)
+	var good: Dictionary = {}
+	for key in EXPLOIT_KEYS:
+		var p: String = _key(path, key)
+		if not _need(exploit, key, path) or not _expect_string(exploit[key], p):
+			continue
+		if key == "payload" and (exploit[key] as String).strip_edges().is_empty():
+			_err(p, "must not be blank")
+			continue
+		good[key] = exploit[key]
+	if good.has("vulnerable_body") and good.get("patched_body") == good["vulnerable_body"]:
+		_err(_key(path, "patched_body"), "must differ from vulnerable_body")
+
+
+## The patterns when every one is a non-empty string that compiles, else null,
+## so the fixtures and the starting region are then not judged.
+func _check_accept(vuln: Dictionary, path: String) -> Variant:
+	if not vuln.has("accept"):
+		return null
+	var p: String = _key(path, "accept")
+	if not _expect_array(vuln["accept"], p):
+		return null
+	var list: Array = vuln["accept"]
+	if list.is_empty():
+		_err(p, "needs at least one pattern")
+		return null
+	var out: Array[String] = []
+	var ok: bool = true
+	for i in list.size():
+		var ip: String = "%s[%d]" % [p, i]
+		if not _expect_string(list[i], ip):
+			ok = false
+		elif PatchMatcher.compile(list[i]) == null:
+			_err(ip, "does not compile as a regular expression")
+			ok = false
+		else:
+			out.append(list[i])
+	return out if ok else null
+
+
+## Every `accept_fixtures` entry must be accepted and every `reject_fixtures`
+## entry rejected. `accept` is null when the patterns are unusable.
+func _check_fixtures(vuln: Dictionary, path: String, key: String, accept: Variant) -> void:
+	if not vuln.has(key):
+		return
+	var p: String = _key(path, key)
+	if not _expect_array(vuln[key], p):
+		return
+	var list: Array = vuln[key]
+	var must_accept: bool = key == "accept_fixtures"
+	if must_accept and list.is_empty():
+		_err(p, "needs at least one fixture")
+	for i in list.size():
+		var ip: String = "%s[%d]" % [p, i]
+		if not list[i] is String:
+			_err(ip, "must be a string")
+			continue
+		if accept == null:
+			continue
+		var accepted: bool = PatchMatcher.is_accepted(list[i], accept)
+		if must_accept and not accepted:
+			_err(ip, "is not accepted by any accept pattern")
+		elif not must_accept and accepted:
+			_err(ip, "is accepted, but should be rejected")
+
+
+## `{file, first, last, text}` for a valid region whose file is known, else {}.
+func _check_region(vuln: Dictionary, path: String, files: Variant) -> Dictionary:
+	if not vuln.has("region"):
+		return {}
+	var p: String = _key(path, "region")
+	if not _expect_dict(vuln["region"], p):
+		return {}
+	var region: Dictionary = vuln["region"]
+	_check_keys(region, p, REGION_KEYS)
+	var file: String = ""
+	if _need(region, "file", p) and _expect_string(region["file"], _key(p, "file")):
+		var f: String = region["file"]
+		if files == null:
+			pass  # files itself is malformed; already reported
+		elif not (files as Dictionary).has(f):
+			_err(_key(p, "file"), 'no file "%s" on this server' % f)
+		elif files[f] != null:
+			file = f
+	var first_ok: bool = _need(region, "first_line", p) and _expect_int(region["first_line"], _key(p, "first_line"), 1)
+	var last_ok: bool = _need(region, "last_line", p) and _expect_int(region["last_line"], _key(p, "last_line"), 1)
+	if not (first_ok and last_ok):
+		return {}
+	var first: int = ScenarioFields.to_int(region["first_line"])
+	var last: int = ScenarioFields.to_int(region["last_line"])
+	if last < first:
+		_err(_key(p, "last_line"), "line %d is before first_line %d" % [last, first])
+		return {}
+	if file.is_empty():
+		return {}
+	var source := SourceFile.new(file, files[file])
+	if last > source.line_count():
+		_err(_key(p, "last_line"), "%s has only %d lines" % [file, source.line_count()])
+		return {}
+	source.mark_region("region", first, last)
+	return {"file": file, "first": first, "last": last, "text": source.region_text(), "path": p}
+
+
+## A file has at most one patch region (SPEC §7.5). Reports a second region in
+## the same file, naming both vulns, and returns true; otherwise records this
+## one. A vuln whose id is invalid is not recorded.
+func _region_clashes(id: String, region: Dictionary, regions: Dictionary) -> bool:
+	if id.is_empty():
+		return false
+	var file: String = region["file"]
+	if not regions.has(file):
+		regions[file] = {"id": id, "first": region["first"], "last": region["last"]}
+		return false
+	var other: Dictionary = regions[file]
+	var first: int = region["first"]
+	var last: int = region["last"]
+	if first == other["first"] and last == other["last"]:
+		_err(region["path"], 'vulns "%s" and "%s" have the same patch region in %s (lines %d-%d)' % [other["id"], id, file, first, last])
+	elif first <= other["last"] and other["first"] <= last:
+		_err(region["path"], 'vulns "%s" (lines %d-%d) and "%s" (lines %d-%d) have overlapping patch regions in %s' % [other["id"], other["first"], other["last"], id, first, last, file])
+	else:
+		_err(region["path"], 'vulns "%s" and "%s" both have a patch region in %s; a file has at most one' % [other["id"], id, file])
+	return true
 
 
 # --- logs and report (M2) --------------------------------------------------------
