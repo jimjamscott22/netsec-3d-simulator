@@ -133,6 +133,26 @@ static func _apply_host(host: Host, cfg: Dictionary) -> void:
 		nic.mask = cfg["mask"]
 	host.gateway = cfg.get("gateway", "")
 	host.locked = cfg.get("locked", false)
+	if host is Server:
+		_apply_server(host as Server, cfg)
+
+
+## Services, source files, then vulns, which mark their regions in the files.
+## The validator guarantees each region is inside its file and alone in it.
+static func _apply_server(s: Server, cfg: Dictionary) -> void:
+	for service: Dictionary in cfg.get("services", []):
+		s.services.append({
+			"id": service["id"],
+			"port": ScenarioFields.to_int(service["port"]),
+			"root": service["root"],
+		})
+	var files: Dictionary = cfg.get("files", {})
+	for path: String in files:
+		s.files[path] = SourceFile.new(path, files[path])
+	for entry: Dictionary in cfg.get("vulns", []):
+		var v: Vuln = Vuln.from_entry(entry)
+		s.files[v.file].mark_region(v.id, v.first_line, v.last_line)
+		s.vulns.append(v)
 
 
 static func _apply_switch(s: Switch, cfg: Dictionary) -> void:

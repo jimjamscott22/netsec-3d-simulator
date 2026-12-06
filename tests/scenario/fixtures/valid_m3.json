@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "id": "m3_fixture",
+  "sequence": 3,
+  "title": "Fixture: files, services and vulns",
+  "briefing": "A valid scenario with a web server that has two vulns in two files, for the validator and loader tests.",
+  "devices": [
+    { "id": "WEB1", "type": "server", "model": "server", "hostname": "web1", "rack": "rack_a", "slot": 1,
+      "config": {
+        "ip": "10.0.10.5", "mask": "255.255.255.0", "gateway": "10.0.10.1",
+        "files": {
+          "/var/www/login.php": "<?php\nfunction check_login($db) {\n  $user = $_POST['user'];\n  $q = \"SELECT * FROM users WHERE name = '\" . $user . \"'\";\n  $res = $db->query($q);\n  return $res->fetch();\n}\n",
+          "/var/www/search.php": "<?php\nfunction search() {\n  $q = $_GET['q'];\n  echo \"<p>Results for \" . $q . \"</p>\";\n}\n"
+        },
+        "services": [ { "id": "http", "port": 80, "root": "/var/www" } ],
+        "vulns": [
+          { "id": "sqli_login", "kind": "sqli", "service": "http", "route": "/login.php",
+            "region": { "file": "/var/www/login.php", "first_line": 4, "last_line": 5 },
+            "accept": [
+              "\\$res=\\$db->prepare\\(([\"'])SELECT \\* FROM users WHERE name = \\?\\1\\);\\$res->execute\\((\\[\\$user\\]|array\\(\\$user\\))\\);"
+            ],
+            "accept_fixtures": [
+              "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute([$user]);",
+              "$res = $db->prepare( 'SELECT * FROM users WHERE name = ?' ); // safe\n$res->execute(array($user));"
+            ],
+            "reject_fixtures": [
+              "$q = \"SELECT * FROM users WHERE name = '$user'\";\n$res = $db->query($q);",
+              "$q = \"SE\" . \"LECT * FROM users WHERE name = '\" . $user . \"'\";\n$res = $db->prepare($q);\n$d = $db->prepare(\"?\");\n$d->execute([$user]);",
+              ""
+            ],
+            "hint": "Use a prepared statement with a ? placeholder, then pass $user to execute().",
+            "exploit": { "param": "user", "payload": "' OR '1'='1",
+                         "vulnerable_body": "Welcome, admin!", "patched_body": "Login failed." } },
+          { "id": "xss_search", "kind": "xss", "service": "http", "route": "/search.php",
+            "region": { "file": "/var/www/search.php", "first_line": 4, "last_line": 4 },
+            "accept": [
+              "echo\"<p>Results for \"\\.htmlspecialchars\\(\\$q(,ENT_QUOTES)?\\)\\.\"</p>\";"
+            ],
+            "accept_fixtures": [
+              "echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\";",
+              "echo \"<p>Results for \" . htmlspecialchars($q, ENT_QUOTES) . \"</p>\"; # escaped"
+            ],
+            "reject_fixtures": [
+              "echo \"<p>Results for \" . strip_tags($q) . \"</p>\";",
+              "echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\"; echo $q;"
+            ],
+            "hint": "Escape $q with htmlspecialchars() before echoing it.",
+            "exploit": { "param": "q", "payload": "<script>alert(1)</script>",
+                         "vulnerable_body": "<p>Results for <script>alert(1)</script></p>",
+                         "patched_body": "<p>Results for &lt;script&gt;alert(1)&lt;/script&gt;</p>" } }
+        ]
+      } },
+    { "id": "PC-1", "type": "host", "model": "pc", "hostname": "pc1", "desk": "desk_1",
+      "config": { "ip": "10.0.10.20", "mask": "255.255.255.0", "gateway": "10.0.10.1", "locked": true } }
+  ],
+  "links": [],
+  "logs": [
+    { "source": "WEB1", "file": "/var/log/nginx/access.log",
+      "lines": [ { "text": "GET /login.php 200", "src_ip": "10.0.10.20" } ] }
+  ],
+  "objectives": [
+    { "id": "named", "type": "config", "device": "WEB1", "path": ["hostname"], "equals": "web1",
+      "description": "WEB1 is called web1" }
+  ],
+  "solution": [
+    { "device": "WEB1", "commands": ["help"] }
+  ]
+}

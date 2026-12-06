@@ -559,13 +559,26 @@ fails.
     Whitespace goes even between words (`return $x` → `return$x`), so accept
     patterns are written without it, as the SPEC's are. The SPEC's `sqli_login`
     vuln is copied verbatim to `tests/web/fixtures/spec_sqli_login_vuln.json`.
-- [ ] **3.3 Schema + validator** for `files`, `services`, `vulns`
+- [x] **3.3 Schema + validator** for `files`, `services`, `vulns`
   (SPEC §7.5): compile regexes; region inside the file; reject a scenario
   whose region starts accepted, whose accept fixture fails, or whose reject
   fixture passes; update `scenario-schema.md`; reject duplicate or overlapping
   patch regions for the same device/file before state construction.
   *Tests:* one bad fixture per rule, including identical and partially
   overlapping ranges; accept regions in separate files.
+  - Done: `ScenarioValidator` checks server `files`, `services` and `vulns`
+    (hosts get "only servers have …"), and `ScenarioLoader` now installs them
+    (services as `{id, port, root}`, files as `SourceFile`s, vulns via
+    `Vuln.from_entry` with their regions marked). Every vuln key is required
+    except `reject_fixtures`; `accept_fixtures` needs at least one entry, `kind`
+    is `sqli` or `xss`, and the exploit's two bodies must differ. Since
+    `SourceFile` holds one region, any second region in a file is rejected, not
+    only overlapping ones (identical, overlapping and apart each get their own
+    message naming both vulns). Source paths share the device's tree with its
+    logs. Fixtures and the starting region are judged only when every `accept`
+    pattern compiles. Tests: `tests/scenario/test_validator_m3.gd` and
+    `test_loader_m3.gd` on the new `fixtures/valid_m3.json`. The `patch`/`http`
+    solution steps still wait for 3.8.
 - [ ] **3.4 Simulated HTTP + HTTP log** (`NetworkSim.http_request`,
   SPEC §7.6).
   *Tests:* unreachable (each ping fail reason maps to a curl error); no
