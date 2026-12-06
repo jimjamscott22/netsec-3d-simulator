@@ -65,6 +65,12 @@ func _evaluate_one(sim: NetworkSim, obj: Dictionary) -> ObjectiveState:
 		"report":
 			s.type = ObjectiveState.Type.REPORT
 			_evaluate_report(sim, obj, s)
+		"vuln_patched":
+			s.type = ObjectiveState.Type.VULN_PATCHED
+			_evaluate_vuln_patched(sim, obj, s)
+		"exploit_test":
+			s.type = ObjectiveState.Type.EXPLOIT_TEST
+			_evaluate_exploit_test(sim, obj, s)
 		_:
 			s.type = ObjectiveState.Type.CONFIG
 			s.passed = _config_matches(sim.device_view(obj["device"]), _path_keys(obj["path"]), obj["equals"])
@@ -84,6 +90,41 @@ func _evaluate_report(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> vo
 	# Out of attempts means the field can never be solved: this objective is lost.
 	s.failed = left <= 0
 	s.detail = "out of attempts" if s.failed else "%d attempt%s left" % [left, "" if left == 1 else "s"]
+
+
+## Passes while the vuln's patch region holds an accepted fix. A save that isn't
+## one says so; the editor shows the vuln's hint.
+func _evaluate_vuln_patched(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:
+	s.passed = sim.vuln_patched(obj["device"], obj["vuln"])
+	if not s.passed and sim.patch_rev(obj["device"], obj["vuln"]) > 0:
+		s.detail = "the saved code is not an accepted fix yet"
+
+
+## Reads the HTTP log for requests from `from` that `device` answered with
+## `vuln`'s exploit (SPEC §7.3). `vulnerable` passes once any of them got the
+## vulnerable response. `patched` passes only while the vuln is patched and the
+## latest of them got the patched response at the vuln's current `patch_rev`, so
+## a test from before the latest save never counts.
+func _evaluate_exploit_test(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:
+	var device: String = obj["device"]
+	var vuln: String = obj["vuln"]
+	var tries: Array[HttpLogEntry] = []
+	for e: HttpLogEntry in sim.http_log():
+		if e.src_id == obj["from"] and e.dst_device == device and e.vuln_id == vuln:
+			tries.append(e)
+	if obj["expect"] == "vulnerable":
+		s.passed = tries.any(func(e: HttpLogEntry) -> bool: return e.outcome == HttpResult.Outcome.VULNERABLE)
+		return
+	if not sim.vuln_patched(device, vuln):
+		s.detail = "patch the code first"
+		return
+	if tries.is_empty():
+		s.detail = "run the exploit again to prove the fix"
+		return
+	var latest: HttpLogEntry = tries.back()
+	s.passed = latest.outcome == HttpResult.Outcome.PATCHED and latest.patch_rev == sim.patch_rev(device, vuln)
+	if not s.passed:
+		s.detail = "run the exploit again since your last save"
 
 
 func _evaluate_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:

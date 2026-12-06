@@ -62,7 +62,11 @@ regions (`sim/web/`: `SourceFile`, `Vuln`, `PatchView`; `NetworkSim.read_file`,
 `patch_views`, `write_patch`, `patch_rev`, the `patch_applied` signal and
 `DeviceView.services()`, task 3.1) and the patch matcher (`PatchMatcher`,
 task 3.2) and the `files`/`services`/`vulns` schema, validator and loader
-(task 3.3) are done. Simulated HTTP and the HTTP log (task 3.4) is next.
+(task 3.3) and simulated HTTP with the HTTP log (`HttpUrl`, `HttpResult`,
+`HttpLogEntry`, `NetworkSim.http_request`/`http_log`/`vuln_patched`, the
+`http_requested` signal, task 3.4) and the `vuln_patched` and `exploit_test`
+objective types (task 3.5) are done. `curl` on the PC shell and `edit` on the
+server shell (task 3.6) is next.
 
 ## Source of truth (read before working)
 

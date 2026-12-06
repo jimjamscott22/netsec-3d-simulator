@@ -10,6 +10,10 @@ signal interface_state_changed(port: String, oper_up: bool)
 signal config_changed(device_id: String)
 @warning_ignore("unused_signal")
 signal patch_applied(device_id: String, vuln_id: String)
+## `outcome` is an HttpResult.Outcome; `vuln_id` is "" for a request that
+## carried no exploit payload.
+@warning_ignore("unused_signal")
+signal http_requested(src_id: String, vuln_id: String, outcome: int)
 @warning_ignore("unused_signal")
 signal report_submitted(field: String, correct: bool)
 @warning_ignore("unused_signal")

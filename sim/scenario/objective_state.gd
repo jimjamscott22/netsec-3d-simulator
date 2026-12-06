@@ -5,7 +5,7 @@ extends RefCounted
 ## changing one has no effect on the sim or on later calls. It carries no
 ## `equals` value or any other answer.
 
-enum Type { PING, CONFIG, REPORT }
+enum Type { PING, CONFIG, REPORT, VULN_PATCHED, EXPLOIT_TEST }
 
 var id: String
 var type: Type = Type.PING
@@ -23,5 +23,6 @@ var failed: bool = false
 var fail_reason: PingResult.FailReason = PingResult.FailReason.NONE
 ## The scenario's hint for `fail_reason`, or "".
 var hint: String = ""
-## Short status, such as "reached, but not through R1". "" when there is none.
+## Short status, such as "reached, but not through R1" or "re-run the exploit
+## since your last save". "" when there is none.
 var detail: String = ""

@@ -579,13 +579,31 @@ fails.
     pattern compiles. Tests: `tests/scenario/test_validator_m3.gd` and
     `test_loader_m3.gd` on the new `fixtures/valid_m3.json`. The `patch`/`http`
     solution steps still wait for 3.8.
-- [ ] **3.4 Simulated HTTP + HTTP log** (`NetworkSim.http_request`,
+- [x] **3.4 Simulated HTTP + HTTP log** (`NetworkSim.http_request`,
   SPEC §7.6).
   *Tests:* unreachable (each ping fail reason maps to a curl error); no
   service; normal route; exploit vs patched response; raw and
   percent-encoded payloads match the same way; each request is logged with
   the right target device and outcome.
-- [ ] **3.5 `vuln_patched` and `exploit_test` objective types**,
+  - Done: `HttpUrl` (`sim/web/http_url.gd`) parses `[http://]<ipv4>[:port]/<route>?<query>`;
+    the scheme is optional as in curl, a fragment is dropped, the route and every
+    query key and value are percent-decoded (`+` is a space in the query only) and
+    a repeated key keeps its last value, as PHP does. `HttpResult` (`outcome`
+    NORMAL/VULNERABLE/PATCHED/ERROR, `status`, `body`, curl-style `error`,
+    `dst_device`, `vuln_id`, `fail_reason`) and `HttpLogEntry`. Curl errors:
+    `(1)` another scheme, `(3)` no host or a bad port, `(6)` a host name (no DNS),
+    `(7) … Network is unreachable` for NO_IP/NO_GATEWAY/WRONG_SUBNET, `(7) … No route
+    to host` for NO_ROUTE/ACL_DENIED, `(28) … Connection timed out` for the rest,
+    and `(7) … Connection refused` when the device that answered (the ping's last
+    hop) has no service on the port, including a PC or router. `vuln_id` is set
+    only when the request carried that vuln's exploit payload, so plain page
+    requests never touch `exploit_test`. `NetworkSim` gains `http_request`,
+    `http_log` (copies, cleared on load) and `vuln_patched`; every request from a
+    host or server is logged, even a bad URL, then `http_requested(src_id, vuln_id,
+    outcome)` fires and objectives are re-checked; a router or unknown source is
+    refused and not logged. `Sim` re-emits `http_requested`. Tests:
+    `tests/web/test_http_url.gd`, `tests/core/test_network_sim_http.gd`.
+- [x] **3.5 `vuln_patched` and `exploit_test` objective types**,
   re-evaluated on `patch_applied` and `http_requested`.
   *Tests:* `vuln_patched` pass/fail; `exploit_test vulnerable` passes only
   after a vulnerable response from `from`; `exploit_test patched` fails
@@ -593,6 +611,16 @@ fails.
   latest request was from before the patch; patch → curl → break → re-patch
   with no new curl fails (stale `patch_rev`); a request to a different
   server with the same vuln id doesn't count.
+  - Done: the validator takes both types (`device` a server, `vuln` one of its
+    vulns, `from` a PC, `expect` `vulnerable`/`patched`); a vuln named on a
+    server whose `vulns` list or config is malformed is not flagged on top of
+    that. `ObjectiveState.Type` gains `VULN_PATCHED` and `EXPLOIT_TEST`, and the
+    evaluator sets `detail` for the steps still to do (see
+    `scenario-schema.md`). With `order`, patching before proving the exploit
+    leaves the fix locked, and the player has to put the bug back to prove it,
+    which is the intended teaching order. Tests:
+    `tests/scenario/test_validator_m3_objectives.gd`,
+    `tests/scenario/test_objectives_m3.gd`.
 - [ ] **3.6 `curl` on the PC shell** and `edit <file>` on the server shell.
   `edit` returns `ShellAction.OPEN_EDITOR` with the device id and path
   (SPEC §5); the terminal UI opens the editor. The host/server tokenizer accepts
