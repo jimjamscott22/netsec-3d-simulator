@@ -640,11 +640,25 @@ fails.
     `editor_requested(device_id, path)` for 3.7 to open the editor. Tests:
     `tests/cli/test_curl_command.gd`, `tests/cli/test_edit_command.gd`, and a
     terminal test.
-- [ ] **3.7 Code editor UI:** `CodeEdit` with line numbers, basic PHP
+- [x] **3.7 Code editor UI:** `CodeEdit` with line numbers, basic PHP
   highlighting; reads `Sim.read_file` + `Sim.patch_views`; lines outside
   the patch regions locked and shaded,
   Save → `Sim.write_patch`, hint on a rejected patch, unsaved-changes guard
   on close.
+  - Done: `PatchEditor` (`ui/patch_editor.gd`/`.tscn`, a CanvasLayer above the
+    terminal) wraps a `CodeEdit` with line numbers and a `CodeHighlighter` for PHP
+    (keywords, strings, `//`/`#`/`/* */` comments, numbers, function calls). It
+    reads `Sim.read_file` and `Sim.patch_views`. Lines outside the region are
+    shaded and an edit that changes one (or joins the region onto one) is undone
+    at once, with a status line saying so; Enter at the end of the last locked
+    line before the region grows the region. Ctrl+S saves through
+    `Sim.write_patch`, then asks the new `Sim.vuln_patched` (a yes/no, never the
+    patterns) and shows "accepted" or the vuln's hint; the locks follow the saved
+    region's new line range. Esc with unsaved changes warns once, a second Esc
+    discards. A file with no region opens read-only. `main.gd` opens it on the
+    terminal's `editor_requested`, hiding the terminal with the new
+    `Terminal.suspend()`/`resume()` so its session and transcript survive. Tests:
+    `tests/ui/test_patch_editor.gd` (`main.gd` wiring is untested, as before).
 - [ ] **3.8 Write `scenarios/m3_web_patch.json`** with `login.php` (SQLi →
   prepared statement) and `search.php` (XSS → `htmlspecialchars`). Per
   vuln: ordered `exploit_test vulnerable` → `vuln_patched` →

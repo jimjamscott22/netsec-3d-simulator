@@ -85,6 +85,23 @@ func open(device_id: String) -> bool:
 	return true
 
 
+## Hides the terminal while the code editor covers it, keeping the session (its
+## transcript, mode and history) for resume().
+func suspend() -> void:
+	if _session != null:
+		hide()
+
+
+## Shows a suspended terminal again, input focused.
+func resume() -> void:
+	if _session == null:
+		return
+	show()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh()
+	_line.grab_focus()
+
+
 func close() -> void:
 	if _session == null:
 		return

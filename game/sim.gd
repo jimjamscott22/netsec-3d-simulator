@@ -158,6 +158,12 @@ func write_patch(device_id: String, vuln_id: String, text: String) -> bool:
 	return _net.write_patch(device_id, vuln_id, text)
 
 
+## Whether the vuln's region now holds an accepted fix. Only the yes/no, never
+## the accepted patterns: the code editor shows the hint when it is no.
+func vuln_patched(device_id: String, vuln_id: String) -> bool:
+	return _net.vuln_patched(device_id, vuln_id)
+
+
 func spare_cables() -> int:
 	return _net.spare_cables()
 

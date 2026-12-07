@@ -67,7 +67,9 @@ task 3.2) and the `files`/`services`/`vulns` schema, validator and loader
 `http_requested` signal, task 3.4) and the `vuln_patched` and `exploit_test`
 objective types (task 3.5) and `curl` on the PC shell and `edit` on the server
 shell (`CliResult.open_editor`, the terminal's `editor_requested` signal, task
-3.6) are done. The code editor UI (task 3.7) is next.
+3.6) and the code editor UI (`ui/patch_editor.gd`, `PatchEditor`,
+`Sim.vuln_patched`, `Terminal.suspend()`/`resume()`, task 3.7) are done. The real
+`scenarios/m3_web_patch.json` mission (task 3.8) is next.
 
 ## Source of truth (read before working)
 
