@@ -19,6 +19,9 @@ enum Problem {
 
 const DEFAULT_PORT: int = 80
 
+## RFC 3986 scheme: a letter, then letters, digits, `+`, `-` or `.`.
+static var _scheme_re: RegEx = RegEx.create_from_string("^([A-Za-z][A-Za-z0-9+.-]*)://")
+
 var problem: Problem = Problem.NONE
 ## The scheme when `problem` is PROTOCOL, else "http".
 var scheme: String = "http"
@@ -34,14 +37,16 @@ var query: Dictionary[String, String] = {}
 static func parse(text: String) -> HttpUrl:
 	var u := HttpUrl.new()
 	var rest: String = text.strip_edges()
-	var sep: int = rest.find("://")
-	if sep != -1:
-		var scheme_text: String = rest.substr(0, sep)
+	# Only a scheme at the very start counts, so a `://` inside the path or a
+	# query value (`?q=http://x`) never changes how the URL itself is read.
+	var m: RegExMatch = _scheme_re.search(rest)
+	if m != null:
+		var scheme_text: String = m.get_string(1)
 		if scheme_text.to_lower() != "http":
 			u.problem = Problem.PROTOCOL
 			u.scheme = scheme_text
 			return u
-		rest = rest.substr(sep + 3)
+		rest = rest.substr(m.get_end())
 	var hash: int = rest.find("#")
 	if hash != -1:
 		rest = rest.substr(0, hash)

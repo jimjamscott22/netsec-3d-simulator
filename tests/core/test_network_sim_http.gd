@@ -112,6 +112,13 @@ func test_raw_and_percent_encoded_payloads_match_the_same_way() -> void:
 	assert_int(sim.http_request("PC-A", "http://192.168.10.5/login.php?user=' OR '1'='2").outcome).is_equal(O.NORMAL)
 
 
+func test_a_raw_payload_holding_a_url_still_reaches_the_server() -> void:
+	var sim: NetworkSim = _topo().sim
+	var r: HttpResult = sim.http_request("PC-A", "192.168.10.5/search.php?q=http://evil.test")
+	assert_int(r.outcome).is_equal(O.NORMAL)
+	assert_str(r.dst_device).is_equal("WEB1")
+
+
 func test_each_vuln_is_matched_on_its_own_route_and_param() -> void:
 	var sim: NetworkSim = _topo().sim
 	var xss: HttpResult = sim.http_request("PC-A", XSS_URL)

@@ -54,6 +54,20 @@ func test_the_route_is_decoded_but_keeps_plus_signs() -> void:
 	assert_str(HttpUrl.parse("10.0.10.5/a%20b+c.php").route).is_equal("/a b+c.php")
 
 
+func test_a_url_in_the_query_or_path_is_not_a_scheme() -> void:
+	var u: HttpUrl = HttpUrl.parse("10.0.10.5/search.php?q=http://example.test")
+	assert_bool(u.ok()).is_true()
+	assert_str(u.host).is_equal("10.0.10.5")
+	assert_str(u.route).is_equal("/search.php")
+	assert_str(u.query["q"]).is_equal("http://example.test")
+	var nested: HttpUrl = HttpUrl.parse("http://10.0.10.5/go.php?to=ftp://x")
+	assert_bool(nested.ok()).is_true()
+	assert_str(nested.query["to"]).is_equal("ftp://x")
+	var in_path: HttpUrl = HttpUrl.parse("10.0.10.5/a://b")
+	assert_bool(in_path.ok()).is_true()
+	assert_str(in_path.route).is_equal("/a://b")
+
+
 func test_errors() -> void:
 	var https: HttpUrl = HttpUrl.parse("https://10.0.10.5/")
 	assert_int(https.problem).is_equal(HttpUrl.Problem.PROTOCOL)
