@@ -13,8 +13,7 @@ against the file name.
 Keys and objective types that belong to a later milestone are rejected with
 `is not supported yet (arrives in M<n>)` until that milestone adds their rules:
 router/switch
-`users`/`domain_name`/`lines` and `ssh` objectives (M4), `no_ping` (M5), plus the
-`vuln_patched` and `exploit_test` objective types. Any other
+`users`/`domain_name`/`lines` and `ssh` objectives (M4) and `no_ping` (M5). Any other
 unknown key is an error, which catches typos.
 
 ## Loading
@@ -204,8 +203,8 @@ type's params. All objective types are pure predicates over sim state.
 | `ssh` | `from`, `to_ip`, `user` | SSH preconditions met + L3 reachable (M4) |
 | `report` | `field`, `equals` | the player has filed the right answer for report field `field` (M2). `equals` must suit the field's kind: an IPv4 address, exactly one of a `choice`'s `options`, or non-empty text. At most one per field |
 | `config` | `device`, `path`, `equals` | a config value matches. `path` is a key (`"hostname"`) or an array of keys, with interface names normalized (`["interfaces", "Gi0/1", "mode"]`). An object `equals` matches when every key in it matches |
-| `vuln_patched` | `device`, `vuln` | the vuln's patch region fully matches an `accept` pattern (M3; see docs/SPEC.md §7.5) |
-| `exploit_test` | `from`, `device`, `vuln`, `expect` | the HTTP log shows the exploit working (`vulnerable`) or, after the fix, failing (`patched`) (M3; see docs/SPEC.md §7.6) |
+| `vuln_patched` | `device`, `vuln` | the vuln's patch region fully matches an `accept` pattern (M3; see docs/SPEC.md §7.5). `device` must be a server and `vuln` one of its vulns |
+| `exploit_test` | `from`, `device`, `vuln`, `expect` | the HTTP log shows the exploit working (`vulnerable`) or, after the fix, failing (`patched`) (M3; see docs/SPEC.md §7.6). `from` must be a PC (`host`), `device` a server, `vuln` one of its vulns, `expect` `vulnerable` or `patched` |
 
 **Isolation objectives must not be cheesable.** A bare "ping fails" check
 would pass if the player unplugged a cable, shut a port or deleted a route.
@@ -242,7 +241,7 @@ visible and can be completed in any order.
 `NetworkSim.objective_states()` returns one `ObjectiveState` per objective, in
 file order, computed fresh from live state (empty until a scenario loads).
 `ObjectiveEvaluator` re-checks everything after every `link_changed`,
-`config_changed` and `report_submitted` (never polled), emits `objective_updated(id, passed)` for each
+`config_changed`, `report_submitted`, `patch_applied` and `http_requested` (never polled), emits `objective_updated(id, passed)` for each
 objective whose `passed` changed, in file order, then `mission_completed(id)`
 once, the first time all pass. Loading signals nothing; reloading resets this.
 
@@ -263,6 +262,18 @@ once, the first time all pass. Loading signals nothing; reloading resets this.
   `3 attempts left` (`1 attempt left`). A field that runs out of attempts
   unsolved can never pass: its objective is `failed` (`detail` "out of
   attempts"), even while locked, and stays failed until the scenario reloads.
+- `vuln_patched`: passes while `NetworkSim.vuln_patched(device, vuln)` is true,
+  so saving broken code again un-passes it. After a save that is not an
+  accepted fix, `detail` reads `the saved code is not an accepted fix yet`.
+- `exploit_test`: reads `NetworkSim.http_log()`, keeping only entries with this
+  `from` as `src_id`, `device` as `dst_device` (the server that answered, so the
+  same vuln id on another server never counts) and `vuln` as `vuln_id` (set only
+  when the request carried that vuln's exploit payload). `vulnerable` passes once
+  any of them got `VULNERABLE`, and stays passed. `patched` passes only while the
+  vuln is patched and the latest of them got `PATCHED` with the vuln's current
+  `patch_rev`; otherwise `detail` reads `patch the code first`, `run the exploit
+  again to prove the fix` (no request yet) or `run the exploit again since your
+  last save` (the latest is from before the latest save).
 - Failing the mission: the first time any objective is `failed`, the sim fills
   `debrief_view()` (`completed()` false; each objective carries `passed` and
   `failed`) and emits `mission_failed(scenario_id, objective_id)` for the first

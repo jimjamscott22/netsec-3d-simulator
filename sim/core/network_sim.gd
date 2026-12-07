@@ -19,6 +19,8 @@ var _debrief: DebriefView
 var _logs: Dictionary = {}
 ## The player's incident report; null when the scenario has none.
 var _report: ReportState
+## Every curl request so far, oldest first (SPEC §7.6).
+var _http_log: Array[HttpLogEntry] = []
 
 
 func _init(spare_cables: int = 0) -> void:
@@ -38,6 +40,7 @@ func load_scenario(data: Dictionary, file_id: String = "") -> LoadResult:
 	_reserved.clear()
 	_locked.clear()
 	_logs.clear()
+	_http_log.clear()
 	for d: Device in ScenarioLoader.build_devices(data):
 		add_device(d)
 	for f: LogFile in ScenarioLoader.log_files(data):
@@ -288,6 +291,89 @@ func patch_rev(device_id: String, vuln_id: String) -> int:
 	var server: Server = get_device(device_id) as Server
 	var vuln: Vuln = server.vuln(vuln_id) if server != null else null
 	return vuln.patch_rev if vuln != null else -1
+
+
+## True when `vuln_id`'s patch region on `device_id` fully matches one of its
+## `accept` patterns (SPEC §7.5). False for an unknown device or vuln.
+func vuln_patched(device_id: String, vuln_id: String) -> bool:
+	var server: Server = get_device(device_id) as Server
+	var vuln: Vuln = server.vuln(vuln_id) if server != null else null
+	if vuln == null:
+		return false
+	return PatchMatcher.is_accepted(server.files[vuln.file].region_text(), vuln.accept)
+
+
+# --- simulated HTTP (M3) -----------------------------------------------------------
+
+
+## `curl <url>` from `src_id` (SPEC §7.6). Parses the URL, checks the path with
+## the ping resolver, finds the service on the port, then answers with the
+## exploit's vulnerable or patched body when the route belongs to a vuln and the
+## decoded `param` equals its payload (both trimmed), else a plain page. Every
+## request from a host or server is logged, then `http_requested` fires and the
+## objectives are re-checked. A source that is not a host or server can't run
+## curl: the request is refused and nothing is logged.
+func http_request(src_id: String, url_text: String) -> HttpResult:
+	if not get_device(src_id) is Host:
+		return HttpResult.failed("curl: (7) Couldn't connect to server")
+	var url: HttpUrl = HttpUrl.parse(url_text)
+	var result: HttpResult = _http_answer(src_id, url) if url.ok() else HttpResult.failed(HttpResult.url_error(url))
+	var rev: int = patch_rev(result.dst_device, result.vuln_id) if result.vuln_id != "" else -1
+	_http_log.append(HttpLogEntry.new(src_id, result.dst_device, result.vuln_id, rev, result.outcome))
+	events.http_requested.emit(src_id, result.vuln_id, result.outcome)
+	_reevaluate()
+	return result
+
+
+## The HTTP log, oldest first, as fresh copies.
+func http_log() -> Array[HttpLogEntry]:
+	var out: Array[HttpLogEntry] = []
+	for entry in _http_log:
+		out.append(entry.copy())
+	return out
+
+
+func _http_answer(src_id: String, url: HttpUrl) -> HttpResult:
+	var path: PingResult = ping(src_id, url.host)
+	if not path.success:
+		return HttpResult.failed(
+			HttpResult.unreachable_error(path.fail_reason, url.host, url.port), _owner_of(url.host), path.fail_reason
+		)
+	var dst_id: String = path.hops.back()
+	var server: Server = get_device(dst_id) as Server
+	var service_id: String = _service_on(server, url.port)
+	if service_id.is_empty():
+		return HttpResult.failed(HttpResult.refused_error(url.host, url.port), dst_id)
+	for vuln: Vuln in server.vulns:
+		if vuln.service != service_id or vuln.route != url.route:
+			continue
+		var param: String = str(vuln.exploit.get("param", ""))
+		var payload: String = str(vuln.exploit.get("payload", "")).strip_edges()
+		if not url.query.has(param) or url.query[param].strip_edges() != payload:
+			continue
+		if vuln_patched(dst_id, vuln.id):
+			return HttpResult.answered(HttpResult.Outcome.PATCHED, str(vuln.exploit.get("patched_body", "")), dst_id, vuln.id)
+		return HttpResult.answered(HttpResult.Outcome.VULNERABLE, str(vuln.exploit.get("vulnerable_body", "")), dst_id, vuln.id)
+	return HttpResult.answered(HttpResult.Outcome.NORMAL, HttpResult.normal_page(url.route), dst_id, "")
+
+
+## The id of the service listening on `port`, or "" (also for a non-server).
+func _service_on(server: Server, port: int) -> String:
+	if server == null:
+		return ""
+	for svc: Dictionary in server.services:
+		if ScenarioFields.to_int(svc.get("port", 0)) == port:
+			return str(svc.get("id", ""))
+	return ""
+
+
+## The first device, by id, with an interface that has `ip`; "" when none has.
+func _owner_of(ip: String) -> String:
+	for id in device_ids():
+		for i: Interface in _devices[id].interfaces.values():
+			if i.ip == ip:
+				return id
+	return ""
 
 
 func _source_file(device_id: String, path: String) -> SourceFile:

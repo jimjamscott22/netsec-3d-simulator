@@ -40,10 +40,11 @@ const OBJECTIVE_PARAMS: Dictionary = {
 	"ping": ["from", "to_ip", "to_device", "via"],
 	"config": ["device", "path", "equals"],
 	"report": ["field", "equals"],
+	"vuln_patched": ["device", "vuln"],
+	"exploit_test": ["from", "device", "vuln", "expect"],
 }
-const FUTURE_OBJECTIVES: Dictionary = {
-	"vuln_patched": "M3", "exploit_test": "M3", "ssh": "M4", "no_ping": "M5",
-}
+const FUTURE_OBJECTIVES: Dictionary = {"ssh": "M4", "no_ping": "M5"}
+const EXPLOIT_EXPECTS: Array[String] = ["vulnerable", "patched"]
 const LOG_KEYS: Array[String] = ["source", "file", "lines"]
 const LOG_LINE_KEYS: Array[String] = ["t", "text", "src_ip", "geo"]
 const REPORT_KEYS: Array[String] = ["fields", "max_attempts"]
@@ -76,6 +77,12 @@ var _log_paths: Dictionary = {}
 ## server device id -> {source file path -> its JSON path}, for every valid
 ## path, so a source file can be checked against that server's logs.
 var _source_paths: Dictionary = {}
+## server device id -> {vuln id -> true}, for `vuln_patched` and `exploit_test`
+## objectives. A server whose `vulns` list is malformed (or has an entry whose
+## id is invalid) is in `_server_vulns_broken`, so a vuln an objective names is
+## then not flagged as unknown: it may be the broken one.
+var _server_vulns: Dictionary = {}
+var _server_vulns_broken: Dictionary = {}
 ## True once a log entry's own `source` or `file` is invalid. Evidence that then
 ## matches no log may have meant that one, so it is not flagged on top of it.
 var _log_identity_broken: bool = false
@@ -332,6 +339,8 @@ func _check_placement(dev: Dictionary, path: String, type: String, id: String, p
 ## `id` is "" when the device's own id is invalid.
 func _check_device_config(value: Variant, path: String, type: String, model: String, id: String) -> void:
 	if not _expect_dict(value, path):
+		if type == "server":
+			_server_vulns_broken[id] = true
 		return
 	var cfg: Dictionary = value
 	match type:
@@ -484,8 +493,10 @@ func _check_host_config(cfg: Dictionary, path: String, type: String) -> void:
 func _check_server_config(cfg: Dictionary, path: String, id: String) -> void:
 	var files: Variant = _check_source_files(cfg, path, id)
 	var services: Variant = _check_services(cfg, path)
+	if not id.is_empty():
+		_server_vulns[id] = {}
 	if cfg.has("vulns"):
-		_check_vulns(cfg["vulns"], _key(path, "vulns"), files, services)
+		_check_vulns(cfg["vulns"], _key(path, "vulns"), files, services, id)
 
 
 ## Each valid path -> its text, or null when the text itself is invalid. Returns
@@ -582,14 +593,23 @@ func _check_services(cfg: Dictionary, path: String) -> Variant:
 
 ## `files` and `services` are what _check_source_files and _check_services
 ## returned (null: malformed, so references to them are not checked).
-func _check_vulns(value: Variant, path: String, files: Variant, services: Variant) -> void:
+## `server_id` is "" when the server's own id is invalid.
+func _check_vulns(value: Variant, path: String, files: Variant, services: Variant, server_id: String) -> void:
 	if not _expect_array(value, path):
+		_server_vulns_broken[server_id] = true
 		return
 	var list: Array = value
 	var ids: Dictionary = {}
 	var regions: Dictionary = {}  # file path -> {id, first, last} of its one region
 	for i in list.size():
 		_check_vuln(list[i], "%s[%d]" % [path, i], files, services, ids, regions)
+	if not server_id.is_empty():
+		_server_vulns[server_id] = ids
+	# Every entry must have given a usable id, repeats included.
+	for entry: Variant in list:
+		if not entry is Dictionary or not (entry as Dictionary).get("id") is String \
+				or _scenario_id.search((entry as Dictionary)["id"]) == null:
+			_server_vulns_broken[server_id] = true
 
 
 func _check_vuln(entry: Variant, path: String, files: Variant, services: Variant, ids: Dictionary, regions: Dictionary) -> void:
@@ -1107,6 +1127,10 @@ func _check_objective(entry: Variant, path: String, ids: Dictionary) -> void:
 			_check_ping_objective(obj, path)
 		"report":
 			_check_report_objective(obj, path)
+		"vuln_patched":
+			_check_vuln_ref(obj, path)
+		"exploit_test":
+			_check_exploit_test_objective(obj, path)
 		_:
 			_check_config_objective(obj, path)
 
@@ -1153,6 +1177,38 @@ func _check_ping_objective(obj: Dictionary, path: String) -> void:
 	var via: String = _device_ref(obj, "via", path, false)
 	if not via.is_empty() and not _devices[via]["type"].is_empty() and _devices[via]["type"] != "router":
 		_err(_key(path, "via"), "must be a router (only routers forward packets)")
+
+
+# --- vuln_patched and exploit_test objectives (M3) ----------------------------------
+
+
+## `device` must be a server and `vuln` one of that server's vulns.
+func _check_vuln_ref(obj: Dictionary, path: String) -> void:
+	var dev: String = _device_ref(obj, "device", path, true)
+	var type: String = _devices[dev]["type"] if not dev.is_empty() else ""
+	var server_ok: bool = type == "server"
+	if not type.is_empty() and not server_ok:
+		_err(_key(path, "device"), "must be a server (only servers have vulns)")
+	if not _need(obj, "vuln", path):
+		return
+	var v: Variant = obj["vuln"]
+	var p: String = _key(path, "vuln")
+	if not v is String or (v as String).is_empty():
+		_err(p, "must be a vuln id")
+	elif server_ok and not _server_vulns_broken.has(dev) and not (_server_vulns.get(dev, {}) as Dictionary).has(v):
+		_err(p, 'unknown vuln "%s" on server "%s"' % [v, dev])
+
+
+## `from` is the PC that runs curl; `expect` is `vulnerable` or `patched`.
+func _check_exploit_test_objective(obj: Dictionary, path: String) -> void:
+	var from: String = _device_ref(obj, "from", path, true)
+	if not from.is_empty() and not _devices[from]["type"].is_empty() and _devices[from]["type"] != "host":
+		_err(_key(path, "from"), "must be a PC (curl runs on the PC shell)")
+	_check_vuln_ref(obj, path)
+	if _need(obj, "expect", path):
+		var e: Variant = obj["expect"]
+		if not e is String or not EXPLOIT_EXPECTS.has(e):
+			_err(_key(path, "expect"), "must be one of %s" % ", ".join(EXPLOIT_EXPECTS))
 
 
 # --- report objectives ---------------------------------------------------------------

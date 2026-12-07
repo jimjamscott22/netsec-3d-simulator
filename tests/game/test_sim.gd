@@ -295,6 +295,16 @@ func test_patching_goes_through_sim_and_re_emits_the_signal() -> void:
 	assert_array(seen).is_equal(["patch:WEB1:xss"])
 
 
+func test_http_requested_is_re_emitted() -> void:
+	var sim: Node = _m2()
+	var net: NetworkSim = sim._net
+	var seen: Array[String] = []
+	_record(sim.http_requested, "http", seen)
+	# A bad URL still counts as a request: it is logged as an ERROR.
+	net.http_request("WEB1", "https://10.0.0.1/")
+	assert_array(seen).is_equal(["http:WEB1::%d" % HttpResult.Outcome.ERROR])
+
+
 func test_there_are_no_files_before_a_scenario_loads() -> void:
 	var sim: Node = _sim()
 	assert_object(sim.read_file("WEB1", "/var/www/a.php")).is_null()
