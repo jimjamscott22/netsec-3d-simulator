@@ -621,13 +621,25 @@ fails.
     which is the intended teaching order. Tests:
     `tests/scenario/test_validator_m3_objectives.gd`,
     `tests/scenario/test_objectives_m3.gd`.
-- [ ] **3.6 `curl` on the PC shell** and `edit <file>` on the server shell.
+- [x] **3.6 `curl` on the PC shell** and `edit <file>` on the server shell.
   `edit` returns `ShellAction.OPEN_EDITOR` with the device id and path
   (SPEC §5); the terminal UI opens the editor. The host/server tokenizer accepts
   double-quoted arguments.
   *Tests:* parse (including a quoted URL with spaces and single quotes),
   output goldens, and `edit` returning the action and path (unknown file →
   error, no action).
+  - Done: the quoted-argument tokenizer was already in place from 1.15/2.5.
+    `curl <url>` (`HostCommands`, `CliFormatters.curl`) prints the body or curl's
+    error line; an unquoted URL with spaces, an option or no URL prints the usage
+    and sends nothing. `edit <file>` (`ServerCommands`) returns
+    `CliResult.open_editor(device, path)` for a source file, with
+    `CliResult.editor_device`/`editor_path` to split `action_arg`; a log is
+    read-only, and a directory or a missing file fails, all with no action.
+    `ServerFiles` now lists source files next to logs, so `ls`/`cat`/`grep`/`tail`
+    read them as written and follow saved patches. The terminal emits
+    `editor_requested(device_id, path)` for 3.7 to open the editor. Tests:
+    `tests/cli/test_curl_command.gd`, `tests/cli/test_edit_command.gd`, and a
+    terminal test.
 - [ ] **3.7 Code editor UI:** `CodeEdit` with line numbers, basic PHP
   highlighting; reads `Sim.read_file` + `Sim.patch_views`; lines outside
   the patch regions locked and shaded,

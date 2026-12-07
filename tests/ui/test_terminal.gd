@@ -327,3 +327,24 @@ func test_escape_during_reveal_closes() -> void:
 	term.handle_key(_key(KEY_ESCAPE))
 	assert_bool(term.is_open()).is_false()
 	assert_bool(term.is_revealing()).is_false()
+
+
+func test_edit_on_a_server_asks_for_the_editor() -> void:
+	var data: Dictionary = ScenarioRunner.read("res://tests/scenario/fixtures/valid_m3.json")
+	data["id"] = "m3_editor_test"
+	DirAccess.make_dir_recursive_absolute(TEMP_DIR)
+	var file := FileAccess.open("%s/m3_editor_test.json" % TEMP_DIR, FileAccess.WRITE)
+	file.store_string(JSON.stringify(data))
+	file.close()
+	Sim.scenario_dir = TEMP_DIR
+	assert_bool(Sim.load_scenario_id("m3_editor_test").ok).is_true()
+	var term: Terminal = _terminal()
+	var asked: Array = []
+	term.editor_requested.connect(func(id: String, path: String) -> void: asked.append([id, path]))
+	term.open("WEB1")
+	term.submit_line("edit /var/www/login.php")
+	assert_array(asked).is_equal([["WEB1", "/var/www/login.php"]])
+	# The terminal stays open behind the editor; a failed edit asks for nothing.
+	assert_bool(term.is_open()).is_true()
+	term.submit_line("edit /var/www/nope.php")
+	assert_array(asked).has_size(1)

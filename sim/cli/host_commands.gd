@@ -1,7 +1,7 @@
 class_name HostCommands
 extends RefCounted
 ## The PC's Windows-style command set (SPEC §5.1): `ipconfig`, `ipconfig /set`,
-## `ping`, `help` and `exit`. Commands run by their full name only. Handlers
+## `ping`, `curl`, `help` and `exit`. Commands run by their full name only. Handlers
 ## change state through NetworkSim; the text comes from CliFormatters.
 
 const USER: CliMode.Id = CliMode.Id.USER_EXEC
@@ -29,12 +29,14 @@ static func build_registry() -> CommandRegistry:
 	_add(reg, "ipconfig", _h_ipconfig, "Display the IP configuration")
 	_add(reg, "ipconfig /set <ipv4> <mask> <ipv4>", _h_ipconfig_set, "Set the address, mask and gateway")
 	_add(reg, "ping <word>", _h_ping, "Target IP address")
+	_add(reg, "curl <word>", _h_curl, "URL, such as http://10.0.10.5/login.php?user=bob")
 	_add(reg, "help", _h_help, "List the commands")
 	_add(reg, "help <word>", _h_help_topic, "Command to explain")
 	_add(reg, "exit", _h_exit, "Close the command prompt")
 	reg.describe(USER, "ipconfig", "Display or set the IP configuration")
 	reg.describe(USER, "ipconfig /set", "Set the address, mask and default gateway")
 	reg.describe(USER, "ping", "Send echo requests")
+	reg.describe(USER, "curl", "Request a web page")
 	reg.describe(USER, "help", "Show help for commands")
 	return reg
 
@@ -72,6 +74,17 @@ static func _h_ping(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
 		return CliResult.failure(MSG_NO_HOST % target)
 	var dst: String = IPv4.format(addr)
 	return CliResult.ok_output(CliFormatters.windows_ping(dst, ctx.sim().ping(ctx.device_id(), dst)))
+
+
+## `curl <url>`: the page body, or curl's error line (SPEC §7.6). Quote a URL
+## that holds spaces. An option (`-i`) isn't supported and prints the usage.
+static func _h_curl(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
+	var url: String = args[0]
+	if url.begins_with("-"):
+		return CliResult.failure(CliFormatters.host_usage("curl"))
+	var r: HttpResult = ctx.sim().http_request(ctx.device_id(), url)
+	var text: String = CliFormatters.curl(r)
+	return CliResult.ok_output(text) if r.ok() else CliResult.failure(text)
 
 
 static func _h_help(_ctx: CliSession, _args: Array, _negated: bool) -> CliResult:

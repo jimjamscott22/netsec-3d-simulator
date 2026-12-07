@@ -10,6 +10,7 @@ const COMMAND_HELP: Dictionary = {
 	"cat": ["Print a file", ["cat <file>"]],
 	"grep": ["Print the lines of a file that match a pattern", ["grep [-i] <pattern> <file>"]],
 	"tail": ["Print the last lines of a file (10 by default)", ["tail [-n N] <file>"]],
+	"edit": ["Open a source file in the code editor", ["edit <file>"]],
 	"service": ["Show the status of a service", ["service <name> status"]],
 	"help": ["List the commands, or explain one", ["help", "help <command>"]],
 	"exit": ["Close the terminal", ["exit"]],
