@@ -15,6 +15,7 @@ var _completed: bool
 var _text: String
 var _objectives: Array[Dictionary]
 var _report: Array[Dictionary] = []
+var _patches: Array[Dictionary] = []
 
 
 func _init(
@@ -24,6 +25,7 @@ func _init(
 	p_text: String,
 	states: Array[ObjectiveState],
 	p_report: Array[Dictionary] = [],
+	p_patches: Array[Dictionary] = [],
 ) -> void:
 	_scenario_id = p_scenario_id
 	_title = p_title
@@ -33,6 +35,8 @@ func _init(
 		_objectives.append({"id": s.id, "description": s.description, "passed": s.passed, "failed": s.failed})
 	for row in p_report:
 		_report.append(row.duplicate(true))
+	for row in p_patches:
+		_patches.append(row.duplicate(true))
 
 
 func scenario_id() -> String:
@@ -71,5 +75,19 @@ func objectives() -> Array[Dictionary]:
 func report_fields() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for row in _report:
+		out.append(row.duplicate(true))
+	return out
+
+
+## M3: each vuln as the mission ended, servers by id and vulns in file order:
+## `{device: String, vuln: String, kind: String, file: String, explain: String,
+## learn_more: Array (of {label, url}), before: String, after: String, fixed: bool,
+## diff: Array[String]}`. `before` is the region's starting code, `after` the
+## code as last saved, `fixed` whether that is an accepted fix, and `diff` the
+## `LineDiff.lines` of the two. Empty when the scenario has no vulns. The starting
+## code and the explanations are hidden during play, which is why they are here.
+func patches() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for row in _patches:
 		out.append(row.duplicate(true))
 	return out

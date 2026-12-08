@@ -21,6 +21,10 @@ var reject_fixtures: Array[String] = []
 var hint: String = ""
 ## `{param, payload, vulnerable_body, patched_body}`.
 var exploit: Dictionary = {}
+## Debrief only: what the hole was and how the fix closes it, and `{label, url}`
+## links to read more. Both may be empty.
+var explain: String = ""
+var learn_more: Array[Dictionary] = []
 ## Saves of this vuln's region so far; NetworkSim.write_patch bumps it.
 var patch_rev: int = 0
 
@@ -49,6 +53,12 @@ static func from_entry(entry: Dictionary) -> Vuln:
 	v.accept_fixtures.assign(_strings(entry.get("accept_fixtures", [])))
 	v.reject_fixtures.assign(_strings(entry.get("reject_fixtures", [])))
 	v.hint = str(entry.get("hint", ""))
+	v.explain = str(entry.get("explain", ""))
+	var links: Variant = entry.get("learn_more", [])
+	if links is Array:
+		for link: Variant in links:
+			if link is Dictionary:
+				v.learn_more.append({"label": str(link.get("label", "")), "url": str(link.get("url", ""))})
 	var exploit_entry: Variant = entry.get("exploit", {})
 	if exploit_entry is Dictionary:
 		v.exploit = (exploit_entry as Dictionary).duplicate(true)

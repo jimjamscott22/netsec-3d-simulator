@@ -682,8 +682,21 @@ fails.
     `tests/scenario/test_m3_web_patch.gd`: patching with no curl, plain page
     requests, a retest before the last save, breaking the fix again, and XSS
     before the login page. The debrief is plain text until 3.9.
-- [ ] **3.9 Debrief content:** explain each vuln, show the before/after
+- [x] **3.9 Debrief content:** explain each vuln, show the before/after
   diff (from `debrief_view()`), and link to OWASP pages.
+  - Done: vulns gain two optional keys, `explain` and `learn_more` (`{label,
+    url}` links, https only), checked by the validator and loaded onto `Vuln`.
+    `DebriefView.patches()` holds, per vuln, its kind, file, explanation, links,
+    starting and last-saved region text, whether that is an accepted fix, and a
+    diff from the new pure `LineDiff` (`sim/web/line_diff.gd`, LCS by line,
+    `"  "`/`"- "`/`"+ "` markers). Like the rest of the debrief it is a snapshot
+    taken when the mission ends. `MissionCard` adds the patch block (in a
+    monospaced font) to its scrolling area and a row of `LinkButton`s, which
+    open in the player's browser; `patch_text` and `patch_links` are static and
+    golden-tested. `m3_web_patch.json` now carries an explanation and two OWASP
+    links per vuln (the attack page and the prevention cheat sheet), and its
+    `debrief` text is the shared lesson. I have not seen the card in a windowed
+    build.
 - [ ] **3.10 Playtest** with `docs/playtest/m3_web_patch.md`. Any bypass
   found becomes a `reject_fixtures` entry.
 

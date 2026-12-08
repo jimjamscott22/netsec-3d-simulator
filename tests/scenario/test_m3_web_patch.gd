@@ -144,3 +144,59 @@ func test_the_edit_commands_in_the_briefing_open_the_editor() -> void:
 		var r: CliResult = web.submit("edit " + path)
 		assert_int(r.action).is_equal(CliResult.ShellAction.OPEN_EDITOR)
 		assert_str(CliResult.editor_path(r.action_arg)).is_equal(path)
+
+
+# --- the debrief (task 3.9) ----------------------------------------------------------
+
+
+func _solved() -> NetworkSim:
+	var sim: NetworkSim = _sim()
+	assert_array(ScenarioRunner.apply_solution(sim, _data())).is_empty()
+	return sim
+
+
+func test_no_patch_debrief_until_the_end() -> void:
+	var sim: NetworkSim = _sim()
+	_patch_both(sim)
+	assert_object(sim.debrief_view()).is_null()
+
+
+func test_the_debrief_shows_each_vuln_before_and_after() -> void:
+	var patches: Array[Dictionary] = _solved().debrief_view().patches()
+	assert_array(patches.map(func(p: Dictionary) -> String: return p["vuln"])).is_equal(["sqli_login", "xss_search"])
+	var sqli: Dictionary = patches[0]
+	assert_str(sqli["device"]).is_equal("WEB1")
+	assert_str(sqli["kind"]).is_equal("sqli")
+	assert_str(sqli["file"]).is_equal("/var/www/login.php")
+	assert_bool(sqli["fixed"]).is_true()
+	assert_str(sqli["before"]).is_equal("  $q = \"SELECT * FROM users WHERE name = '\" . $user . \"'\";\n  $res = $db->query($q);")
+	assert_str(sqli["after"]).is_equal(SQLI_FIX)
+	assert_array(sqli["diff"]).is_equal([
+		"-   $q = \"SELECT * FROM users WHERE name = '\" . $user . \"'\";",
+		"-   $res = $db->query($q);",
+		"+   $res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");",
+		"+   $res->execute([$user]);",
+	])
+	var xss: Dictionary = patches[1]
+	assert_array(xss["diff"]).is_equal([
+		"-   echo \"<p>Results for \" . $q . \"</p>\";",
+		"+   echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\";",
+	])
+
+
+func test_each_vuln_explains_itself_and_links_to_owasp() -> void:
+	for p: Dictionary in _solved().debrief_view().patches():
+		assert_str(p["explain"]).override_failure_message(p["vuln"]).is_not_empty()
+		var links: Array = p["learn_more"]
+		assert_array(links).override_failure_message(p["vuln"]).is_not_empty()
+		for link: Dictionary in links:
+			assert_str(link["label"]).starts_with("OWASP")
+			assert_bool((link["url"] as String).begins_with("https://owasp.org/") or
+				(link["url"] as String).begins_with("https://cheatsheetseries.owasp.org/")).is_true()
+
+
+func test_the_debrief_keeps_the_code_as_it_was_when_the_mission_ended() -> void:
+	var sim: NetworkSim = _solved()
+	sim.write_patch("WEB1", "sqli_login", "  $res = $db->query($q);")
+	assert_str(sim.debrief_view().patches()[0]["after"]).is_equal(SQLI_FIX)
+	assert_bool(sim.debrief_view().patches()[0]["fixed"]).is_true()

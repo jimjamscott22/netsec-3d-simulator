@@ -84,3 +84,17 @@ func test_reloading_replaces_the_files_and_patch_state() -> void:
 	assert_bool(sim.load_scenario(_data(), FILE_ID).ok).is_true()
 	assert_int(sim.patch_rev("WEB1", "sqli_login")).is_equal(0)
 	assert_str(sim.read_file("WEB1", LOGIN)).is_equal(_data()["devices"][0]["config"]["files"][LOGIN])
+
+
+func test_debrief_fields_load_and_default_to_empty() -> void:
+	var data: Dictionary = _data()
+	var sqli: Dictionary = data["devices"][0]["config"]["vulns"][0]
+	sqli["explain"] = "Why it broke."
+	sqli["learn_more"] = [{"label": "OWASP", "url": "https://owasp.org/"}]
+	var sim := NetworkSim.new()
+	assert_array(sim.load_scenario(data, "m3_fixture").errors).is_empty()
+	var server: Server = sim.get_device("WEB1") as Server
+	assert_str(server.vuln("sqli_login").explain).is_equal("Why it broke.")
+	assert_array(server.vuln("sqli_login").learn_more).is_equal([{"label": "OWASP", "url": "https://owasp.org/"}])
+	assert_str(server.vuln("xss_search").explain).is_empty()
+	assert_array(server.vuln("xss_search").learn_more).is_empty()

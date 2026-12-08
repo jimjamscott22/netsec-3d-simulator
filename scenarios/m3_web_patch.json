@@ -56,6 +56,17 @@
               "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute([$user]);\n$res = $db->query($q);"
             ],
             "hint": "Don't glue $user into the SQL text. Use a prepared statement with a ? placeholder, $db->prepare(\"SELECT * FROM users WHERE name = ?\"), then pass the value separately with $res->execute([$user]);",
+            "explain": "The user name was glued into the SQL text, so ' OR '1'='1 closed the quote and added a condition that is always true: the database returned a user without any password check. A prepared statement sends the query and the value separately, so the value can never change the query. Escaping tricks such as addslashes() are not a fix: they miss cases a prepared statement never has.",
+            "learn_more": [
+              {
+                "label": "OWASP: SQL Injection",
+                "url": "https://owasp.org/www-community/attacks/SQL_Injection"
+              },
+              {
+                "label": "OWASP: SQL Injection Prevention Cheat Sheet",
+                "url": "https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html"
+              }
+            ],
             "exploit": {
               "param": "user",
               "payload": "' OR '1'='1",
@@ -90,6 +101,17 @@
               "echo \"<p>Results for \" . htmlspecialchars($x) . \"</p>\";"
             ],
             "hint": "Escape the search term before it goes into the page: wrap $q in htmlspecialchars(), so < and > reach the browser as text, not as a tag.",
+            "explain": "The search term was echoed into the page as HTML, so a <script> tag in the link ran in the visitor's browser. An attacker can send that link to a victim and run code as them on your site. htmlspecialchars() turns < and > into &lt; and &gt;, so the browser shows the text instead of running it. Encode output for the place it goes, every time.",
+            "learn_more": [
+              {
+                "label": "OWASP: Cross Site Scripting (XSS)",
+                "url": "https://owasp.org/www-community/attacks/xss/"
+              },
+              {
+                "label": "OWASP: XSS Prevention Cheat Sheet",
+                "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
+              }
+            ],
             "exploit": {
               "param": "q",
               "payload": "<script>alert(1)</script>",
@@ -231,7 +253,7 @@
       "description": "Run the search exploit again and see the script escaped"
     }
   ],
-  "debrief": "Both holes had the same root cause: text from the visitor went straight into something that treats it as code.\n\nIn login.php the user name was glued into the SQL query, so ' OR '1'='1 closed the quote and added a condition that is always true, and the database returned a user without any password. A prepared statement sends the query and the value separately, so the value can never change the query. Escaping tricks such as addslashes() are not a fix: they miss cases a prepared statement never has.\n\nIn search.php the search term was echoed into the page as HTML, so a <script> tag in the URL ran in the visitor's browser. An attacker can send that link to a victim and run code as them on your site. htmlspecialchars() turns < and > into &lt; and &gt;, so the browser shows the text instead of running it. Encode output for the place it goes, every time.\n\nA real admin would also re-run the full penetration test, check the access log for anyone who used these holes before the fix, and add the payloads to the team's regression tests.",
+  "debrief": "Both holes had the same root cause: text from the visitor went straight into something that treats it as code, a SQL query in one case and an HTML page in the other. The fix is the same idea twice: keep data and code apart, with a prepared statement for SQL and output encoding for HTML. Your changes and what each one did are below.\n\nA real admin would also re-run the full penetration test, check the access log for anyone who used these holes before the fix, and add the payloads to the team's regression tests.",
   "solution": [
     {
       "device": "PC-1",

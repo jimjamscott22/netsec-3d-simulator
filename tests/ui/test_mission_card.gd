@@ -213,3 +213,81 @@ func test_continue_on_the_debrief_asks_for_the_menu_but_start_does_not() -> void
 	assert_int(card.kind()).is_equal(MissionCard.Kind.DEBRIEF)
 	card.close()
 	assert_int(asked[0]).is_equal(1)
+
+
+# --- the M3 patch debrief (task 3.9) ---------------------------------------------------
+
+const M3: String = "m3_web_patch"
+const SQLI_FIX: String = "  $res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n  $res->execute([$user]);"
+const XSS_FIX: String = "  echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\";"
+
+
+func _solve_m3() -> void:
+	assert_bool(Sim.load_scenario_id(M3).ok).is_true()
+	var pc: CliSession = Sim.open_session("PC-1")
+	var sqli: String = "curl \"http://10.0.10.5/login.php?user=' OR '1'='1\""
+	var xss: String = "curl \"http://10.0.10.5/search.php?q=<script>alert(1)</script>\""
+	pc.submit(sqli)
+	Sim.write_patch("WEB1", "sqli_login", SQLI_FIX)
+	pc.submit(sqli)
+	pc.submit(xss)
+	Sim.write_patch("WEB1", "xss_search", XSS_FIX)
+	pc.submit(xss)
+	assert_object(Sim.debrief_view()).is_not_null()
+
+
+func test_m3_debrief_shows_each_fix_as_a_diff() -> void:
+	_solve_m3()
+	var card: MissionCard = _card()
+	assert_bool(card.show_debrief()).is_true()
+	var text: String = card.report_block_text()
+	assert_str(text).contains("SQL injection in /var/www/login.php on WEB1: fixed")
+	assert_str(text).contains("Cross-site scripting (XSS) in /var/www/search.php on WEB1: fixed")
+	assert_str(text).contains("  -   $res = $db->query($q);")
+	assert_str(text).contains("  +   $res->execute([$user]);")
+	assert_str(text).contains("  +   echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\";")
+	assert_str(text).contains("prepared statement")
+
+
+func test_m3_debrief_links_to_owasp() -> void:
+	_solve_m3()
+	var card: MissionCard = _card()
+	card.show_debrief()
+	var urls: Array = card.link_items().map(func(l: Dictionary) -> String: return l["url"])
+	assert_array(urls).has_size(4)
+	assert_array(urls).contains(["https://owasp.org/www-community/attacks/SQL_Injection",
+		"https://owasp.org/www-community/attacks/xss/"])
+
+
+func test_a_debrief_without_vulns_has_no_links_or_patch_block() -> void:
+	_solve_m3()
+	var card: MissionCard = _card()
+	card.show_debrief()
+	# Back to M1: its debrief must not keep M3's links.
+	Sim.load_scenario_id(MISSION)
+	card.close()
+	assert_bool(card.show_briefing()).is_true()
+	assert_array(card.link_items()).is_empty()
+	assert_str(card.report_block_text()).is_empty()
+
+
+func test_patch_text_golden() -> void:
+	var patches: Array[Dictionary] = [
+		{"device": "WEB1", "vuln": "sqli_login", "kind": "sqli", "file": "/a.php", "explain": "Why.",
+			"learn_more": [], "before": "x", "after": "y", "fixed": true, "diff": ["- x", "+ y"]},
+		{"device": "WEB1", "vuln": "other", "kind": "csrf", "file": "/b.php", "explain": "",
+			"learn_more": [], "before": "z", "after": "z", "fixed": false, "diff": ["  z"]},
+	]
+	assert_str(MissionCard.patch_text(patches)).is_equal(
+		"SQL injection in /a.php on WEB1: fixed\nWhy.\nYour change:\n  - x\n  + y\n\n"
+		+ "csrf in /b.php on WEB1: not fixed\nYour change:\n  (you did not change this code)\n    z")
+	assert_str(MissionCard.patch_text([])).is_empty()
+
+
+func test_patch_links_drop_repeats() -> void:
+	var link: Dictionary = {"label": "A", "url": "https://a.org/"}
+	var patches: Array[Dictionary] = [
+		{"learn_more": [link, {"label": "B", "url": "https://b.org/"}]},
+		{"learn_more": [link]},
+	]
+	assert_array(MissionCard.patch_links(patches)).is_equal([link, {"label": "B", "url": "https://b.org/"}])
