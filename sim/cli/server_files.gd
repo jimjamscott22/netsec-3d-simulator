@@ -2,8 +2,8 @@ class_name ServerFiles
 extends RefCounted
 ## What the server shell can see of a server's files, as one tree rooted at `/`
 ## built from the file paths. Directories exist only because a file lives under
-## them. Today the files are the server's log files; M3 adds its source files
-## here, so `ls`, `cat`, `grep` and `tail` need no change when it does.
+## them. The files are the server's log files and its source files (M3); the
+## validator keeps the two from sharing a path.
 ##
 ## Every function takes a path as typed: it is normalised first, so `var/log/`,
 ## `/var//log` and `/var/log` are one directory.
@@ -14,9 +14,15 @@ static func normalize(path: String) -> String:
 	return "/" + "/".join(path.split("/", false))
 
 
-## Every file path on the device, in declaration order.
+## Every file path on the device: its logs, then its source files, each in
+## declaration order.
 static func paths(sim: NetworkSim, device_id: String) -> Array[String]:
-	return sim.log_paths(device_id)
+	return sim.log_paths(device_id) + sim.source_paths(device_id)
+
+
+## True for a source file (one `edit` can open), false for a log or anything else.
+static func is_source(sim: NetworkSim, device_id: String, path: String) -> bool:
+	return sim.source_paths(device_id).has(normalize(path))
 
 
 static func is_file(sim: NetworkSim, device_id: String, path: String) -> bool:
@@ -52,6 +58,18 @@ static func children(sim: NetworkSim, device_id: String, path: String) -> Array[
 	return out
 
 
-## A file's lines in order; empty for anything that is not a file.
+## A file's lines in order; empty for anything that is not a file. A source
+## file's lines carry no timestamp, so they print exactly as written; the newline
+## that ends the file does not make an extra empty line.
 static func lines(sim: NetworkSim, device_id: String, path: String) -> Array[LogLine]:
-	return sim.query_logs(device_id, normalize(path), null)
+	var p: String = normalize(path)
+	if not is_source(sim, device_id, p):
+		return sim.query_logs(device_id, p, null)
+	var text: String = sim.read_file(device_id, p)
+	if text.ends_with("\n"):
+		text = text.substr(0, text.length() - 1)
+	var out: Array[LogLine] = []
+	var parts: PackedStringArray = text.split("\n")
+	for n in parts.size():
+		out.append(LogLine.new(n + 1, "", parts[n], "", ""))
+	return out

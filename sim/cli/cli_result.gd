@@ -28,6 +28,27 @@ static func failure(text: String) -> CliResult:
 	return r
 
 
+## Asks the UI to open the code editor on `path` of `device_id`. `action_arg` is
+## `<device_id>:<path>`; a device id never holds a `:` and a path starts with `/`,
+## so the first `:` splits them (see editor_device and editor_path).
+static func open_editor(device_id: String, path: String) -> CliResult:
+	var r := CliResult.new()
+	r.action = ShellAction.OPEN_EDITOR
+	r.action_arg = "%s:%s" % [device_id, path]
+	return r
+
+
+## The device id in an OPEN_EDITOR `action_arg`.
+static func editor_device(arg: String) -> String:
+	return arg.get_slice(":", 0)
+
+
+## The file path in an OPEN_EDITOR `action_arg`.
+static func editor_path(arg: String) -> String:
+	var colon: int = arg.find(":")
+	return arg.substr(colon + 1) if colon != -1 else ""
+
+
 ## For input that parsed but makes no sense in this context (for example
 ## `encapsulation` on a physical port). `word` indexes the typed words, `no`
 ## included.

@@ -2,7 +2,8 @@ class_name ScenarioRunner
 extends RefCounted
 ## Test support for the scenario smoke test (task 1.20): finds every scenario
 ## file, loads it into a fresh `NetworkSim` and replays its `solution` through
-## the same public API the game uses (`connect_link` and CLI sessions).
+## the same public API the game uses (`connect_link`, CLI sessions,
+## `submit_report`, `write_patch` and `http_request`).
 ##
 ## Nothing here asserts. Problems come back as strings, so the smoke suite can
 ## report every broken scenario at once and this harness can be tested against
@@ -106,6 +107,10 @@ static func _apply_step(sim: NetworkSim, step: Dictionary) -> String:
 		var device: String = step["device"]
 		if sim.get_device(device) == null:
 			return "unknown device '%s'" % device
+		if step.has("patch"):
+			return _apply_patch(sim, device, step["patch"])
+		if step.has("http"):
+			return _apply_http(sim, device, step["http"])
 		var session: CliSession = sim.open_session(device)
 		for line: String in step["commands"]:
 			var result: CliResult = session.submit(line)
@@ -121,3 +126,25 @@ static func _apply_step(sim: NetworkSim, step: Dictionary) -> String:
 			return "report %s: '%s' was not the right answer" % [filed["field"], filed["value"]]
 		return ""
 	return "unsupported step type (has none of 'link', 'device' or 'report')"
+
+
+## Saves `text` into the vuln's patch region, as the code editor does. A save the
+## matcher doesn't accept is a broken solution, so it is reported here rather than
+## surfacing later as a failing `vuln_patched` objective.
+static func _apply_patch(sim: NetworkSim, device: String, patch: Dictionary) -> String:
+	var vuln: String = patch["vuln"]
+	if not sim.write_patch(device, vuln, patch["text"]):
+		return "patch %s on %s refused (no such vuln)" % [vuln, device]
+	if not sim.vuln_patched(device, vuln):
+		return "patch %s on %s was saved but is not an accepted fix" % [vuln, device]
+	return ""
+
+
+## Sends one request from a PC, as `curl` does. Only a request that never got an
+## answer (a curl error) fails the step: a page that shows the exploit still
+## working is a normal answer.
+static func _apply_http(sim: NetworkSim, device: String, url: String) -> String:
+	var r: HttpResult = sim.http_request(device, url)
+	if r.outcome == HttpResult.Outcome.ERROR:
+		return "http from %s to '%s' -> %s" % [device, url, r.error]
+	return ""

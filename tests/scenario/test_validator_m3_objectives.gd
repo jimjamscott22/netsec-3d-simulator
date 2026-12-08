@@ -116,3 +116,64 @@ func test_expect() -> void:
 		assert_array(_with(_exploit({"expect": bad}))).override_failure_message(str(bad)).is_equal(
 			["%s.expect: must be one of vulnerable, patched" % OBJ]
 		)
+
+
+# --- patch and http solution steps (task 3.8) ---------------------------------------
+
+const STEP: String = "solution[1]"
+const KINDS: String = 'a step has either "device" with one of "commands", "patch" or "http", "link", or "report"'
+const SQLI_FIX: String = "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute([$user]);"
+
+
+## Validates the fixture with `step` added as solution[1].
+func _with_step(step: Variant) -> Array[String]:
+	var d: Dictionary = _load()
+	(d["solution"] as Array).append(step)
+	return ScenarioValidator.validate(d, FILE_ID)
+
+
+func _patch_step(patch: Variant, device: Variant = "WEB1") -> Dictionary:
+	return {"device": device, "patch": patch}
+
+
+func test_valid_patch_and_http_steps() -> void:
+	assert_array(_with_step(_patch_step({"vuln": "sqli_login", "text": SQLI_FIX}))).is_empty()
+	assert_array(_with_step({"device": "PC-1", "http": "http://10.0.10.5/login.php?user=%27"})).is_empty()
+	assert_array(_with_step({"device": "PC-1", "http": "10.0.10.5:8080/search.php?q=<b>"})).is_empty()
+
+
+func test_a_patch_step_is_checked() -> void:
+	var at: String = STEP + ".patch"
+	assert_array(_with_step(_patch_step(5))).is_equal([at + ": must be an object"])
+	assert_array(_with_step(_patch_step({"text": "x"}))).is_equal([at + ".vuln: required"])
+	assert_array(_with_step(_patch_step({"vuln": "sqli_login"}))).is_equal([at + ".text: required"])
+	assert_array(_with_step(_patch_step({"vuln": "sqli_login", "text": ""}))).is_equal([at + ".text: must be a non-empty string"])
+	assert_array(_with_step(_patch_step({"vuln": 3, "text": "x"}))).is_equal([at + ".vuln: must be a vuln id"])
+	assert_array(_with_step(_patch_step({"vuln": "nope", "text": "x"}))).is_equal([at + '.vuln: unknown vuln "nope" on server "WEB1"'])
+	assert_array(_with_step(_patch_step({"vuln": "sqli_login", "text": "x", "rev": 2}))).is_equal([at + ".rev: unknown key"])
+
+
+func test_a_patch_step_runs_on_a_server() -> void:
+	assert_array(_with_step(_patch_step({"vuln": "sqli_login", "text": "x"}, "PC-1"))).is_equal(
+		[STEP + ".device: must be a server (only servers have vulns)"])
+	assert_array(_with_step(_patch_step({"vuln": "sqli_login", "text": "x"}, "X9"))).is_equal(
+		[STEP + '.device: unknown device "X9"'])
+
+
+func test_an_http_step_is_checked() -> void:
+	var at: String = STEP + ".http"
+	assert_array(_with_step({"device": "PC-1", "http": ""})).is_equal([at + ": must be a non-empty string"])
+	assert_array(_with_step({"device": "PC-1", "http": 80})).is_equal([at + ": must be a non-empty string"])
+	assert_array(_with_step({"device": "PC-1", "http": "ftp://10.0.10.5/x"})).is_equal(
+		[at + ': must be a URL curl can use (curl: (1) Protocol "ftp" not supported)'])
+	assert_array(_with_step({"device": "PC-1", "http": "http://web1/login.php"})).is_equal(
+		[at + ": must be a URL curl can use (curl: (6) Could not resolve host: web1)"])
+	assert_array(_with_step({"device": "WEB1", "http": "http://10.0.10.5/"})).is_equal(
+		[STEP + ".device: must be a PC (curl runs on the PC shell)"])
+
+
+func test_a_device_step_does_one_thing() -> void:
+	assert_array(_with_step({"device": "PC-1", "http": "http://10.0.10.5/", "commands": ["help"]})).is_equal([STEP + ": " + KINDS])
+	assert_array(_with_step({"device": "WEB1", "patch": {"vuln": "sqli_login", "text": "x"}, "http": "x"})).is_equal([STEP + ": " + KINDS])
+	assert_array(_with_step({"http": "http://10.0.10.5/"})).is_equal([STEP + ": " + KINDS])
+	assert_array(_with_step({"device": "PC-1"})).is_equal([STEP + ".commands: required"])

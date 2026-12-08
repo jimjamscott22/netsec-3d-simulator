@@ -37,6 +37,7 @@ const WIN_PING_TTL: int = 128
 const HOST_COMMAND_HELP: Dictionary = {
 	"ipconfig": ["Displays the IP configuration of this computer.", ["ipconfig", "ipconfig /set <ip> <mask> <gateway>"]],
 	"ping": ["Tests the connection to another computer.", ["ping <ip address>"]],
+	"curl": ["Requests a web page and prints what the server sends back.", ["curl <url>", "curl \"<url with spaces>\""]],
 	"help": ["Provides help information for commands.", ["help", "help <command>"]],
 	"exit": ["Quits the command prompt.", ["exit"]],
 }
@@ -130,6 +131,14 @@ static func windows_ping(dst_ip: String, result: PingResult) -> String:
 		lines.append("Approximate round trip times in milli-seconds:")
 		lines.append("    Minimum = %dms, Maximum = %dms, Average = %dms" % [routers, routers, routers])
 	return "\n".join(lines)
+
+
+# --- curl ------------------------------------------------------------------------
+
+
+## What `curl` prints: the body the server sent, or curl's error line.
+static func curl(result: HttpResult) -> String:
+	return result.body if result.ok() else result.error
 
 
 ## `help` with no topic: the command list.

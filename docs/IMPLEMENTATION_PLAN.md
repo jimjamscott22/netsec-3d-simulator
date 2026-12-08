@@ -621,25 +621,67 @@ fails.
     which is the intended teaching order. Tests:
     `tests/scenario/test_validator_m3_objectives.gd`,
     `tests/scenario/test_objectives_m3.gd`.
-- [ ] **3.6 `curl` on the PC shell** and `edit <file>` on the server shell.
+- [x] **3.6 `curl` on the PC shell** and `edit <file>` on the server shell.
   `edit` returns `ShellAction.OPEN_EDITOR` with the device id and path
   (SPEC §5); the terminal UI opens the editor. The host/server tokenizer accepts
   double-quoted arguments.
   *Tests:* parse (including a quoted URL with spaces and single quotes),
   output goldens, and `edit` returning the action and path (unknown file →
   error, no action).
-- [ ] **3.7 Code editor UI:** `CodeEdit` with line numbers, basic PHP
+  - Done: the quoted-argument tokenizer was already in place from 1.15/2.5.
+    `curl <url>` (`HostCommands`, `CliFormatters.curl`) prints the body or curl's
+    error line; an unquoted URL with spaces, an option or no URL prints the usage
+    and sends nothing. `edit <file>` (`ServerCommands`) returns
+    `CliResult.open_editor(device, path)` for a source file, with
+    `CliResult.editor_device`/`editor_path` to split `action_arg`; a log is
+    read-only, and a directory or a missing file fails, all with no action.
+    `ServerFiles` now lists source files next to logs, so `ls`/`cat`/`grep`/`tail`
+    read them as written and follow saved patches. The terminal emits
+    `editor_requested(device_id, path)` for 3.7 to open the editor. Tests:
+    `tests/cli/test_curl_command.gd`, `tests/cli/test_edit_command.gd`, and a
+    terminal test.
+- [x] **3.7 Code editor UI:** `CodeEdit` with line numbers, basic PHP
   highlighting; reads `Sim.read_file` + `Sim.patch_views`; lines outside
   the patch regions locked and shaded,
   Save → `Sim.write_patch`, hint on a rejected patch, unsaved-changes guard
   on close.
-- [ ] **3.8 Write `scenarios/m3_web_patch.json`** with `login.php` (SQLi →
+  - Done: `PatchEditor` (`ui/patch_editor.gd`/`.tscn`, a CanvasLayer above the
+    terminal) wraps a `CodeEdit` with line numbers and a `CodeHighlighter` for PHP
+    (keywords, strings, `//`/`#`/`/* */` comments, numbers, function calls). It
+    reads `Sim.read_file` and `Sim.patch_views`. Lines outside the region are
+    shaded and an edit that changes one (or joins the region onto one) is undone
+    at once, with a status line saying so; Enter at the end of the last locked
+    line before the region grows the region. Ctrl+S saves through
+    `Sim.write_patch`, then asks the new `Sim.vuln_patched` (a yes/no, never the
+    patterns) and shows "accepted" or the vuln's hint; the locks follow the saved
+    region's new line range. Esc with unsaved changes warns once, a second Esc
+    discards. A file with no region opens read-only. `main.gd` opens it on the
+    terminal's `editor_requested`, hiding the terminal with the new
+    `Terminal.suspend()`/`resume()` so its session and transcript survive. Tests:
+    `tests/ui/test_patch_editor.gd` (`main.gd` wiring is untested, as before).
+- [x] **3.8 Write `scenarios/m3_web_patch.json`** with `login.php` (SQLi →
   prepared statement) and `search.php` (XSS → `htmlspecialchars`). Per
   vuln: ordered `exploit_test vulnerable` → `vuln_patched` →
   `exploit_test patched`. The smoke test uses the new `http` and `patch`
   solution steps, and also checks that patching without any `curl` leaves
   the `exploit_test` objectives failing.
   *Done when:* the smoke test passes.
+  - Done: "Patch Tuesday" (sequence 3): WEB1 (10.0.10.5) and PC-1 (10.0.10.20)
+    pre-cabled through S1 in VLAN 1, so the mission is about the code, not the
+    network. Six objectives in one order (`order` 1–6), SQLi first, then XSS,
+    because `order` can't express two independent chains. The briefing prints
+    both curl commands and both `edit` commands; a test runs them through the
+    real PC and server shells. Each vuln has extra `reject_fixtures` for the
+    obvious non-fixes (commented-out code, `addslashes`, `prepare` on the
+    concatenated string, `strip_tags`, `str_replace`, deleting the output).
+    The validator accepts `{device, patch: {vuln, text}}` (a server and one of
+    its vulns) and `{device, http}` (a PC and a URL curl can send) and a device
+    step has exactly one of `commands`/`patch`/`http`. `ScenarioRunner` replays
+    them through `write_patch` (failing a save that isn't an accepted fix) and
+    `http_request` (failing only on a curl error). Shortcut tests in
+    `tests/scenario/test_m3_web_patch.gd`: patching with no curl, plain page
+    requests, a retest before the last save, breaking the fix again, and XSS
+    before the login page. The debrief is plain text until 3.9.
 - [ ] **3.9 Debrief content:** explain each vuln, show the before/after
   diff (from `debrief_view()`), and link to OWASP pages.
 - [ ] **3.10 Playtest** with `docs/playtest/m3_web_patch.md`. Any bypass

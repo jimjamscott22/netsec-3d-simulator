@@ -65,8 +65,12 @@ task 3.2) and the `files`/`services`/`vulns` schema, validator and loader
 (task 3.3) and simulated HTTP with the HTTP log (`HttpUrl`, `HttpResult`,
 `HttpLogEntry`, `NetworkSim.http_request`/`http_log`/`vuln_patched`, the
 `http_requested` signal, task 3.4) and the `vuln_patched` and `exploit_test`
-objective types (task 3.5) are done. `curl` on the PC shell and `edit` on the
-server shell (task 3.6) is next.
+objective types (task 3.5) and `curl` on the PC shell and `edit` on the server
+shell (`CliResult.open_editor`, the terminal's `editor_requested` signal, task
+3.6) and the code editor UI (`ui/patch_editor.gd`, `PatchEditor`,
+`Sim.vuln_patched`, `Terminal.suspend()`/`resume()`, task 3.7) and the real
+`scenarios/m3_web_patch.json` mission with the `patch` and `http` solution
+steps (task 3.8) are done. The M3 debrief content (task 3.9) is next.
 
 ## Source of truth (read before working)
 

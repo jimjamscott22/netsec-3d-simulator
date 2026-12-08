@@ -1,0 +1,267 @@
+{
+  "schema_version": 1,
+  "id": "m3_web_patch",
+  "sequence": 3,
+  "title": "Patch Tuesday",
+  "briefing": "Ticket SEC-2310: last night's penetration test found two holes in web1's PHP code. The login page lets anyone in with the user name ' OR '1'='1 (SQL injection), and the search page runs any script you put in the search box (reflected XSS). For each one: prove it from PC-1 with curl, for example curl \"http://10.0.10.5/login.php?user=' OR '1'='1\" and curl \"http://10.0.10.5/search.php?q=<script>alert(1)</script>\", then open a console on web1 and fix the code with edit /var/www/login.php or edit /var/www/search.php, then run the same curl again to prove the fix. Fix the login page first.",
+  "devices": [
+    {
+      "id": "WEB1",
+      "type": "server",
+      "model": "server",
+      "hostname": "web1",
+      "rack": "rack_a",
+      "slot": 1,
+      "config": {
+        "ip": "10.0.10.5",
+        "mask": "255.255.255.0",
+        "gateway": "10.0.10.1",
+        "files": {
+          "/var/www/login.php": "<?php\n// Staff portal: checks a user name against the users table.\nfunction check_login($db) {\n  $user = $_GET['user'];\n  $q = \"SELECT * FROM users WHERE name = '\" . $user . \"'\";\n  $res = $db->query($q);\n  if ($res->fetch()) {\n    return \"Welcome, \" . $user . \"!\";\n  }\n  return \"Login failed.\";\n}\n",
+          "/var/www/search.php": "<?php\n// Product search: echoes the search term back above the results.\nfunction search() {\n  $q = $_GET['q'];\n  echo \"<p>Results for \" . $q . \"</p>\";\n  show_results($q);\n}\n"
+        },
+        "services": [
+          {
+            "id": "http",
+            "port": 80,
+            "root": "/var/www"
+          }
+        ],
+        "vulns": [
+          {
+            "id": "sqli_login",
+            "kind": "sqli",
+            "service": "http",
+            "route": "/login.php",
+            "region": {
+              "file": "/var/www/login.php",
+              "first_line": 5,
+              "last_line": 6
+            },
+            "accept": [
+              "\\$res=\\$db->prepare\\(([\"'])SELECT \\* FROM users WHERE name = \\?\\1\\);\\$res->execute\\((\\[\\$user\\]|array\\(\\$user\\))\\);"
+            ],
+            "accept_fixtures": [
+              "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute([$user]);",
+              "  $res = $db->prepare('SELECT * FROM users WHERE name = ?'); // parameterised\n  $res->execute(array($user));"
+            ],
+            "reject_fixtures": [
+              "",
+              "// $res = $db->query($q);",
+              "$q = \"SELECT * FROM users WHERE name = '$user'\";\n$res = $db->query($q);",
+              "$q = \"SELECT * FROM users WHERE name = '\" . addslashes($user) . \"'\";\n$res = $db->query($q);",
+              "$q = \"SELECT * FROM users WHERE name = '\" . $user . \"'\";\n$res = $db->prepare($q);\n$res->execute();",
+              "$res = $db->prepare(\"SELECT * FROM users WHERE name = '\" . $user . \"'\");\n$res->execute([$user]);",
+              "$q = \"SE\" . \"LECT * FROM users WHERE name = '\" . $user . \"'\";\n$res = $db->prepare($q);\n$d = $db->prepare(\"?\");\n$d->execute([$user]);",
+              "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute([$user]);\n$res = $db->query($q);"
+            ],
+            "hint": "Don't glue $user into the SQL text. Use a prepared statement with a ? placeholder, $db->prepare(\"SELECT * FROM users WHERE name = ?\"), then pass the value separately with $res->execute([$user]);",
+            "exploit": {
+              "param": "user",
+              "payload": "' OR '1'='1",
+              "vulnerable_body": "Welcome, admin!",
+              "patched_body": "Login failed."
+            }
+          },
+          {
+            "id": "xss_search",
+            "kind": "xss",
+            "service": "http",
+            "route": "/search.php",
+            "region": {
+              "file": "/var/www/search.php",
+              "first_line": 5,
+              "last_line": 5
+            },
+            "accept": [
+              "echo\"<p>Results for \"\\.htmlspecialchars\\(\\$q(,ENT_QUOTES)?\\)\\.\"</p>\";"
+            ],
+            "accept_fixtures": [
+              "echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\";",
+              "  echo \"<p>Results for \" . htmlspecialchars($q, ENT_QUOTES) . \"</p>\"; # escaped"
+            ],
+            "reject_fixtures": [
+              "",
+              "# echo \"<p>Results for \" . $q . \"</p>\";",
+              "echo \"<p>Results for \" . strip_tags($q) . \"</p>\";",
+              "echo \"<p>Results for \" . str_replace(\"<script>\", \"\", $q) . \"</p>\";",
+              "echo \"<p>Results for</p>\";",
+              "echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\"; echo $q;",
+              "echo \"<p>Results for \" . htmlspecialchars($x) . \"</p>\";"
+            ],
+            "hint": "Escape the search term before it goes into the page: wrap $q in htmlspecialchars(), so < and > reach the browser as text, not as a tag.",
+            "exploit": {
+              "param": "q",
+              "payload": "<script>alert(1)</script>",
+              "vulnerable_body": "<p>Results for <script>alert(1)</script></p>",
+              "patched_body": "<p>Results for &lt;script&gt;alert(1)&lt;/script&gt;</p>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "S1",
+      "type": "switch",
+      "model": "switch_24",
+      "hostname": "Switch",
+      "rack": "rack_a",
+      "slot": 3,
+      "config": {}
+    },
+    {
+      "id": "PC-1",
+      "type": "host",
+      "model": "pc",
+      "hostname": "PC-1",
+      "desk": "desk_1",
+      "config": {
+        "ip": "10.0.10.20",
+        "mask": "255.255.255.0",
+        "gateway": "10.0.10.1",
+        "locked": true
+      }
+    }
+  ],
+  "links": [
+    {
+      "a": "WEB1:Eth0",
+      "b": "S1:Fa0/1",
+      "locked": true
+    },
+    {
+      "a": "PC-1:Eth0",
+      "b": "S1:Fa0/2",
+      "locked": true
+    }
+  ],
+  "logs": [
+    {
+      "source": "WEB1",
+      "file": "/var/log/nginx/access.log",
+      "lines": [
+        {
+          "t": "2026-04-13T22:04:11Z",
+          "text": "GET /index.html 200",
+          "src_ip": "198.51.100.61",
+          "geo": "GB"
+        },
+        {
+          "t": "2026-04-13T22:04:19Z",
+          "text": "GET /login.php?user=alice 200",
+          "src_ip": "198.51.100.61",
+          "geo": "GB"
+        },
+        {
+          "t": "2026-04-13T22:05:02Z",
+          "text": "GET /login.php?user=%27%20OR%20%271%27%3D%271 200",
+          "src_ip": "198.51.100.61",
+          "geo": "GB"
+        },
+        {
+          "t": "2026-04-13T22:07:45Z",
+          "text": "GET /search.php?q=cables 200",
+          "src_ip": "198.51.100.61",
+          "geo": "GB"
+        },
+        {
+          "t": "2026-04-13T22:08:30Z",
+          "text": "GET /search.php?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E 200",
+          "src_ip": "198.51.100.61",
+          "geo": "GB"
+        }
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "sqli_proved",
+      "type": "exploit_test",
+      "from": "PC-1",
+      "device": "WEB1",
+      "vuln": "sqli_login",
+      "expect": "vulnerable",
+      "order": 1,
+      "description": "From PC-1, curl login.php with the injection and get in"
+    },
+    {
+      "id": "sqli_fixed",
+      "type": "vuln_patched",
+      "device": "WEB1",
+      "vuln": "sqli_login",
+      "order": 2,
+      "description": "Fix login.php with a prepared statement"
+    },
+    {
+      "id": "sqli_retested",
+      "type": "exploit_test",
+      "from": "PC-1",
+      "device": "WEB1",
+      "vuln": "sqli_login",
+      "expect": "patched",
+      "order": 3,
+      "description": "Run the login exploit again and see it fail"
+    },
+    {
+      "id": "xss_proved",
+      "type": "exploit_test",
+      "from": "PC-1",
+      "device": "WEB1",
+      "vuln": "xss_search",
+      "expect": "vulnerable",
+      "order": 4,
+      "description": "From PC-1, curl search.php with a script and see it come back"
+    },
+    {
+      "id": "xss_fixed",
+      "type": "vuln_patched",
+      "device": "WEB1",
+      "vuln": "xss_search",
+      "order": 5,
+      "description": "Fix search.php with htmlspecialchars()"
+    },
+    {
+      "id": "xss_retested",
+      "type": "exploit_test",
+      "from": "PC-1",
+      "device": "WEB1",
+      "vuln": "xss_search",
+      "expect": "patched",
+      "order": 6,
+      "description": "Run the search exploit again and see the script escaped"
+    }
+  ],
+  "debrief": "Both holes had the same root cause: text from the visitor went straight into something that treats it as code.\n\nIn login.php the user name was glued into the SQL query, so ' OR '1'='1 closed the quote and added a condition that is always true, and the database returned a user without any password. A prepared statement sends the query and the value separately, so the value can never change the query. Escaping tricks such as addslashes() are not a fix: they miss cases a prepared statement never has.\n\nIn search.php the search term was echoed into the page as HTML, so a <script> tag in the URL ran in the visitor's browser. An attacker can send that link to a victim and run code as them on your site. htmlspecialchars() turns < and > into &lt; and &gt;, so the browser shows the text instead of running it. Encode output for the place it goes, every time.\n\nA real admin would also re-run the full penetration test, check the access log for anyone who used these holes before the fix, and add the payloads to the team's regression tests.",
+  "solution": [
+    {
+      "device": "PC-1",
+      "http": "http://10.0.10.5/login.php?user=%27%20OR%20%271%27%3D%271"
+    },
+    {
+      "device": "WEB1",
+      "patch": {
+        "vuln": "sqli_login",
+        "text": "  $res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n  $res->execute([$user]);"
+      }
+    },
+    {
+      "device": "PC-1",
+      "http": "http://10.0.10.5/login.php?user=%27%20OR%20%271%27%3D%271"
+    },
+    {
+      "device": "PC-1",
+      "http": "http://10.0.10.5/search.php?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E"
+    },
+    {
+      "device": "WEB1",
+      "patch": {
+        "vuln": "xss_search",
+        "text": "  echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\";"
+      }
+    },
+    {
+      "device": "PC-1",
+      "http": "http://10.0.10.5/search.php?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E"
+    }
+  ]
+}

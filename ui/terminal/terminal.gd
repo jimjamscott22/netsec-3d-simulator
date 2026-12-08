@@ -10,6 +10,8 @@ extends CanvasLayer
 
 signal opened(device_id: String)
 signal closed
+## `edit <file>` on a server asks for the code editor (task 3.7 opens it).
+signal editor_requested(device_id: String, path: String)
 
 const FONT_NAMES: PackedStringArray = ["Consolas", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "monospace"]
 const FONT_SIZE: int = 16
@@ -83,6 +85,23 @@ func open(device_id: String) -> bool:
 	return true
 
 
+## Hides the terminal while the code editor covers it, keeping the session (its
+## transcript, mode and history) for resume().
+func suspend() -> void:
+	if _session != null:
+		hide()
+
+
+## Shows a suspended terminal again, input focused.
+func resume() -> void:
+	if _session == null:
+		return
+	show()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh()
+	_line.grab_focus()
+
+
 func close() -> void:
 	if _session == null:
 		return
@@ -146,7 +165,7 @@ func handle_key(key: InputEventKey) -> bool:
 		_set_line(_session.history_next())
 	elif key.keycode == KEY_TAB:
 		_set_line(_session.complete(_line.text))
-	elif key.unicode == "?".unicode_at(0):
+	elif key.unicode == "?".unicode_at(0) and not _session.question_mark_is_literal(_before_caret()):
 		_show_help()
 	else:
 		return false
@@ -171,6 +190,10 @@ func prompt_text() -> String:
 
 
 # --- internals ------------------------------------------------------------------
+
+
+func _before_caret() -> String:
+	return _line.text.substr(0, _line.caret_column)
 
 
 func _show_help() -> void:
@@ -215,7 +238,9 @@ func _finish() -> void:
 				close()
 				return
 			CliResult.ShellAction.OPEN_EDITOR:
-				pass  # The code editor arrives in M3.
+				editor_requested.emit(
+					CliResult.editor_device(result.action_arg), CliResult.editor_path(result.action_arg)
+				)
 	_refresh()
 
 

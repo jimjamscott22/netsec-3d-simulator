@@ -10,6 +10,7 @@ const MENU_SCENE: String = "res://ui/main_menu.tscn"
 @onready var _terminal: Terminal = $Terminal
 @onready var _log_viewer: LogViewer = $LogViewer
 @onready var _report_form: ReportForm = $ReportForm
+@onready var _editor: PatchEditor = $PatchEditor
 @onready var _hud: MissionHud = $MissionHUD
 @onready var _card: MissionCard = $MissionCard
 @onready var _player: Player = $Player
@@ -29,6 +30,8 @@ func _ready() -> void:
 	# The terminal covers the screen and owns Tab, so the HUD steps aside.
 	_terminal.opened.connect(_hud.hide.unbind(1))
 	_terminal.closed.connect(_on_terminal_closed)
+	_terminal.editor_requested.connect(_on_editor_requested)
+	_editor.closed.connect(_on_editor_closed)
 	_log_viewer.opened.connect(_hud.hide)
 	_log_viewer.closed.connect(_on_log_viewer_closed)
 	_log_viewer.report_requested.connect(_on_report_requested)
@@ -67,7 +70,7 @@ func _on_scenario_loaded(_scenario_id: String) -> void:
 ## The last fix is usually typed in the terminal, so the debrief lets the player
 ## see that command's output first and appears once the terminal closes.
 func _on_mission_completed(_scenario_id: String) -> void:
-	if _terminal.is_open() or _log_viewer.is_open() or _report_form.is_open():
+	if _terminal.is_open() or _editor.is_open() or _log_viewer.is_open() or _report_form.is_open():
 		_debrief_pending = true
 	else:
 		_card.show_debrief()
@@ -77,6 +80,8 @@ func _on_mission_completed(_scenario_id: String) -> void:
 ## the answers. (The failing answer comes from the report form, mid-submit.)
 func _on_mission_failed(_scenario_id: String, _objective_id: String) -> void:
 	_debrief_pending = false
+	if _editor.is_open():
+		_editor.close()
 	if _terminal.is_open():
 		_terminal.close()
 	if _log_viewer.is_open():
@@ -94,6 +99,18 @@ func _on_retry_requested() -> void:
 	var result: LoadResult = Sim.load_scenario_id(view.scenario_id())
 	if not result.ok:
 		push_error("Could not restart %s: %s" % [view.scenario_id(), "\n".join(result.errors)])
+
+
+## `edit <file>` in a server terminal: the editor covers the terminal, which
+## comes back as it was when the editor closes.
+func _on_editor_requested(device_id: String, path: String) -> void:
+	if _editor.open(device_id, path):
+		_terminal.suspend()
+
+
+func _on_editor_closed() -> void:
+	_terminal.resume()
+	_show_pending_debrief()
 
 
 func _on_terminal_closed() -> void:

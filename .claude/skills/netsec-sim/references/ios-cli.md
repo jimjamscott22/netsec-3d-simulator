@@ -159,6 +159,12 @@ owns `submit`; each shell supplies its prompt and its error text.
 - **Prompt** `C:\>`. Commands run by their **full name only**, case-insensitive
   (`ipc` is not `ipconfig`), as in Windows; `?` and Tab still complete prefixes.
   The tokenizer accepts a double-quoted argument.
+- **Typing `?`** (`question_mark_is_literal`, used by the terminal): on the PC and
+  server shells `?` is an ordinary character inside an open double quote and in a
+  word that already holds a `/` after its first character (a URL query such as
+  `http://10.0.10.5/login.php?user=x`, or a path). Anywhere else it is a help
+  request, so `cu?`, `curl ?` and `ipconfig /?` still list choices. On IOS `?`
+  is always help, as on a real router.
 - **Errors are Windows-style, not the IOS `^` marker:** an unknown first word is
   `'foo' is not recognized as an internal or external command,` /
   `operable program or batch file.`; a known command with unusable arguments prints
@@ -182,6 +188,13 @@ owns `submit`; each shell supplies its prompt and its error text.
   reply lines are lines 2 to 5, so the terminal can reveal them one at a time. A
   target that is not a dotted quad prints `Ping request could not find host X.
   Please check the name and try again.`; `ping` alone prints its usage.
+- `curl <url>` (M3) calls `NetworkSim.http_request` (SPEC §7.6) and prints
+  what came back (`CliFormatters.curl`): the response body, or curl's error line
+  (`curl: (7) Failed to connect to <ip> port <port>: Connection refused`, and so on;
+  the list is in `HttpResult`) as a failure. A URL holding spaces or quotes must be
+  double-quoted (`curl "http://10.0.10.5/login.php?user=' OR '1'='1"`); unquoted,
+  it splits into several words and prints the usage, sending nothing. Any option
+  (`-i`) and a missing URL also print the usage.
 - `help` lists the commands; `help <command>` explains one (an unknown one gets
   `This command is not supported by the help utility.  Try "x /?".`). `exit`
   returns `ShellAction.CLOSE_SESSION`.
@@ -190,7 +203,8 @@ owns `submit`; each shell supplies its prompt and its error text.
 
 A server's terminal is a Linux-style shell. `ServerCommands.registry_for(device)`
 is its command table (null for any non-server), `ServerSession` the session.
-It is read-only: no command changes sim state. `edit <file>` arrives with M3.
+It is read-only: no command changes sim state. `edit <file>` (M3) only asks the
+UI to open the code editor, which saves through `NetworkSim.write_patch`.
 
 - **Prompt** `analyst@<hostname>:/$`, following the live hostname. There is no
   working directory and no `cd`: the shell always stands at `/`, so a relative
@@ -202,7 +216,8 @@ It is read-only: no command changes sim state. `edit <file>` arrives with M3.
   found`; a known command with unusable arguments prints its `Usage:` lines
   (`ServerFormatters.usage`).
 - **Files** (`ServerFiles`): one tree rooted at `/`, built from the device's file
-  paths (its log files today; M3 adds source files there). A directory exists only
+  paths: its log files, then its source files (M3). A source file's lines print
+  exactly as written (no timestamp), and follow saved patches. A directory exists only
   because a file is under it. Paths are normalised, so `var/log/`, `/var//log` and
   `/var/log` are the same. The validator keeps a path from being both a file and a
   directory (`scenario-schema.md`).
@@ -222,6 +237,12 @@ It is read-only: no command changes sim state. `edit <file>` arrives with M3.
 - `tail [-n N] <file>`: the last N lines (10 by default; `-n 0` prints nothing, a
   big N prints the file). N is digits only, else `tail: invalid number of lines:
   '<N>'`. Failures as for `cat`.
+- `edit <file>` (M3): a source file returns `ShellAction.OPEN_EDITOR` with
+  `action_arg` `<device_id>:<normalised path>` (split it with
+  `CliResult.editor_device`/`editor_path`) and no output; the terminal emits
+  `editor_requested(device_id, path)`. A log is `edit: <path>: Read-only file
+  (logs can't be edited)`; a directory and a missing path fail as for `cat`; an
+  option or a second path prints the usage. None of these act.
 - `service <name> status`: for a service in the server's `services` (M3 fills
   them; each has `id` and `port`), prints `● <id>.service`, then `Loaded`,
   `Active: active (running)` and `Listen: <port>/tcp` lines. Anything else is

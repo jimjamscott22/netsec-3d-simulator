@@ -325,6 +325,7 @@ const HELP: String = """Commands:
   cat       Print a file
   grep      Print the lines of a file that match a pattern
   tail      Print the last lines of a file (10 by default)
+  edit      Open a source file in the code editor
   service   Show the status of a service
   help      List the commands, or explain one
   exit      Close the terminal"""

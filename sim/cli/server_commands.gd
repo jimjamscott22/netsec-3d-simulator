@@ -1,10 +1,11 @@
 class_name ServerCommands
 extends RefCounted
 ## The server's Linux-style command set (SPEC §5.1): `ls`, `cat`, `grep`, `tail`,
-## `service <name> status`, `help` and `exit`. Commands run by their full name,
+## `edit`, `service <name> status`, `help` and `exit`. Commands run by their full name,
 ## as in the PC shell, and may carry a double-quoted argument
 ## (`grep "Failed password" /var/log/auth.log`). The shell only reads: nothing
-## here changes sim state. File contents come from ServerFiles; the other text
+## here changes sim state, and `edit` only asks the UI to open the code editor,
+## which saves through NetworkSim.write_patch. File contents come from ServerFiles; the other text
 ## from ServerFormatters.
 
 const USER: CliMode.Id = CliMode.Id.USER_EXEC
@@ -33,6 +34,7 @@ static func build_registry() -> CommandRegistry:
 	_add(reg, "grep -i <word> <word>", _h_grep_i, "Pattern to look for, ignoring case")
 	_add(reg, "tail <word>", _h_tail, "File to read")
 	_add(reg, "tail -n <word> <word>", _h_tail_n, "Number of lines to print")
+	_add(reg, "edit <word>", _h_edit, "Source file to open")
 	_add(reg, "service <word> status", _h_service_status, "Service name")
 	_add(reg, "help", _h_help, "List the commands")
 	_add(reg, "help <word>", _h_help_topic, "Command to explain")
@@ -43,6 +45,7 @@ static func build_registry() -> CommandRegistry:
 	reg.describe(USER, "grep -i", "Ignore case when matching")
 	reg.describe(USER, "tail", "Print the last lines of a file")
 	reg.describe(USER, "tail -n", "Print this many lines instead of 10")
+	reg.describe(USER, "edit", "Open a source file in the code editor")
 	reg.describe(USER, "service", "Show the status of a service")
 	reg.describe(USER, "help", "Show help for commands")
 	reg.describe(USER, "exit", "Close the terminal")
@@ -121,6 +124,23 @@ static func _tail(ctx: CliSession, count: int, file: String) -> CliResult:
 		return lines
 	var all: Array[LogLine] = lines
 	return CliResult.ok_output(_join(all.slice(maxi(0, all.size() - count))))
+
+
+## `edit <file>`: a source file opens in the code editor (OPEN_EDITOR with the
+## device id and normalised path, and no output). A log is read-only; a
+## directory, a missing path or an option-like word is an error with no action.
+static func _h_edit(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
+	var typed: String = args[0]
+	if _is_option(typed):
+		return _usage("edit")
+	var sim: NetworkSim = ctx.sim()
+	if ServerFiles.is_source(sim, ctx.device_id(), typed):
+		return CliResult.open_editor(ctx.device_id(), ServerFiles.normalize(typed))
+	if ServerFiles.is_file(sim, ctx.device_id(), typed):
+		return CliResult.failure("edit: %s: Read-only file (logs can't be edited)" % typed)
+	if ServerFiles.is_dir(sim, ctx.device_id(), typed):
+		return CliResult.failure("edit: %s: Is a directory" % typed)
+	return CliResult.failure("edit: %s: No such file or directory" % typed)
 
 
 # --- services and the rest -------------------------------------------------------
