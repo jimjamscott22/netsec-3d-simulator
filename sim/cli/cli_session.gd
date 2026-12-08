@@ -172,6 +172,13 @@ func ctrl_z() -> CliResult:
 	return CliResult.ok_output("")
 
 
+## Whether a `?` typed after `before` (the text left of the cursor) is a plain
+## character rather than a help request. IOS always treats `?` as help, as a real
+## router does; the PC and server shells override this.
+func question_mark_is_literal(_before: String) -> bool:
+	return false
+
+
 ## `?` output for the text typed so far.
 func help(line: String) -> String:
 	if _awaiting_password:

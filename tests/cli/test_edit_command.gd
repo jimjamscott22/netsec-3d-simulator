@@ -106,3 +106,11 @@ func test_grep_and_tail_read_source_files() -> void:
 func test_a_source_file_without_a_trailing_newline_keeps_its_last_line() -> void:
 	_sim.add_source_file("WEB1", "/srv/a.php", "one\ntwo")
 	assert_str(_ok("cat /srv/a.php").output).is_equal("one\ntwo")
+
+
+func test_question_mark_is_a_character_in_a_path_on_the_server() -> void:
+	assert_bool(_web.question_mark_is_literal("cat /var/www/lo")).is_true()
+	assert_bool(_web.question_mark_is_literal('grep "a')).is_true()
+	assert_bool(_web.question_mark_is_literal("cat /")).is_false()
+	assert_bool(_web.question_mark_is_literal("ed")).is_false()
+	assert_bool(_web.question_mark_is_literal("edit ")).is_false()

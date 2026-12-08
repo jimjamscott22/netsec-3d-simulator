@@ -159,6 +159,12 @@ owns `submit`; each shell supplies its prompt and its error text.
 - **Prompt** `C:\>`. Commands run by their **full name only**, case-insensitive
   (`ipc` is not `ipconfig`), as in Windows; `?` and Tab still complete prefixes.
   The tokenizer accepts a double-quoted argument.
+- **Typing `?`** (`question_mark_is_literal`, used by the terminal): on the PC and
+  server shells `?` is an ordinary character inside an open double quote and in a
+  word that already holds a `/` after its first character (a URL query such as
+  `http://10.0.10.5/login.php?user=x`, or a path). Anywhere else it is a help
+  request, so `cu?`, `curl ?` and `ipconfig /?` still list choices. On IOS `?`
+  is always help, as on a real router.
 - **Errors are Windows-style, not the IOS `^` marker:** an unknown first word is
   `'foo' is not recognized as an internal or external command,` /
   `operable program or batch file.`; a known command with unusable arguments prints

@@ -348,3 +348,41 @@ func test_edit_on_a_server_asks_for_the_editor() -> void:
 	assert_bool(term.is_open()).is_true()
 	term.submit_line("edit /var/www/nope.php")
 	assert_array(asked).has_size(1)
+
+
+# --- typing a curl URL key by key (Codex review on PR #30) ---------------------------
+
+
+## Types `text` one key at a time, as a player would: a key the terminal doesn't
+## use goes into the input box at the caret, as the LineEdit would insert it.
+func _type(term: Terminal, text: String) -> void:
+	var input: LineEdit = term.find_child("Input", true, false) as LineEdit
+	for ch: String in text:
+		var code: Key = KEY_SLASH if ch == "?" else KEY_A
+		if not term.handle_key(_key(code, ch.unicode_at(0))):
+			input.insert_text_at_caret(ch)
+
+
+func test_the_m3_briefing_exploits_can_be_typed_key_by_key() -> void:
+	assert_bool(Sim.load_scenario_id("m3_web_patch").ok).is_true()
+	var term: Terminal = _terminal()
+	term.open("PC-1")
+	for line: String in ["curl \"http://10.0.10.5/login.php?user=' OR '1'='1\"",
+			"curl http://10.0.10.5/search.php?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E"]:
+		_type(term, line)
+		assert_str(term.input_text()).is_equal(line)
+		assert_bool(term.handle_key(_key(KEY_ENTER))).is_true()
+	assert_str(term.transcript()).contains("Welcome, admin!")
+	assert_str(term.transcript()).contains("<p>Results for <script>alert(1)</script></p>")
+	for s: ObjectiveState in Sim.objective_states():
+		if s.id == "sqli_proved":
+			assert_bool(s.passed).is_true()
+
+
+func test_question_mark_on_a_pc_still_shows_help_outside_a_url() -> void:
+	assert_bool(Sim.load_scenario_id("m3_web_patch").ok).is_true()
+	var term: Terminal = _terminal()
+	term.open("PC-1")
+	_type(term, "cu?")
+	assert_str(term.input_text()).is_equal("cu")
+	assert_str(term.transcript()).contains("curl")

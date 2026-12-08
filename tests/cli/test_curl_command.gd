@@ -127,3 +127,23 @@ func test_the_formatter() -> void:
 	assert_str(CliFormatters.curl(HttpResult.failed("curl: (6) Could not resolve host: x"))).is_equal(
 		"curl: (6) Could not resolve host: x"
 	)
+
+
+# --- typing `?` in a URL (Codex review on PR #30) ---------------------------------
+
+
+func test_question_mark_is_a_character_in_a_quote_or_a_url_on_the_pc() -> void:
+	for before: String in ['curl "http://192.168.10.5/login.php', 'curl "abc', 'curl "a b c',
+			"curl http://192.168.10.5/login.php", "curl 192.168.10.5/search.php", "type C:/x/y"]:
+		assert_bool(_a.question_mark_is_literal(before)).override_failure_message(before).is_true()
+
+
+func test_question_mark_still_asks_for_help_on_the_pc() -> void:
+	for before: String in ["", "cu", "curl ", "ipconfig /", 'curl "x" ', "curl http:", "ping 1.2.3.4"]:
+		assert_bool(_a.question_mark_is_literal(before)).override_failure_message(before).is_false()
+
+
+func test_question_mark_is_always_help_on_ios() -> void:
+	var ios: CliSession = _t.sim.open_session("R1")
+	for before: String in ["", "show ", 'show "a', "copy http://x/y"]:
+		assert_bool(ios.question_mark_is_literal(before)).override_failure_message(before).is_false()

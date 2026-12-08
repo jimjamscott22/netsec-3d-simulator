@@ -165,7 +165,7 @@ func handle_key(key: InputEventKey) -> bool:
 		_set_line(_session.history_next())
 	elif key.keycode == KEY_TAB:
 		_set_line(_session.complete(_line.text))
-	elif key.unicode == "?".unicode_at(0):
+	elif key.unicode == "?".unicode_at(0) and not _session.question_mark_is_literal(_before_caret()):
 		_show_help()
 	else:
 		return false
@@ -190,6 +190,10 @@ func prompt_text() -> String:
 
 
 # --- internals ------------------------------------------------------------------
+
+
+func _before_caret() -> String:
+	return _line.text.substr(0, _line.caret_column)
 
 
 func _show_help() -> void:

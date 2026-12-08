@@ -20,5 +20,17 @@ func submit(line: String) -> CliResult:
 	return CliResult.ok_output("")
 
 
+## In a shell, `?` is typed as a character inside an open double quote, and in a
+## word that already holds a `/` after its first character: a URL query
+## (`http://10.0.10.5/login.php?user=x`) or a path. Elsewhere it still asks for
+## help, so `?` on an empty line, after a space, after a partial command or as
+## Windows' `/?` lists the choices as before.
+func question_mark_is_literal(before: String) -> bool:
+	if _registry.allow_quotes and before.count('"') % 2 == 1:
+		return true
+	var start: int = maxi(before.rfind(" "), before.rfind("\t")) + 1
+	return before.substr(start).find("/", 1) != -1
+
+
 ## The failure for a line that did not parse (`m.status` is not OK or EMPTY).
 @abstract func _error(line: String, m: CliMatch) -> CliResult
