@@ -341,12 +341,29 @@ A non-empty list of `{ "device": "...", "commands": [ ... ] }`,
 `{ "report": { "field": "<report field id>", "value": "..." } }` steps. A
 `report` step files `value` for that field through `submit_report`; the smoke
 test fails the step if the sim refuses it or the answer is wrong, and the
-validator checks the field exists and `value` is a non-empty string. The smoke test
+validator checks the field exists and `value` is a non-empty string.
+
+M3 adds two more `device` steps; a device step has exactly one of `commands`,
+`patch` or `http`:
+
+- `{ "device": "WEB1", "patch": { "vuln": "sqli_login", "text": "..." } }`
+  saves `text` into the vuln's patch region through `write_patch`, as the code
+  editor does. `device` must be a server and `vuln` one of its vulns; `text` is
+  a non-empty string. The smoke test fails the step unless the saved text is an
+  accepted fix, so a broken solution is reported at the step, not later.
+- `{ "device": "PC-1", "http": "http://10.0.10.5/login.php?user=..." }` sends
+  one request through `http_request`, as `curl` does. `device` must be a PC and
+  the URL one curl can send (the validator reports the curl `(1)`, `(3)` or `(6)`
+  error otherwise). The step fails only on a curl error; a page that shows the
+  exploit still working is a normal answer.
+
+The smoke test
 (`tests/scenario/test_scenario_smoke.gd`, replay logic in
 `tests/support/scenario_runner.gd`) runs for every `*.json` in `scenarios/`
 with no registration. It asserts the file loads (its `id` must equal the file
 name), that at least one objective fails at the start, then applies the steps
-in order through `connect_link` and CLI sessions (stopping at the first step
+in order through `connect_link`, CLI sessions, `submit_report`, `write_patch`
+and `http_request` (stopping at the first step
 the sim refuses), then asserts that every objective passes and that
 `mission_completed` fired once. When a later milestone adds a solution step
 type, add it to `ScenarioRunner._apply_step` and the validator's

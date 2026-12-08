@@ -53,7 +53,8 @@ const REPORT_KINDS: Array[String] = ["ipv4", "choice", "text"]
 const EVIDENCE_KEYS: Array[String] = ["source", "file", "line"]
 const ROUTE_KEYS: Array[String] = ["network", "mask", "next_hop"]
 const HOST_CONFIG_PATHS: Array[String] = ["hostname", "ip", "mask", "gateway", "locked"]
-const STEP_KINDS: String = 'a step has either "device" and "commands", "link", or "report"'
+const STEP_KINDS: String = 'a step has either "device" with one of "commands", "patch" or "http", "link", or "report"'
+const DEVICE_STEP_ACTIONS: Array[String] = ["commands", "patch", "http"]
 
 static var _plain_key: RegEx = _compile("^[A-Za-z_][A-Za-z0-9_]*$")
 static var _scenario_id: RegEx = _compile("^[a-z][a-z0-9_]*$")
@@ -1185,25 +1186,39 @@ func _check_ping_objective(obj: Dictionary, path: String) -> void:
 ## `device` must be a server and `vuln` one of that server's vulns.
 func _check_vuln_ref(obj: Dictionary, path: String) -> void:
 	var dev: String = _device_ref(obj, "device", path, true)
+	var server_ok: bool = _expect_server(dev, path)
+	if _need(obj, "vuln", path):
+		_check_vuln_on(obj["vuln"], _key(path, "vuln"), dev, server_ok)
+
+
+## True when `dev` is a server. Reports `<path>.device` when it is a known device of
+## another type; an unknown or missing device is already reported.
+func _expect_server(dev: String, path: String, key: String = "device") -> bool:
 	var type: String = _devices[dev]["type"] if not dev.is_empty() else ""
-	var server_ok: bool = type == "server"
-	if not type.is_empty() and not server_ok:
-		_err(_key(path, "device"), "must be a server (only servers have vulns)")
-	if not _need(obj, "vuln", path):
-		return
-	var v: Variant = obj["vuln"]
-	var p: String = _key(path, "vuln")
+	if not type.is_empty() and type != "server":
+		_err(_key(path, key), "must be a server (only servers have vulns)")
+	return type == "server"
+
+
+## Reports `<path>.<key>` when `dev` is a known device that is not a PC.
+func _expect_host(dev: String, path: String, key: String = "device") -> void:
+	if not dev.is_empty() and not _devices[dev]["type"].is_empty() and _devices[dev]["type"] != "host":
+		_err(_key(path, key), "must be a PC (curl runs on the PC shell)")
+
+
+## A reference to one of `dev`'s vulns; checked against its list only when `dev`
+## is a server whose vulns all parsed.
+func _check_vuln_on(v: Variant, path: String, dev: String, server_ok: bool) -> void:
 	if not v is String or (v as String).is_empty():
-		_err(p, "must be a vuln id")
+		_err(path, "must be a vuln id")
 	elif server_ok and not _server_vulns_broken.has(dev) and not (_server_vulns.get(dev, {}) as Dictionary).has(v):
-		_err(p, 'unknown vuln "%s" on server "%s"' % [v, dev])
+		_err(path, 'unknown vuln "%s" on server "%s"' % [v, dev])
 
 
 ## `from` is the PC that runs curl; `expect` is `vulnerable` or `patched`.
 func _check_exploit_test_objective(obj: Dictionary, path: String) -> void:
 	var from: String = _device_ref(obj, "from", path, true)
-	if not from.is_empty() and not _devices[from]["type"].is_empty() and _devices[from]["type"] != "host":
-		_err(_key(path, "from"), "must be a PC (curl runs on the PC shell)")
+	_expect_host(from, path, "from")
 	_check_vuln_ref(obj, path)
 	if _need(obj, "expect", path):
 		var e: Variant = obj["expect"]
@@ -1451,11 +1466,48 @@ func _check_solution_step(entry: Variant, path: String, used: Dictionary) -> int
 	if step.has("link"):
 		_check_keys(step, path, ["link"])
 		return _check_solution_link(step["link"], _key(path, "link"), used)
-	_check_keys(step, path, ["device", "commands"])
-	_device_ref(step, "device", path, true)
-	if _need(step, "commands", path):
-		_check_commands(step["commands"], _key(path, "commands"))
+	var actions: Array[String] = DEVICE_STEP_ACTIONS.filter(func(k: String) -> bool: return step.has(k))
+	if actions.size() > 1:
+		_err(path, STEP_KINDS)
+		return 0
+	# With no action at all, report the classic missing "commands".
+	var action: String = "commands" if actions.is_empty() else actions[0]
+	_check_keys(step, path, ["device", action])
+	var dev: String = _device_ref(step, "device", path, true)
+	if not _need(step, action, path):
+		return 0
+	var p: String = _key(path, action)
+	match action:
+		"commands":
+			_check_commands(step["commands"], p)
+		"patch":
+			_check_solution_patch(step["patch"], p, dev, path)
+		"http":
+			_check_solution_http(step["http"], p, dev, path)
 	return 0
+
+
+## `{ "device": <server>, "patch": { "vuln": <its vuln>, "text": "..." } }`
+func _check_solution_patch(value: Variant, path: String, dev: String, step_path: String) -> void:
+	var server_ok: bool = _expect_server(dev, step_path)
+	if not _expect_dict(value, path):
+		return
+	var patch: Dictionary = value
+	_check_keys(patch, path, ["vuln", "text"])
+	if _need(patch, "vuln", path):
+		_check_vuln_on(patch["vuln"], _key(path, "vuln"), dev, server_ok)
+	if _need(patch, "text", path):
+		_expect_string(patch["text"], _key(path, "text"))
+
+
+## `{ "device": <PC>, "http": "<url>" }`: the URL must be one curl can send.
+func _check_solution_http(value: Variant, path: String, dev: String, step_path: String) -> void:
+	_expect_host(dev, step_path)
+	if not _expect_string(value, path):
+		return
+	var url: HttpUrl = HttpUrl.parse(value)
+	if not url.ok():
+		_err(path, "must be a URL curl can use (%s)" % HttpResult.url_error(url))
 
 
 ## A `report` step files `value` for report field `field`.

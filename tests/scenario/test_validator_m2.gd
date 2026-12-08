@@ -596,7 +596,7 @@ func test_a_report_step_is_checked() -> void:
 	assert_array(_with_report_step({"report": {"field": "attacker_ip", "value": ""}})).is_equal([at + ".report.value: must be a non-empty string"])
 	assert_array(_with_report_step({"report": {"field": "attacker_ip", "value": "x", "note": "y"}})).is_equal([at + ".report.note: unknown key"])
 	assert_array(_with_report_step({"report": {"field": "attacker_ip", "value": "x"}, "device": "WEB1"})).is_equal(
-		[at + ': a step has either "device" and "commands", "link", or "report"']
+		[at + ': a step has either "device" with one of "commands", "patch" or "http", "link", or "report"']
 	)
 
 

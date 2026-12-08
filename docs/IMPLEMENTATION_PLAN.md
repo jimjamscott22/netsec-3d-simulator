@@ -659,13 +659,29 @@ fails.
     terminal's `editor_requested`, hiding the terminal with the new
     `Terminal.suspend()`/`resume()` so its session and transcript survive. Tests:
     `tests/ui/test_patch_editor.gd` (`main.gd` wiring is untested, as before).
-- [ ] **3.8 Write `scenarios/m3_web_patch.json`** with `login.php` (SQLi →
+- [x] **3.8 Write `scenarios/m3_web_patch.json`** with `login.php` (SQLi →
   prepared statement) and `search.php` (XSS → `htmlspecialchars`). Per
   vuln: ordered `exploit_test vulnerable` → `vuln_patched` →
   `exploit_test patched`. The smoke test uses the new `http` and `patch`
   solution steps, and also checks that patching without any `curl` leaves
   the `exploit_test` objectives failing.
   *Done when:* the smoke test passes.
+  - Done: "Patch Tuesday" (sequence 3): WEB1 (10.0.10.5) and PC-1 (10.0.10.20)
+    pre-cabled through S1 in VLAN 1, so the mission is about the code, not the
+    network. Six objectives in one order (`order` 1–6), SQLi first, then XSS,
+    because `order` can't express two independent chains. The briefing prints
+    both curl commands and both `edit` commands; a test runs them through the
+    real PC and server shells. Each vuln has extra `reject_fixtures` for the
+    obvious non-fixes (commented-out code, `addslashes`, `prepare` on the
+    concatenated string, `strip_tags`, `str_replace`, deleting the output).
+    The validator accepts `{device, patch: {vuln, text}}` (a server and one of
+    its vulns) and `{device, http}` (a PC and a URL curl can send) and a device
+    step has exactly one of `commands`/`patch`/`http`. `ScenarioRunner` replays
+    them through `write_patch` (failing a save that isn't an accepted fix) and
+    `http_request` (failing only on a curl error). Shortcut tests in
+    `tests/scenario/test_m3_web_patch.gd`: patching with no curl, plain page
+    requests, a retest before the last save, breaking the fix again, and XSS
+    before the login page. The debrief is plain text until 3.9.
 - [ ] **3.9 Debrief content:** explain each vuln, show the before/after
   diff (from `debrief_view()`), and link to OWASP pages.
 - [ ] **3.10 Playtest** with `docs/playtest/m3_web_patch.md`. Any bypass
