@@ -291,3 +291,68 @@ func test_patch_links_drop_repeats() -> void:
 		{"learn_more": [link]},
 	]
 	assert_array(MissionCard.patch_links(patches)).is_equal([link, {"label": "B", "url": "https://b.org/"}])
+
+
+# --- keyboard access to the links (Codex review on task 3.9) ------------------------
+
+
+func test_a_card_with_links_lets_focus_keys_through() -> void:
+	for code: Key in MissionCard.FOCUS_KEYS:
+		assert_bool(MissionCard.blocks_key(MissionCard.Kind.DEBRIEF, code, true)).is_false()
+	for code: Key in [KEY_W, KEY_ENTER, KEY_ESCAPE, KEY_SPACE, KEY_E]:
+		assert_bool(MissionCard.blocks_key(MissionCard.Kind.DEBRIEF, code, true)).is_true()
+
+
+func test_every_link_can_take_keyboard_focus() -> void:
+	_solve_m3()
+	var card: MissionCard = _card()
+	card.show_debrief()
+	assert_bool(card.has_links()).is_true()
+	var links: Array[Node] = card.find_children("*", "LinkButton", true, false)
+	assert_int(links.size()).is_equal(4)
+	for link: Node in links:
+		assert_int((link as LinkButton).focus_mode).is_equal(Control.FOCUS_ALL)
+
+
+func test_enter_on_a_focused_link_leaves_the_card_open() -> void:
+	_solve_m3()
+	var card: MissionCard = _card()
+	card.show_debrief()
+	var link: LinkButton = card.find_children("*", "LinkButton", true, false)[0] as LinkButton
+	link.grab_focus()
+	assert_object(card.focused_link()).is_same(link)
+	# Left for the GUI, which opens the link; the card does not close.
+	card._input(_key(KEY_ENTER))
+	card._input(_key(KEY_SPACE))
+	assert_bool(card.is_open()).is_true()
+	# Esc still closes it.
+	card._input(_key(KEY_ESCAPE))
+	assert_bool(card.is_open()).is_false()
+
+
+func test_enter_on_continue_still_closes_a_card_with_links() -> void:
+	_solve_m3()
+	var card: MissionCard = _card()
+	card.show_debrief()
+	assert_object(card.focused_link()).is_null()
+	card._input(_key(KEY_ENTER))
+	assert_bool(card.is_open()).is_false()
+
+
+func test_tab_through_the_viewport_reaches_a_link() -> void:
+	_solve_m3()
+	var card: MissionCard = _card()
+	card.show_debrief()
+	await get_tree().process_frame
+	var reached: bool = false
+	for i: int in 6:
+		var down := _key(KEY_TAB)
+		get_viewport().push_input(down)
+		var up := _key(KEY_TAB)
+		up.pressed = false
+		get_viewport().push_input(up)
+		if card.focused_link() != null:
+			reached = true
+			break
+	assert_bool(reached).is_true()
+	assert_bool(card.is_open()).is_true()

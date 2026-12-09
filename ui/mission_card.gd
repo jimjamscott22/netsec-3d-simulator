@@ -40,8 +40,9 @@ const PATCH_FIXED: String = "fixed"
 const PATCH_NOT_FIXED: String = "not fixed"
 const PATCH_UNCHANGED: String = "  (you did not change this code)"
 const CODE_FONTS: PackedStringArray = ["DejaVu Sans Mono", "Consolas", "Menlo", "Liberation Mono", "monospace"]
-## Keys the GUI uses to move focus between buttons. The failed card lets them
-## through so a keyboard-only player can reach Main menu.
+## Keys the GUI uses to move focus between buttons. The failed card, and any
+## card with links, lets them through so a keyboard-only player can reach Main
+## menu and the links.
 const FOCUS_KEYS: Array[Key] = [KEY_TAB, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
 const WIDTH: float = 720.0
 const PAPER: Color = Color(0.95, 0.93, 0.87)
@@ -76,7 +77,11 @@ func _input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key == null:
 		return
-	if not blocks_key(_kind, key.keycode):
+	if not blocks_key(_kind, key.keycode, has_links()):
+		return
+	# Enter or Space on a focused link goes to the GUI, which opens the link;
+	# _unhandled_input still keeps it from the world.
+	if focused_link() != null and key.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		return
 	# Keys never reach the world or HUD behind the card. Mark the event handled
 	# before closing: closing can switch scenes, and this node then has no viewport.
@@ -100,9 +105,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## True when the card swallows `keycode` while open in `kind`: every key, except
-## that the failed card lets focus keys through to its buttons.
-static func blocks_key(kind_: Kind, keycode: Key) -> bool:
-	return not (kind_ == Kind.FAILED and keycode in FOCUS_KEYS)
+## that the failed card and a card with links let focus keys through to their
+## buttons.
+static func blocks_key(kind_: Kind, keycode: Key, with_links: bool = false) -> bool:
+	return not ((kind_ == Kind.FAILED or with_links) and keycode in FOCUS_KEYS)
+
+
+## True while the card shows `learn_more` links.
+func has_links() -> bool:
+	return _links.get_child_count() > 0
+
+
+## The link button that has keyboard focus, or null.
+func focused_link() -> LinkButton:
+	var owner_: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return owner_ as LinkButton if owner_ != null and _links.is_ancestor_of(owner_) else null
 
 
 # --- public ---------------------------------------------------------------------
@@ -322,6 +339,7 @@ func _set_links(patches: Array[Dictionary]) -> void:
 		button.uri = link["url"]
 		button.tooltip_text = link["url"]
 		button.add_theme_color_override("font_color", STAMP)
+		button.focus_mode = Control.FOCUS_ALL
 		_links.add_child(button)
 	_links.visible = _links.get_child_count() > 0
 
