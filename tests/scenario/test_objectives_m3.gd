@@ -244,3 +244,29 @@ func test_mission_stays_incomplete_when_patching_without_any_curl() -> void:
 		if s.type == ObjectiveState.Type.EXPLOIT_TEST:
 			assert_bool(s.passed).override_failure_message(s.id).is_false()
 	assert_array(_completed).is_empty()
+
+
+# --- fixing before proving (task 3.10 playtest) -----------------------------------
+
+
+func test_fixing_first_tells_the_player_how_to_get_back() -> void:
+	var sim: NetworkSim = _sim()
+	assert_str(_state(sim, "proved").detail).is_empty()
+	sim.write_patch("WEB1", "sqli_login", SQLI_FIX)
+	var proved: ObjectiveState = _state(sim, "proved")
+	assert_bool(proved.passed).is_false()
+	assert_str(proved.detail).is_equal(ObjectiveEvaluator.ALREADY_FIXED_DETAIL)
+	# Putting the old code back clears it, and the exploit can be proved again.
+	var server: Server = sim.get_device("WEB1") as Server
+	sim.write_patch("WEB1", "sqli_login", server.files["/var/www/login.php"].start_region_text())
+	assert_str(_state(sim, "proved").detail).is_empty()
+	sim.http_request("PC-1", SQLI_URL)
+	assert_bool(_state(sim, "proved").passed).is_true()
+
+
+func test_once_proved_the_already_fixed_detail_never_shows() -> void:
+	var sim: NetworkSim = _sim()
+	sim.http_request("PC-1", SQLI_URL)
+	sim.write_patch("WEB1", "sqli_login", SQLI_FIX)
+	assert_bool(_state(sim, "proved").passed).is_true()
+	assert_str(_state(sim, "proved").detail).is_empty()

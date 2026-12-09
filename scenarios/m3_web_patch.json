@@ -3,7 +3,7 @@
   "id": "m3_web_patch",
   "sequence": 3,
   "title": "Patch Tuesday",
-  "briefing": "Ticket SEC-2310: last night's penetration test found two holes in web1's PHP code. The login page lets anyone in with the user name ' OR '1'='1 (SQL injection), and the search page runs any script you put in the search box (reflected XSS). For each one: prove it from PC-1 with curl, for example curl \"http://10.0.10.5/login.php?user=' OR '1'='1\" and curl \"http://10.0.10.5/search.php?q=<script>alert(1)</script>\", then open a console on web1 and fix the code with edit /var/www/login.php or edit /var/www/search.php, then run the same curl again to prove the fix. Fix the login page first.",
+  "briefing": "Ticket SEC-2310: last night's penetration test found two holes in web1's PHP code. The login page lets anyone in with the user name ' OR '1'='1 (SQL injection), and the search page runs any script you put in the search box (reflected XSS). For each one: prove it from PC-1 with curl, for example curl \"http://10.0.10.5/login.php?user=' OR '1'='1\" and curl \"http://10.0.10.5/search.php?q=<script>alert(1)</script>\", then open a console on web1 and fix the code with edit /var/www/login.php or edit /var/www/search.php, then run the same curl again to prove the fix. Fix the login page first. If you fix one before proving it, web1 keeps the original files as login.php.bak and search.php.bak.",
   "devices": [
     {
       "id": "WEB1",
@@ -18,7 +18,9 @@
         "gateway": "10.0.10.1",
         "files": {
           "/var/www/login.php": "<?php\n// Staff portal: checks a user name against the users table.\nfunction check_login($db) {\n  $user = $_GET['user'];\n  $q = \"SELECT * FROM users WHERE name = '\" . $user . \"'\";\n  $res = $db->query($q);\n  if ($res->fetch()) {\n    return \"Welcome, \" . $user . \"!\";\n  }\n  return \"Login failed.\";\n}\n",
-          "/var/www/search.php": "<?php\n// Product search: echoes the search term back above the results.\nfunction search() {\n  $q = $_GET['q'];\n  echo \"<p>Results for \" . $q . \"</p>\";\n  show_results($q);\n}\n"
+          "/var/www/search.php": "<?php\n// Product search: echoes the search term back above the results.\nfunction search() {\n  $q = $_GET['q'];\n  echo \"<p>Results for \" . $q . \"</p>\";\n  show_results($q);\n}\n",
+          "/var/www/login.php.bak": "<?php\n// Staff portal: checks a user name against the users table.\nfunction check_login($db) {\n  $user = $_GET['user'];\n  $q = \"SELECT * FROM users WHERE name = '\" . $user . \"'\";\n  $res = $db->query($q);\n  if ($res->fetch()) {\n    return \"Welcome, \" . $user . \"!\";\n  }\n  return \"Login failed.\";\n}\n",
+          "/var/www/search.php.bak": "<?php\n// Product search: echoes the search term back above the results.\nfunction search() {\n  $q = $_GET['q'];\n  echo \"<p>Results for \" . $q . \"</p>\";\n  show_results($q);\n}\n"
         },
         "services": [
           {
@@ -39,11 +41,20 @@
               "last_line": 6
             },
             "accept": [
-              "\\$res=\\$db->prepare\\(([\"'])SELECT \\* FROM users WHERE name = \\?\\1\\);\\$res->execute\\((\\[\\$user\\]|array\\(\\$user\\))\\);"
+              "(?:\\$res=\\$db->prepare\\((?:\"SELECT \\* FROM users WHERE name = \\?\"|'SELECT \\* FROM users WHERE name = \\?')\\);|\\$q=(?:\"SELECT \\* FROM users WHERE name = \\?\"|'SELECT \\* FROM users WHERE name = \\?');\\$res=\\$db->prepare\\(\\$q\\);)\\$res->execute\\((?:\\[(?:\\$user|\\$_GET\\[(?:'user'|\"user\")\\])\\]|array\\((?:\\$user|\\$_GET\\[(?:'user'|\"user\")\\])\\))\\);",
+              "(?:\\$res=\\$db->prepare\\((?:\"SELECT \\* FROM users WHERE name = :name\"|'SELECT \\* FROM users WHERE name = :name')\\);|\\$q=(?:\"SELECT \\* FROM users WHERE name = :name\"|'SELECT \\* FROM users WHERE name = :name');\\$res=\\$db->prepare\\(\\$q\\);)\\$res->execute\\((?:\\[(?:'name'|\"name\"|':name'|\":name\")=>(?:\\$user|\\$_GET\\[(?:'user'|\"user\")\\])\\]|array\\((?:'name'|\"name\"|':name'|\":name\")=>(?:\\$user|\\$_GET\\[(?:'user'|\"user\")\\])\\))\\);",
+              "(?:\\$res=\\$db->prepare\\((?:\"SELECT \\* FROM users WHERE name = \\?\"|'SELECT \\* FROM users WHERE name = \\?')\\);|\\$q=(?:\"SELECT \\* FROM users WHERE name = \\?\"|'SELECT \\* FROM users WHERE name = \\?');\\$res=\\$db->prepare\\(\\$q\\);)\\$res->bind(?:Param|Value)\\(1,(?:\\$user|\\$_GET\\[(?:'user'|\"user\")\\])\\);\\$res->execute\\(\\);",
+              "(?:\\$res=\\$db->prepare\\((?:\"SELECT \\* FROM users WHERE name = :name\"|'SELECT \\* FROM users WHERE name = :name')\\);|\\$q=(?:\"SELECT \\* FROM users WHERE name = :name\"|'SELECT \\* FROM users WHERE name = :name');\\$res=\\$db->prepare\\(\\$q\\);)\\$res->bind(?:Param|Value)\\((?:'name'|\"name\"|':name'|\":name\"),(?:\\$user|\\$_GET\\[(?:'user'|\"user\")\\])\\);\\$res->execute\\(\\);"
             ],
             "accept_fixtures": [
               "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute([$user]);",
-              "  $res = $db->prepare('SELECT * FROM users WHERE name = ?'); // parameterised\n  $res->execute(array($user));"
+              "  $res = $db->prepare('SELECT * FROM users WHERE name = ?'); // parameterised\n  $res->execute(array($user));",
+              "  $q = \"SELECT * FROM users WHERE name = ?\";\n  $res = $db->prepare($q);\n  $res->execute([$user]);",
+              "  $res = $db->prepare(\"SELECT * FROM users WHERE name = :name\");\n  $res->execute(['name' => $user]);",
+              "  $res = $db->prepare(\"SELECT * FROM users WHERE name = :name\");\n  $res->execute([':name' => $_GET['user']]);",
+              "  $res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n  $res->execute([$_GET['user']]);",
+              "  $res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n  $res->bindParam(1, $user);\n  $res->execute();",
+              "  $res = $db->prepare(\"SELECT * FROM users WHERE name = :name\");\n  $res->bindValue(':name', $user);\n  $res->execute();"
             ],
             "reject_fixtures": [
               "",
@@ -53,7 +64,14 @@
               "$q = \"SELECT * FROM users WHERE name = '\" . $user . \"'\";\n$res = $db->prepare($q);\n$res->execute();",
               "$res = $db->prepare(\"SELECT * FROM users WHERE name = '\" . $user . \"'\");\n$res->execute([$user]);",
               "$q = \"SE\" . \"LECT * FROM users WHERE name = '\" . $user . \"'\";\n$res = $db->prepare($q);\n$d = $db->prepare(\"?\");\n$d->execute([$user]);",
-              "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute([$user]);\n$res = $db->query($q);"
+              "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute([$user]);\n$res = $db->query($q);",
+              "$q = \"SELECT * FROM users WHERE name = \" . $db->quote($user);\n$res = $db->query($q);",
+              "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute([$q]);",
+              "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->execute();",
+              "$q = \"SELECT * FROM users WHERE name = ?\";\n$res = $db->prepare($q . $user);\n$res->execute([$user]);",
+              "$res = $db->prepare(\"SELECT * FROM users WHERE name = :name\");\n$res->execute([$user]);",
+              "$res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n$res->bindParam(1, $q);\n$res->execute();",
+              "return \"Login failed.\";"
             ],
             "hint": "Don't glue $user into the SQL text. Use a prepared statement with a ? placeholder, $db->prepare(\"SELECT * FROM users WHERE name = ?\"), then pass the value separately with $res->execute([$user]);",
             "explain": "The user name was glued into the SQL text, so ' OR '1'='1 closed the quote and added a condition that is always true: the database returned a user without any password check. A prepared statement sends the query and the value separately, so the value can never change the query. Escaping tricks such as addslashes() are not a fix: they miss cases a prepared statement never has.",
@@ -85,11 +103,17 @@
               "last_line": 5
             },
             "accept": [
-              "echo\"<p>Results for \"\\.htmlspecialchars\\(\\$q(,ENT_QUOTES)?\\)\\.\"</p>\";"
+              "echo(?:\"<p>Results for \"\\.(?:htmlspecialchars|htmlentities)\\(\\$q(?:,ENT_QUOTES(?:\\|ENT_[A-Z0-9]+)*(?:,(?:'UTF-8'|\"UTF-8\"))?)?\\)\\.\"</p>\"|'<p>Results for '\\.(?:htmlspecialchars|htmlentities)\\(\\$q(?:,ENT_QUOTES(?:\\|ENT_[A-Z0-9]+)*(?:,(?:'UTF-8'|\"UTF-8\"))?)?\\)\\.'</p>');",
+              "\\$([A-Za-z_][A-Za-z0-9_]*)=(?:htmlspecialchars|htmlentities)\\(\\$q(?:,ENT_QUOTES(?:\\|ENT_[A-Z0-9]+)*(?:,(?:'UTF-8'|\"UTF-8\"))?)?\\);echo(?:\"<p>Results for \"\\.\\$\\1\\.\"</p>\"|'<p>Results for '\\.\\$\\1\\.'</p>');"
             ],
             "accept_fixtures": [
               "echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\";",
-              "  echo \"<p>Results for \" . htmlspecialchars($q, ENT_QUOTES) . \"</p>\"; # escaped"
+              "  echo \"<p>Results for \" . htmlspecialchars($q, ENT_QUOTES) . \"</p>\"; # escaped",
+              "  echo '<p>Results for ' . htmlspecialchars($q) . '</p>';",
+              "  echo \"<p>Results for \" . htmlentities($q) . \"</p>\";",
+              "  echo \"<p>Results for \" . htmlspecialchars($q, ENT_QUOTES | ENT_HTML5, 'UTF-8') . \"</p>\";",
+              "  $safe = htmlspecialchars($q);\n  echo \"<p>Results for \" . $safe . \"</p>\";",
+              "  $q = htmlspecialchars($q); echo \"<p>Results for \" . $q . \"</p>\";"
             ],
             "reject_fixtures": [
               "",
@@ -98,7 +122,14 @@
               "echo \"<p>Results for \" . str_replace(\"<script>\", \"\", $q) . \"</p>\";",
               "echo \"<p>Results for</p>\";",
               "echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\"; echo $q;",
-              "echo \"<p>Results for \" . htmlspecialchars($x) . \"</p>\";"
+              "echo \"<p>Results for \" . htmlspecialchars($x) . \"</p>\";",
+              "$safe = htmlspecialchars($q);\necho \"<p>Results for \" . $q . \"</p>\";",
+              "$a = htmlspecialchars($q);\necho \"<p>Results for \" . $b . \"</p>\";",
+              "echo \"<p>Results for \" . htmlspecialchars_decode($q) . \"</p>\";",
+              "echo \"<p>Results for \" . urlencode($q) . \"</p>\";",
+              "echo \"<p>Results for \" . addslashes($q) . \"</p>\";",
+              "echo \"<p>Results for \" . htmlspecialchars($q) . \"</p>\" . $q;",
+              "echo '<p>Results for ' . $q . '</p>';"
             ],
             "hint": "Escape the search term before it goes into the page: wrap $q in htmlspecialchars(), so < and > reach the browser as text, not as a tag.",
             "explain": "The search term was echoed into the page as HTML, so a <script> tag in the link ran in the visitor's browser. An attacker can send that link to a victim and run code as them on your site. htmlspecialchars() turns < and > into &lt; and &gt;, so the browser shows the text instead of running it. Encode output for the place it goes, every time.",
