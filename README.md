@@ -27,6 +27,7 @@ command parser, and missions written as JSON files.
 - [Using the terminal](#using-the-terminal)
 - [Running the tests](#running-the-tests)
 - [Exporting builds](#exporting-builds)
+- [Performance](#performance)
 - [Architecture](#architecture)
 - [Project layout](#project-layout)
 - [Writing a mission](#writing-a-mission)
@@ -268,6 +269,11 @@ the server must send cross-origin isolation headers
 
 Release builds for all three platforms are planned to be built by CI on each
 version tag and attached to a GitHub release.
+
+## Performance
+
+`docs/perf.md` has the SPEC §2 budget, the latest measurements, and the
+commands to measure a machine with `tools/perf/perf_run.gd`.
 
 ## Architecture
 

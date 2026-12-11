@@ -73,6 +73,9 @@ shell (`CliResult.open_editor`, the terminal's `editor_requested` signal, task
 steps (task 3.8) and the M3 debrief content (vuln `explain`/`learn_more`,
 `DebriefView.patches()`, `LineDiff`, the patch block and OWASP links on
 `MissionCard`, task 3.9) are done. The M3 playtest (task 3.10) is next.
+The performance pass (task R.2: `tools/perf/perf_run.gd`, `docs/perf.md`, the
+room not rendering behind full-screen windows in `game/main.gd`) is done except
+for frame rates on target hardware, so it stays unticked.
 
 ## Source of truth (read before working)
 
