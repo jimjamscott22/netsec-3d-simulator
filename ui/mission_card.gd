@@ -31,8 +31,18 @@ const RETRY_BUTTON: String = "Retry"
 const MENU_BUTTON: String = "Main menu"
 const FAILED_NOTE: String = "You ran out of attempts, so this ticket cannot be resolved. Here is what the answers were and where the evidence was."
 const REPORT_HEIGHT: float = 220.0
-## Keys the GUI uses to move focus between buttons. The failed card lets them
-## through so a keyboard-only player can reach Main menu.
+## How the debrief names a vuln `kind`; an unknown kind is shown as it is.
+const KIND_NAMES: Dictionary[String, String] = {
+	"sqli": "SQL injection",
+	"xss": "Cross-site scripting (XSS)",
+}
+const PATCH_FIXED: String = "fixed"
+const PATCH_NOT_FIXED: String = "not fixed"
+const PATCH_UNCHANGED: String = "  (you did not change this code)"
+const CODE_FONTS: PackedStringArray = ["DejaVu Sans Mono", "Consolas", "Menlo", "Liberation Mono", "monospace"]
+## Keys the GUI uses to move focus between buttons. The failed card, and any
+## card with links, lets them through so a keyboard-only player can reach Main
+## menu and the links.
 const FOCUS_KEYS: Array[Key] = [KEY_TAB, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
 const WIDTH: float = 720.0
 const PAPER: Color = Color(0.95, 0.93, 0.87)
@@ -49,6 +59,8 @@ var _results: Label
 var _body: Label
 var _report_scroll: ScrollContainer
 var _report: Label
+var _links: HFlowContainer
+var _code_font: SystemFont
 var _button: Button
 var _secondary: Button
 
@@ -65,7 +77,11 @@ func _input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key == null:
 		return
-	if not blocks_key(_kind, key.keycode):
+	if not blocks_key(_kind, key.keycode, has_links()):
+		return
+	# Enter or Space on a focused link goes to the GUI, which opens the link;
+	# _unhandled_input still keeps it from the world.
+	if focused_link() != null and key.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		return
 	# Keys never reach the world or HUD behind the card. Mark the event handled
 	# before closing: closing can switch scenes, and this node then has no viewport.
@@ -89,9 +105,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## True when the card swallows `keycode` while open in `kind`: every key, except
-## that the failed card lets focus keys through to its buttons.
-static func blocks_key(kind_: Kind, keycode: Key) -> bool:
-	return not (kind_ == Kind.FAILED and keycode in FOCUS_KEYS)
+## that the failed card and a card with links let focus keys through to their
+## buttons.
+static func blocks_key(kind_: Kind, keycode: Key, with_links: bool = false) -> bool:
+	return not ((kind_ == Kind.FAILED or with_links) and keycode in FOCUS_KEYS)
+
+
+## True while the card shows `learn_more` links.
+func has_links() -> bool:
+	return _links.get_child_count() > 0
+
+
+## The link button that has keyboard focus, or null.
+func focused_link() -> LinkButton:
+	var owner_: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return owner_ as LinkButton if owner_ != null and _links.is_ancestor_of(owner_) else null
 
 
 # --- public ---------------------------------------------------------------------
@@ -111,6 +139,7 @@ func show_briefing() -> bool:
 	_body.text = view.briefing()
 	_button.text = BRIEFING_BUTTON
 	_set_report("")
+	_set_links([])
 	_secondary.hide()
 	_open(Kind.BRIEFING)
 	return true
@@ -127,7 +156,18 @@ func show_debrief() -> bool:
 	_results.visible = not view.objectives().is_empty()
 	# Green ticks suit a resolved ticket; on a failed one they read as success.
 	_results.add_theme_color_override("font_color", PASSED_INK if view.completed() else INK)
-	_set_report(report_text(view.report_fields()))
+	var patches: Array[Dictionary] = view.patches()
+	var blocks: PackedStringArray = []
+	for block: String in [report_text(view.report_fields()), patch_text(patches)]:
+		if not block.is_empty():
+			blocks.append(block)
+	_set_report("\n\n".join(blocks))
+	# Code lines up only in a monospaced font.
+	if patches.is_empty():
+		_report.remove_theme_font_override("font")
+	else:
+		_report.add_theme_font_override("font", _code_font)
+	_set_links(patches)
 	if view.completed():
 		_label.text = DEBRIEF_LABEL
 		_label.add_theme_color_override("font_color", STAMP)
@@ -182,6 +222,41 @@ static func report_text(fields: Array[Dictionary]) -> String:
 	return "\n\n".join(blocks)
 
 
+## The M3 block: per vuln what it was, whether the saved code fixes it, why,
+## and a diff of the starting code against the code as last saved. "" when the
+## scenario has no vulns.
+static func patch_text(patches: Array[Dictionary]) -> String:
+	var blocks: PackedStringArray = []
+	for p: Dictionary in patches:
+		var kind_name: String = KIND_NAMES.get(p["kind"], p["kind"])
+		var lines: PackedStringArray = [
+			"%s in %s on %s: %s" % [kind_name, p["file"], p["device"], PATCH_FIXED if p["fixed"] else PATCH_NOT_FIXED]
+		]
+		if not (p["explain"] as String).is_empty():
+			lines.append(p["explain"])
+		lines.append("Your change:")
+		var diff: Array = p["diff"]
+		if diff.all(func(line: String) -> bool: return line.begins_with("  ")):
+			lines.append(PATCH_UNCHANGED)
+		for line: String in diff:
+			lines.append("  " + line)
+		blocks.append("\n".join(lines))
+	return "\n\n".join(blocks)
+
+
+## Every `learn_more` link of the patches, in order, without repeats:
+## `{label, url}`.
+static func patch_links(patches: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for p: Dictionary in patches:
+		for link: Dictionary in p["learn_more"]:
+			if not seen.has(link["url"]):
+				seen[link["url"]] = true
+				out.append({"label": link["label"], "url": link["url"]})
+	return out
+
+
 func close() -> void:
 	if _kind == Kind.NONE:
 		return
@@ -222,6 +297,15 @@ func body_text() -> String:
 
 
 ## The answers and evidence block, "" when the card has none.
+## The link buttons' `{label, url}`, in order, for tests.
+func link_items() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for b: Node in _links.get_children():
+		var link := b as LinkButton
+		out.append({"label": link.text, "url": link.uri})
+	return out
+
+
 func report_block_text() -> String:
 	return _report.text
 
@@ -241,6 +325,23 @@ func button_text() -> String:
 func _set_report(text: String) -> void:
 	_report.text = text
 	_report_scroll.visible = not text.is_empty()
+
+
+## One link button per `learn_more` link; a LinkButton opens its `uri` in the
+## player's browser when pressed.
+func _set_links(patches: Array[Dictionary]) -> void:
+	for child: Node in _links.get_children():
+		_links.remove_child(child)
+		child.queue_free()
+	for link: Dictionary in patch_links(patches):
+		var button := LinkButton.new()
+		button.text = link["label"]
+		button.uri = link["url"]
+		button.tooltip_text = link["url"]
+		button.add_theme_color_override("font_color", STAMP)
+		button.focus_mode = Control.FOCUS_ALL
+		_links.add_child(button)
+	_links.visible = _links.get_child_count() > 0
 
 
 func _on_primary() -> void:
@@ -318,6 +419,13 @@ func _build() -> void:
 	_report.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_report_scroll.add_child(_report)
 	_report_scroll.hide()
+
+	_links = HFlowContainer.new()
+	_links.add_theme_constant_override("h_separation", 16)
+	box.add_child(_links)
+	_links.hide()
+	_code_font = SystemFont.new()
+	_code_font.font_names = CODE_FONTS
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END

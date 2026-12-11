@@ -27,9 +27,10 @@ const SERVER_KEYS: Array[String] = ["files", "services", "vulns"]
 const SERVICE_KEYS: Array[String] = ["id", "port", "root"]
 const VULN_KEYS: Array[String] = [
 	"id", "kind", "service", "route", "region", "accept", "accept_fixtures", "reject_fixtures",
-	"hint", "exploit",
+	"hint", "exploit", "explain", "learn_more",
 ]
-const VULN_OPTIONAL_KEYS: Array[String] = ["reject_fixtures"]
+const VULN_OPTIONAL_KEYS: Array[String] = ["reject_fixtures", "explain", "learn_more"]
+const LEARN_MORE_KEYS: Array[String] = ["label", "url"]
 const VULN_KINDS: Array[String] = ["sqli", "xss"]
 const REGION_KEYS: Array[String] = ["file", "first_line", "last_line"]
 const EXPLOIT_KEYS: Array[String] = ["param", "payload", "vulnerable_body", "patched_body"]
@@ -633,6 +634,10 @@ func _check_vuln(entry: Variant, path: String, files: Variant, services: Variant
 		_expect_string(vuln["hint"], _key(path, "hint"))
 	if vuln.has("exploit"):
 		_check_exploit(vuln["exploit"], _key(path, "exploit"))
+	if vuln.has("explain"):
+		_expect_string(vuln["explain"], _key(path, "explain"))
+	if vuln.has("learn_more"):
+		_check_learn_more(vuln["learn_more"], _key(path, "learn_more"))
 	var accept: Variant = _check_accept(vuln, path)
 	_check_fixtures(vuln, path, "accept_fixtures", accept)
 	_check_fixtures(vuln, path, "reject_fixtures", accept)
@@ -641,6 +646,29 @@ func _check_vuln(entry: Variant, path: String, files: Variant, services: Variant
 		return
 	if accept != null and PatchMatcher.is_accepted(region["text"], accept):
 		_err(_key(path, "region"), "the starting code is already accepted as a fix")
+
+
+## `learn_more`: a non-empty list of `{label, url}` links for the debrief. Only
+## https URLs, since the debrief opens them in the player's browser.
+func _check_learn_more(value: Variant, path: String) -> void:
+	if not _expect_array(value, path):
+		return
+	var list: Array = value
+	if list.is_empty():
+		_err(path, "needs at least one link")
+	for i in list.size():
+		var p: String = "%s[%d]" % [path, i]
+		if not _expect_dict(list[i], p):
+			continue
+		var link: Dictionary = list[i]
+		_check_keys(link, p, LEARN_MORE_KEYS)
+		if _need(link, "label", p):
+			_expect_string(link["label"], _key(p, "label"))
+		if _need(link, "url", p):
+			var url: Variant = link["url"]
+			if not url is String or not (url as String).begins_with("https://") or (url as String).contains(" ") \
+					or (url as String).length() <= "https://".length():
+				_err(_key(p, "url"), "must be an https:// URL")
 
 
 ## The id if it is valid and not a repeat on this server, else "".

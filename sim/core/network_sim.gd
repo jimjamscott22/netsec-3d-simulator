@@ -112,7 +112,7 @@ func _reevaluate() -> void:
 		_mission_completed = true
 		_debrief = DebriefView.new(
 			_scenario_view.scenario_id(), _scenario_view.title(), true, _debrief_text, states,
-			_report_debrief()
+			_report_debrief(), _patch_debrief()
 		)
 		events.mission_completed.emit(_scenario_view.scenario_id())
 		return
@@ -123,7 +123,7 @@ func _reevaluate() -> void:
 			_mission_failed = true
 			_debrief = DebriefView.new(
 				_scenario_view.scenario_id(), _scenario_view.title(), false, _debrief_text, states,
-				_report_debrief()
+				_report_debrief(), _patch_debrief()
 			)
 			events.mission_failed.emit(_scenario_view.scenario_id(), s.id)
 			return
@@ -148,6 +148,34 @@ func _report_debrief() -> Array[Dictionary]:
 			})
 		row["evidence"] = evidence
 		rows.append(row)
+	return rows
+
+
+## Each vuln's starting and saved region, for the debrief (DebriefView.patches).
+func _patch_debrief() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for id: String in device_ids():
+		var server: Server = _devices[id] as Server
+		if server == null:
+			continue
+		for v: Vuln in server.vulns:
+			var file: SourceFile = server.files.get(v.file)
+			if file == null:
+				continue
+			var before: String = file.start_region_text()
+			var after: String = file.region_text()
+			rows.append({
+				"device": id,
+				"vuln": v.id,
+				"kind": v.kind,
+				"file": v.file,
+				"explain": v.explain,
+				"learn_more": v.learn_more.duplicate(true),
+				"before": before,
+				"after": after,
+				"fixed": vuln_patched(id, v.id),
+				"diff": LineDiff.lines(before, after),
+			})
 	return rows
 
 

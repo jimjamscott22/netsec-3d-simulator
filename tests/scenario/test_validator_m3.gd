@@ -315,3 +315,23 @@ func test_fixtures_are_not_checked_against_a_broken_pattern() -> void:
 	# Only the compile error: the fixtures can't be judged without the pattern.
 	assert_array(_vuln_with(SQLI, "accept", ["(broken"])) \
 		.is_equal([_v(SQLI) + ".accept[0]: does not compile as a regular expression"])
+
+
+# --- debrief fields: explain and learn_more (task 3.9) ---------------------------
+
+
+func test_explain_and_learn_more_are_optional_and_checked() -> void:
+	var links: Array = [{"label": "OWASP: SQL Injection", "url": "https://owasp.org/www-community/attacks/SQL_Injection"}]
+	assert_array(_vuln_with(SQLI, "explain", "Why it broke.")).is_empty()
+	assert_array(_vuln_with(SQLI, "learn_more", links)).is_empty()
+	assert_array(_vuln_with(SQLI, "explain", "")).is_equal([_v(SQLI) + ".explain: must be a non-empty string"])
+	assert_array(_vuln_with(SQLI, "learn_more", "x")).is_equal([_v(SQLI) + ".learn_more: must be an array"])
+	assert_array(_vuln_with(SQLI, "learn_more", [])).is_equal([_v(SQLI) + ".learn_more: needs at least one link"])
+	var at: String = _v(SQLI) + ".learn_more[0]"
+	assert_array(_vuln_with(SQLI, "learn_more", [5])).is_equal([at + ": must be an object"])
+	assert_array(_vuln_with(SQLI, "learn_more", [{"url": "https://x.org"}])).is_equal([at + ".label: required"])
+	assert_array(_vuln_with(SQLI, "learn_more", [{"label": "x"}])).is_equal([at + ".url: required"])
+	assert_array(_vuln_with(SQLI, "learn_more", [{"label": "x", "url": "https://x.org", "alt": 1}])).is_equal([at + ".alt: unknown key"])
+	for bad: Variant in ["http://owasp.org", "owasp.org", "https://", "https://a b", 3, "javascript:alert(1)"]:
+		assert_array(_vuln_with(SQLI, "learn_more", [{"label": "x", "url": bad}])).override_failure_message(str(bad)).is_equal(
+			[at + ".url: must be an https:// URL"])

@@ -291,7 +291,8 @@ A server's `config` may carry three more keys (full example in docs/SPEC.md §7.
 - `services`: an array of `{id, port, root}`, all required. `id` is snake_case
   and unique on the server, `port` an integer from 1 to 65535 not used by another
   service on it, `root` an absolute directory path.
-- `vulns`: an array of vulns. Every key is required except `reject_fixtures`:
+- `vulns`: an array of vulns. Every key is required except `reject_fixtures`,
+  `explain` and `learn_more`:
   - `id`: snake_case, unique on the server (two servers may share a vuln id).
   - `kind`: `sqli` or `xss`. `service`: a service id on the same server.
     `route`: a path such as `/login.php`, with no spaces, query or fragment.
@@ -309,6 +310,17 @@ A server's `config` may carry three more keys (full example in docs/SPEC.md §7.
   - `hint`: non-empty text shown when a save is rejected.
   - `exploit`: `{param, payload, vulnerable_body, patched_body}`, all non-empty
     strings; `payload` is not blank, and the two bodies differ.
+  - `explain` (M3 debrief, optional): non-empty text saying what the hole was
+    and how the fix closes it.
+  - `learn_more` (M3 debrief, optional): a non-empty array of `{label, url}`
+    links, `label` non-empty and `url` an `https://` URL with no spaces. The
+    debrief card shows each as a link that opens in the player's browser.
+
+At the end of the mission `DebriefView.patches()` lists every vuln (servers by
+id, vulns in file order) with its `kind`, `file`, `explain`, `learn_more`, the
+region's starting code (`before`), the code as last saved (`after`), whether
+that is an accepted fix (`fixed`) and a `LineDiff` of the two (`diff`). None of
+it is in any view during play.
 
 Each vuln's region is a 1-based inclusive range in its starting file. A
 scenario may declare at most one patch region for each `(device, file)` pair;
