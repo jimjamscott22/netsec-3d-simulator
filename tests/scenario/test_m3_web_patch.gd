@@ -200,3 +200,26 @@ func test_the_debrief_keeps_the_code_as_it_was_when_the_mission_ended() -> void:
 	sim.write_patch("WEB1", "sqli_login", "  $res = $db->query($q);")
 	assert_str(sim.debrief_view().patches()[0]["after"]).is_equal(SQLI_FIX)
 	assert_bool(sim.debrief_view().patches()[0]["fixed"]).is_true()
+
+
+# --- backups for a player who fixed first (task 3.10 playtest) ----------------------
+
+
+func test_web1_keeps_read_only_backups_of_the_original_code() -> void:
+	var sim: NetworkSim = _sim()
+	var web: CliSession = sim.open_session("WEB1")
+	for path: String in ["/var/www/login.php", "/var/www/search.php"]:
+		var original: Variant = sim.read_file("WEB1", path)
+		assert_str(sim.read_file("WEB1", path + ".bak")).is_equal(original)
+		assert_array(sim.patch_views("WEB1", path + ".bak")).is_empty()
+		assert_str(web.submit("ls /var/www").output).contains(path.get_file() + ".bak")
+	# The backup keeps the original even after the live file is fixed.
+	_patch_both(sim)
+	assert_str(sim.read_file("WEB1", "/var/www/login.php.bak")).contains("$res = $db->query($q);")
+	assert_str(_data()["briefing"]).contains("login.php.bak")
+
+
+func test_a_backup_is_not_a_route_with_the_exploit() -> void:
+	var sim: NetworkSim = _sim()
+	var r: HttpResult = sim.http_request("PC-1", "http://10.0.10.5/login.php.bak?user=%27%20OR%20%271%27%3D%271")
+	assert_int(r.outcome).is_equal(HttpResult.Outcome.NORMAL)

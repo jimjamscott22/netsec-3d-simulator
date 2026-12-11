@@ -396,3 +396,36 @@ func test_help_and_complete_are_inert_at_the_password_prompt() -> void:
 	_run("enable")
 	assert_str(_s.help("")).is_empty()
 	assert_str(_s.complete("en")).is_equal("en")
+
+
+# --- restore_history (task 3.10 playtest: retests after reopening a console) ------
+
+
+func test_restore_history_starts_from_the_newest_line() -> void:
+	var lines: Array[String] = ["enable", "show vlan brief"]
+	_s.restore_history(lines)
+	assert_array(_s.history()).is_equal(lines)
+	assert_str(_s.history_prev()).is_equal("show vlan brief")
+	assert_str(_s.history_prev()).is_equal("enable")
+	assert_str(_s.history_next()).is_equal("show vlan brief")
+	assert_str(_s.history_next()).is_equal("")
+
+
+func test_restore_history_drops_blanks_keeps_the_last_hundred_and_copies() -> void:
+	var lines: Array[String] = ["  ", ""]
+	for i in CliSession.HISTORY_MAX + 5:
+		lines.append("cmd %d" % i)
+	_s.restore_history(lines)
+	var kept: Array[String] = _s.history()
+	assert_int(kept.size()).is_equal(CliSession.HISTORY_MAX)
+	assert_str(kept[0]).is_equal("cmd 5")
+	lines.clear()
+	assert_int(_s.history().size()).is_equal(CliSession.HISTORY_MAX)
+
+
+func test_new_commands_append_after_restored_history() -> void:
+	var lines: Array[String] = ["enable"]
+	_s.restore_history(lines)
+	_s.submit("enable")
+	_s.submit("show ip interface brief")
+	assert_array(_s.history()).is_equal(["enable", "show ip interface brief"])

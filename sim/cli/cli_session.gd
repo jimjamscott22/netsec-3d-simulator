@@ -197,6 +197,21 @@ func history() -> Array[String]:
 	return _history.duplicate()
 
 
+## Starts this session with `lines` as its command history (the oldest first,
+## keeping the last HISTORY_MAX), so a console reopened on the same device can
+## recall what was typed before. Blank lines are dropped. Up then starts from
+## the newest line.
+func restore_history(lines: Array[String]) -> void:
+	_history.clear()
+	for line in lines:
+		var text: String = line.strip_edges()
+		if not text.is_empty():
+			_history.append(text)
+	while _history.size() > HISTORY_MAX:
+		_history.pop_front()
+	_history_pos = _history.size()
+
+
 ## Up arrow: the previous command, staying on the oldest one.
 func history_prev() -> String:
 	if _history.is_empty():

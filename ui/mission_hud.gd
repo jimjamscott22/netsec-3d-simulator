@@ -41,6 +41,10 @@ func _ready() -> void:
 	Sim.config_changed.connect(_refresh.unbind(1))
 	Sim.link_changed.connect(_refresh.unbind(3))
 	Sim.interface_state_changed.connect(_refresh.unbind(2))
+	# M3 details ("patch the code first", "run the exploit again since your last
+	# save") change on a save or a request even when no objective flips.
+	Sim.patch_applied.connect(_refresh.unbind(2))
+	Sim.http_requested.connect(_refresh.unbind(3))
 	Sim.scenario_loaded.connect(_on_scenario_loaded)
 	_refresh()
 
