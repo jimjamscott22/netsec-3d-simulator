@@ -72,7 +72,10 @@ shell (`CliResult.open_editor`, the terminal's `editor_requested` signal, task
 `scenarios/m3_web_patch.json` mission with the `patch` and `http` solution
 steps (task 3.8) and the M3 debrief content (vuln `explain`/`learn_more`,
 `DebriefView.patches()`, `LineDiff`, the patch block and OWASP links on
-`MissionCard`, task 3.9) are done. The M3 playtest (task 3.10) is next.
+`MissionCard`, task 3.9) are done. The M3 playtest checklist
+(`docs/playtest/m3_web_patch.md`) and a first scripted run are done (task 3.10);
+like 1.33 and 2.12 it stays unticked until a human does the new-player run and
+the lowest-spec performance check.
 The performance pass (task R.2: `tools/perf/perf_run.gd`, `docs/perf.md`, the
 room not rendering behind full-screen windows in `game/main.gd`) is done except
 for frame rates on target hardware, so it stays unticked.

@@ -285,3 +285,30 @@ func test_a_mission_with_hints_and_a_cable_keeps_those_lines() -> void:
 	assert_str(hud.prompt_text()).is_equal("H hint · Tab objectives")
 	hud.toggle_hint()
 	assert_bool(hud.is_hint_shown()).is_true()
+
+
+# --- M3 details update on a save or a request (task 3.10 playtest) -----------------
+
+const SQLI_FIX: String = "  $res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n  $res->execute([$user]);"
+const SQLI_CURL: String = "curl \"http://10.0.10.5/login.php?user=' OR '1'='1\""
+
+
+func test_m3_details_follow_saves_and_requests() -> void:
+	assert_bool(Sim.load_scenario_id("m3_web_patch").ok).is_true()
+	var hud: MissionHud = _hud()
+	assert_str(hud.objective_lines()[0]).not_contains("(")
+	# Fixing first: no objective flips, but the first line must say how to get back.
+	Sim.write_patch("WEB1", "sqli_login", SQLI_FIX)
+	assert_str(hud.objective_lines()[0]).contains("put the old code back")
+	var original: PackedStringArray = (Sim.read_file("WEB1", "/var/www/login.php.bak") as String).split("\n").slice(4, 6)
+	Sim.write_patch("WEB1", "sqli_login", "\n".join(original))
+	assert_str(hud.objective_lines()[0]).not_contains("put the old code back")
+	# Prove, fix, retest, then save again: the retest line asks for a new curl.
+	var pc: CliSession = Sim.open_session("PC-1")
+	pc.submit(SQLI_CURL)
+	Sim.write_patch("WEB1", "sqli_login", SQLI_FIX)
+	assert_str(hud.objective_lines()[2]).contains("run the exploit again")
+	pc.submit(SQLI_CURL)
+	assert_str(hud.objective_lines()[2]).starts_with("[x]")
+	Sim.write_patch("WEB1", "sqli_login", SQLI_FIX)
+	assert_str(hud.objective_lines()[2]).contains("run the exploit again since your last save")
