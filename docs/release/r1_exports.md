@@ -19,7 +19,9 @@ container with no GPU. Each preset was exported headless with
 - **Saving:** changing the mouse sensitivity to 2.50× wrote `progress.json` to IndexedDB (`/userfs/godot/app_userdata/NetSec 3D Simulator/progress.json`, `"look_sensitivity": 2.5`). After a page reload the Settings panel read 2.50×.
 - **Frame rate:** about 5 frames per second under SwiftShader. Software WebGL says nothing about real hardware; R.2 measures that.
 
-`tools/web_smoke.js` repeats the boot, mission start and walk checks and fails on any console error.
+`tools/web_smoke.js` repeats the boot, mission start and walk checks. It reads
+screenshot pixels to confirm a focused Start button on a listed mission, the
+briefing card, and the room behind it, and fails on any console error.
 
 ## Preset choices
 
@@ -31,10 +33,13 @@ container with no GPU. Each preset was exported headless with
 - **Windows does not modify resources** (`application/modify_resources=false`):
   setting the icon and version info needs rcedit, which needs Wine on Linux CI.
   The executable keeps Godot's default icon.
-- **Filters:** `include_filter="scenarios/*.json"` ships the missions, which are
-  JSON rather than imported resources. `exclude_filter` leaves out `tests/`,
-  `addons/gdUnit4/`, `docs/`, `tools/`, `reports/` and `build/`.
-  `tests/game/test_export_presets.gd` pins all of this.
+- **Filters:** Godot 4 loads `.json` files as resources, so the missions ship
+  with every preset. `include_filter="scenarios/*.json"` names them anyway, and
+  no exclude pattern may drop them. A build made with `scenarios/*` excluded
+  boots to "No missions found" and logs `Couldn't open directory at path
+  "res://scenarios"`; `tools/web_smoke.js` fails on that build. `exclude_filter`
+  leaves out `tests/`, `addons/gdUnit4/`, `docs/`, `tools/`, `reports/` and
+  `build/`. `tests/game/test_export_presets.gd` pins all of this.
 
 ## Still open for a human
 

@@ -261,9 +261,9 @@ to `build/` (ignored by git):
 | Linux | `build/linux/NetSecSim.x86_64` | x86_64, one file |
 | Web | `build/web/index.html` | plus `index.js`, `.wasm`, `.pck` and icons; single-threaded |
 
-Mission files are JSON, not Godot resources, so the presets ship them through
-their include filter (`scenarios/*.json`). Tests, GdUnit4, docs and tools are
-left out. `tests/game/test_export_presets.gd` checks both.
+Every preset ships the mission files (`scenarios/*.json`, also named in the
+include filter) and leaves out tests, GdUnit4, docs and tools.
+`tests/game/test_export_presets.gd` checks both.
 
 To test the web build locally, serve the folder over HTTP. Opening the file
 directly with `file://` won't work:
@@ -276,8 +276,8 @@ Then open <http://localhost:8000> in your browser. The Web preset has thread
 support off, so any static server works, GitHub Pages included; with threads on,
 the server would have to send cross-origin isolation headers. Progress and
 settings are saved in the browser's IndexedDB. `tools/web_smoke.js` drives the
-web build in Playwright's Chromium (boot, start mission 1, walk) and fails on
-any console error:
+web build in Playwright's Chromium. It checks that the menu lists missions, that
+the briefing opens and that the room is drawn, and it fails on any console error:
 
 ```sh
 node tools/web_smoke.js http://localhost:8000/

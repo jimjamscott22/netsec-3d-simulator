@@ -1,7 +1,8 @@
 class_name TestExportPresets
 extends GdUnitTestSuite
 ## Pins the parts of `export_presets.cfg` that a build silently breaks without:
-## the scenario JSON (not a Godot resource, so only an include filter ships it),
+## the scenario JSON shipped (Godot 4 loads `.json` as a resource and exports it
+## anyway; the include filter makes that explicit, and no exclude may drop it),
 ## test and editor-only code left out, and a web build that needs no special
 ## server headers (task R.1).
 
@@ -59,6 +60,18 @@ func test_every_preset_ships_the_scenarios() -> void:
 			var path: String = "scenarios/" + file_name
 			var shipped: bool = includes.any(func(f: String) -> bool: return path.match(f))
 			assert_bool(shipped).override_failure_message("%s leaves out %s" % [name, path]).is_true()
+
+
+func test_no_preset_excludes_the_scenarios() -> void:
+	# Excluding them builds a game whose menu reads "No missions found".
+	var presets: Dictionary[String, String] = _presets()
+	var cfg: ConfigFile = _cfg()
+	for name: String in presets:
+		var excludes: Array[String] = _filters(cfg.get_value(presets[name], "exclude_filter"))
+		for file_name: String in DirAccess.get_files_at("res://scenarios"):
+			var path: String = "scenarios/" + file_name
+			var dropped: bool = excludes.any(func(f: String) -> bool: return path.match(f))
+			assert_bool(dropped).override_failure_message("%s drops %s" % [name, path]).is_false()
 
 
 func test_every_preset_leaves_out_tests_and_tools() -> void:
