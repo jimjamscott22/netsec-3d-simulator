@@ -41,6 +41,9 @@ sub-mode fallbacks.
   Ctrl+Z (config modes only) go straight to PRIV_EXEC.
 - History keeps the last 100 non-blank lines, skips consecutive duplicates,
   and includes lines that failed.
+- The terminal keeps each device's history when its console is closed and
+  hands it back with `restore_history(lines)` on reopen (the mode still starts
+  over at USER_EXEC). Loading a scenario forgets every device's history.
 
 ## Token matching
 

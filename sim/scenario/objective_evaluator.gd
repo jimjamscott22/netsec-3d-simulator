@@ -6,6 +6,7 @@ extends RefCounted
 ## It never emits anything itself: only NetworkSim does.
 
 const LOCKED_DETAIL: String = "locked until the earlier steps pass"
+const ALREADY_FIXED_DETAIL: String = "the code is already fixed, so the exploit can't work: put the old code back to prove the hole first"
 
 var _objectives: Array[Dictionary] = []
 ## PingResult.FailReason -> hint text.
@@ -114,6 +115,9 @@ func _evaluate_exploit_test(sim: NetworkSim, obj: Dictionary, s: ObjectiveState)
 			tries.append(e)
 	if obj["expect"] == "vulnerable":
 		s.passed = tries.any(func(e: HttpLogEntry) -> bool: return e.outcome == HttpResult.Outcome.VULNERABLE)
+		# Fixing first leaves nothing to prove; say how to get back, or the player is stuck.
+		if not s.passed and sim.vuln_patched(device, vuln):
+			s.detail = ALREADY_FIXED_DETAIL
 		return
 	if not sim.vuln_patched(device, vuln):
 		s.detail = "patch the code first"

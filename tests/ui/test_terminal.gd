@@ -386,3 +386,39 @@ func test_question_mark_on_a_pc_still_shows_help_outside_a_url() -> void:
 	_type(term, "cu?")
 	assert_str(term.input_text()).is_equal("cu")
 	assert_str(term.transcript()).contains("curl")
+
+
+# --- history survives closing the console (task 3.10 playtest) ---------------------
+
+
+func test_history_survives_closing_and_reopening_a_console() -> void:
+	var term: Terminal = _terminal()
+	term.open("PC-A")
+	term.submit_line("ipconfig")
+	term.close()
+	term.open("R1")
+	assert_bool(term.handle_key(_key(KEY_UP))).is_true()
+	assert_str(term.input_text()).is_empty()
+	term.submit_line("enable")
+	term.close()
+	term.open("PC-A")
+	assert_str(term.transcript()).is_empty()
+	assert_bool(term.handle_key(_key(KEY_UP))).is_true()
+	assert_str(term.input_text()).is_equal("ipconfig")
+	term.close()
+	term.open("R1")
+	term.handle_key(_key(KEY_UP))
+	assert_str(term.input_text()).is_equal("enable")
+	# The console still starts afresh: back in user EXEC mode.
+	assert_str(term.prompt_text()).is_equal("Router>")
+
+
+func test_loading_a_scenario_forgets_the_history() -> void:
+	var term: Terminal = _terminal()
+	term.open("PC-A")
+	term.submit_line("ipconfig")
+	term.close()
+	assert_bool(Sim.load_scenario_id(MISSION).ok).is_true()
+	term.open("PC-A")
+	term.handle_key(_key(KEY_UP))
+	assert_str(term.input_text()).is_empty()

@@ -699,6 +699,14 @@ fails.
     build.
 - [ ] **3.10 Playtest** with `docs/playtest/m3_web_patch.md`. Any bypass
   found becomes a `reject_fixtures` entry.
+  - Checklist written (`docs/playtest/m3_web_patch.md`) and a first scripted run done
+    under Xvfb (`docs/playtest/results/m3_web_patch/PLAYTEST.md`): 90 checks passed
+    after fixes for four problems, each with tests: terminal history is now kept per
+    device across close and reopen, fixing before proving now says how to get back
+    and WEB1 keeps `.bak` copies of the original code, eight common correct fixes
+    that were refused are now accepted (with reject fixtures for each near miss), and
+    the HUD redraws on a save or a request. Left unticked, like 1.33 and 2.12, until a
+    human does the new-player run and the lowest-spec performance check.
 
 **Exit criteria:** all three missions playable in sequence; CI green.
 

@@ -25,6 +25,9 @@ var reveal_enabled: bool = true
 
 var _session: CliSession
 var _device_id: String = ""
+## Command history per device, kept across closing and reopening its console
+## (so a retest is one Up arrow away) and cleared when a scenario loads.
+var _histories: Dictionary[String, Array] = {}
 var _transcript: String = ""
 var _queue: Array[TerminalReveal.Step] = []
 var _wait: float = 0.0
@@ -75,6 +78,9 @@ func open(device_id: String) -> bool:
 	if session == null:
 		return false
 	_reset()
+	var kept: Array[String] = []
+	kept.assign(_histories.get(device_id, []))
+	session.restore_history(kept)
 	_session = session
 	_device_id = device_id
 	show()
@@ -266,6 +272,8 @@ func _append(text: String) -> void:
 
 
 func _reset() -> void:
+	if _session != null and not _device_id.is_empty():
+		_histories[_device_id] = _session.history()
 	_session = null
 	_device_id = ""
 	_transcript = ""
@@ -280,6 +288,7 @@ func _reset() -> void:
 
 func _on_scenario_loaded(_scenario_id: String) -> void:
 	close()
+	_histories.clear()
 
 
 func _on_input_gui_input(event: InputEvent) -> void:
