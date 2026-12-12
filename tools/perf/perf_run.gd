@@ -84,23 +84,35 @@ func _run() -> void:
 	quit()
 
 
-## The heaviest screen of each mission, measured over the room view: a long
-## terminal scrollback (and the typewriter reveal while it prints), the log
-## viewer with a filter, the code editor.
+## The heaviest screen of each mission, measured over the room view: the
+## terminal while commands run and print, while a ping reveal plays and with a
+## long scrollback; the log viewer with a filter; the code editor.
 func _measure_ui(mission: String, main: Node) -> void:
 	match mission:
 		"m1_vlan_ping":
 			var terminal: Node = main.get_node("Terminal")
-			terminal.open("S1")
+			if not terminal.open("S1"):
+				push_error("perf: could not open a terminal on S1")
+				return
 			terminal.submit_line("enable")
-			for i in 30:
-				terminal.submit_line("show running-config")
-			await _measure(mission, "terminal printing 30x show run", false)
-			var waited: int = 0
-			while terminal.is_revealing() and waited < 3000:
-				await process_frame
-				waited += 1
+			# show output has no reveal delay: each command runs and prints within
+			# the frame it is submitted in, so submit one on every sampled frame.
+			await _measure(mission, "terminal, show run every frame", true,
+				terminal.submit_line.bind("show running-config"))
 			await _measure(mission, "terminal, long scrollback")
+			terminal.close()
+			# A failing Windows ping reveals one "Request timed out" line every
+			# 0.8 s; start another whenever the last one has finished.
+			if not terminal.open("PC-A"):
+				push_error("perf: could not open a terminal on PC-A")
+				return
+			var ping: Callable = func() -> void:
+				if not terminal.is_revealing():
+					terminal.submit_line("ping 192.168.20.10")
+			ping.call()
+			if not terminal.is_revealing():
+				push_error("perf: the ping on PC-A did not start a reveal")
+			await _measure(mission, "terminal, ping reveal", true, ping)
 			terminal.close()
 		"m2_log_triage":
 			var viewer: Node = main.get_node("LogViewer")
@@ -117,7 +129,9 @@ func _measure_ui(mission: String, main: Node) -> void:
 			editor.close()
 
 
-func _measure(mission: String, view_name: String, warm_up: bool = true) -> void:
+## `per_frame`, if given, runs before every sampled frame, and its run time
+## counts toward that frame.
+func _measure(mission: String, view_name: String, warm_up: bool = true, per_frame: Callable = Callable()) -> void:
 	if warm_up:
 		for i in WARMUP_FRAMES:
 			await process_frame
@@ -127,6 +141,8 @@ func _measure(mission: String, view_name: String, warm_up: bool = true) -> void:
 	var objects: int = 0
 	var last: int = Time.get_ticks_usec()
 	for i in SAMPLE_FRAMES:
+		if per_frame.is_valid():
+			per_frame.call()
 		await process_frame
 		var now: int = Time.get_ticks_usec()
 		times.append((now - last) / 1000.0)

@@ -22,13 +22,13 @@ Set `PERF_SHOTS=<folder>` to also save a screenshot of every view.
 
 ## Against the budget
 
-Worst view of all three missions, December 11, 2026:
+Worst view of all three missions, December 12, 2026:
 
 | Budget item | Limit | Measured | Status |
 |---|---|---|---|
 | Draw calls in the room | < 300 | 164 (M1, whole-room corner view) | Met |
 | Visible triangles | < 200k | 12,650 | Met |
-| RAM in use | < 1.5 GB | 491 MB resident at 1080p. This includes Mesa's software renderer, so it is an upper bound. | Met |
+| RAM in use | < 1.5 GB | 505 MB resident at 1080p. This includes Mesa's software renderer, so it is an upper bound. | Met |
 | Real-time shadows | off by default | One `DirectionalLight3D` with `shadow_enabled = false`, no other lights | Met |
 | 60 fps at 1280×720 | target GPU | **Not measured.** No target hardware here; see the software-renderer figures below. | Open |
 | 30 fps at 1920×1080 | target GPU | **Not measured.** | Open |
@@ -70,62 +70,72 @@ front of a rack draws only 13 calls and about 1,200 triangles and still takes
 about 20 ms, so the software renderer is limited by pixel fill, not by the
 scene. They are kept as a baseline to catch regressions on the same machine.
 
+The M1 terminal has three rows. "show run every frame" runs and prints a
+`show running-config` on every sampled frame, so its frame time includes the
+command and the transcript update; that output has no reveal delay. "Long
+scrollback" is the same terminal left idle afterwards. "Ping reveal" is PC-A's
+failing ping printing its timed-out lines one by one, restarted whenever it ends.
+The before/after table above was measured on December 11, before the terminal
+rows changed, so its "after" terminal figure is from the older run.
+
 ### 1280×720
 
 | Mission | View | Avg ms | Avg fps | p99 ms | Draw calls | Triangles | Objects | Video MB | RAM MB |
 |---|---|---|---|---|---|---|---|---|---|
-| m1_vlan_ping | spawn, racks | 21.8 | 46 | 25.3 | 92 | 5684 | 309 | 56 | 417 |
-| m1_vlan_ping | spawn, desks | 18.2 | 55 | 21.5 | 50 | 3486 | 267 | 56 | 417 |
-| m1_vlan_ping | spawn, east | 22.5 | 44 | 27.8 | 56 | 6892 | 273 | 56 | 417 |
-| m1_vlan_ping | east wall, whole room | 25.1 | 40 | 29.6 | 164 | 12650 | 381 | 56 | 425 |
-| m1_vlan_ping | west wall, whole room | 26.1 | 38 | 29.5 | 164 | 12650 | 381 | 56 | 426 |
-| m1_vlan_ping | at rack A | 19.6 | 51 | 25.2 | 13 | 1176 | 230 | 56 | 426 |
-| m1_vlan_ping | terminal printing 30x show run | 8.1 | 123 | 9.8 | 11 | 1130 | 483 | 57 | 470 |
-| m1_vlan_ping | terminal, long scrollback | 6.9 | 144 | 9.3 | 11 | 1130 | 483 | 57 | 470 |
-| m2_log_triage | spawn, racks | 18.3 | 54 | 20.8 | 34 | 4106 | 190 | 56 | 471 |
-| m2_log_triage | spawn, desks | 18.1 | 55 | 22.0 | 43 | 3004 | 199 | 56 | 471 |
-| m2_log_triage | spawn, east | 19.9 | 50 | 26.7 | 50 | 6698 | 206 | 56 | 471 |
-| m2_log_triage | east wall, whole room | 24.4 | 41 | 29.7 | 93 | 10908 | 249 | 56 | 471 |
-| m2_log_triage | west wall, whole room | 23.9 | 42 | 29.2 | 93 | 10908 | 249 | 56 | 471 |
-| m2_log_triage | at rack A | 20.0 | 50 | 24.1 | 13 | 1054 | 169 | 56 | 471 |
-| m2_log_triage | log viewer, largest file | 9.4 | 107 | 12.2 | 22 | 3896 | 1588 | 57 | 472 |
-| m2_log_triage | log viewer, filtered | 10.0 | 100 | 12.0 | 53 | 4032 | 1656 | 57 | 472 |
-| m3_web_patch | spawn, racks | 18.5 | 54 | 22.0 | 87 | 5690 | 413 | 56 | 472 |
-| m3_web_patch | spawn, desks | 18.4 | 54 | 21.4 | 50 | 3704 | 376 | 56 | 472 |
-| m3_web_patch | spawn, east | 20.5 | 49 | 24.3 | 50 | 7038 | 376 | 56 | 472 |
-| m3_web_patch | east wall, whole room | 23.8 | 42 | 30.1 | 152 | 12564 | 478 | 56 | 472 |
-| m3_web_patch | west wall, whole room | 24.6 | 41 | 28.4 | 152 | 12564 | 478 | 56 | 472 |
-| m3_web_patch | at rack A | 19.5 | 51 | 25.1 | 13 | 1394 | 339 | 56 | 472 |
-| m3_web_patch | code editor, login.php | 11.4 | 88 | 13.7 | 36 | 1786 | 662 | 57 | 472 |
+| m1_vlan_ping | spawn, racks | 18.9 | 53 | 23.5 | 92 | 5684 | 309 | 56 | 430 |
+| m1_vlan_ping | spawn, desks | 19.7 | 51 | 23.8 | 50 | 3486 | 267 | 56 | 430 |
+| m1_vlan_ping | spawn, east | 20.2 | 50 | 24.1 | 56 | 6892 | 273 | 56 | 430 |
+| m1_vlan_ping | east wall, whole room | 21.4 | 47 | 24.7 | 164 | 12650 | 381 | 56 | 438 |
+| m1_vlan_ping | west wall, whole room | 20.6 | 49 | 25.1 | 164 | 12650 | 381 | 56 | 438 |
+| m1_vlan_ping | at rack A | 17.6 | 57 | 19.3 | 13 | 1176 | 230 | 56 | 438 |
+| m1_vlan_ping | terminal, show run every frame | 11.0 | 91 | 15.1 | 11 | 1130 | 483 | 57 | 501 |
+| m1_vlan_ping | terminal, long scrollback | 7.8 | 128 | 10.5 | 11 | 1130 | 483 | 57 | 501 |
+| m1_vlan_ping | terminal, ping reveal | 6.6 | 150 | 10.4 | 8 | 296 | 146 | 57 | 501 |
+| m2_log_triage | spawn, racks | 19.8 | 50 | 22.8 | 34 | 4106 | 190 | 56 | 501 |
+| m2_log_triage | spawn, desks | 18.5 | 54 | 20.9 | 43 | 3004 | 199 | 56 | 501 |
+| m2_log_triage | spawn, east | 22.3 | 45 | 25.5 | 50 | 6698 | 206 | 56 | 501 |
+| m2_log_triage | east wall, whole room | 22.2 | 45 | 25.8 | 93 | 10908 | 249 | 56 | 501 |
+| m2_log_triage | west wall, whole room | 22.1 | 45 | 26.3 | 93 | 10908 | 249 | 56 | 501 |
+| m2_log_triage | at rack A | 17.2 | 58 | 18.7 | 13 | 1054 | 169 | 56 | 501 |
+| m2_log_triage | log viewer, largest file | 11.0 | 91 | 13.4 | 22 | 3896 | 1588 | 57 | 502 |
+| m2_log_triage | log viewer, filtered | 10.7 | 93 | 13.3 | 53 | 4032 | 1656 | 57 | 502 |
+| m3_web_patch | spawn, racks | 20.9 | 48 | 24.7 | 87 | 5690 | 413 | 56 | 502 |
+| m3_web_patch | spawn, desks | 18.7 | 54 | 20.7 | 50 | 3704 | 376 | 56 | 502 |
+| m3_web_patch | spawn, east | 18.8 | 53 | 23.0 | 50 | 7038 | 376 | 56 | 502 |
+| m3_web_patch | east wall, whole room | 20.7 | 48 | 24.1 | 152 | 12564 | 478 | 56 | 502 |
+| m3_web_patch | west wall, whole room | 22.7 | 44 | 26.6 | 152 | 12564 | 478 | 56 | 502 |
+| m3_web_patch | at rack A | 18.7 | 53 | 20.7 | 13 | 1394 | 339 | 56 | 502 |
+| m3_web_patch | code editor, login.php | 11.6 | 86 | 14.9 | 36 | 1786 | 662 | 57 | 502 |
 
-Worst view: 164 draw calls, 12650 triangles, 1656 objects, p99 30.1 ms, 472 MB RAM.
+Worst view: 164 draw calls, 12650 triangles, 1656 objects, p99 26.6 ms, 502 MB RAM.
 
 ### 1920×1080
 
 | Mission | View | Avg ms | Avg fps | p99 ms | Draw calls | Triangles | Objects | Video MB | RAM MB |
 |---|---|---|---|---|---|---|---|---|---|
-| m1_vlan_ping | spawn, racks | 42.1 | 24 | 49.0 | 92 | 5732 | 309 | 65 | 436 |
-| m1_vlan_ping | spawn, desks | 38.3 | 26 | 44.8 | 50 | 3486 | 267 | 65 | 436 |
-| m1_vlan_ping | spawn, east | 47.6 | 21 | 54.6 | 56 | 6892 | 273 | 65 | 436 |
-| m1_vlan_ping | east wall, whole room | 46.6 | 21 | 53.5 | 164 | 12650 | 381 | 65 | 444 |
-| m1_vlan_ping | west wall, whole room | 44.8 | 22 | 51.4 | 164 | 12650 | 381 | 65 | 444 |
-| m1_vlan_ping | at rack A | 37.1 | 27 | 45.2 | 13 | 1176 | 230 | 65 | 444 |
-| m1_vlan_ping | terminal printing 30x show run | 16.5 | 61 | 23.5 | 11 | 1586 | 711 | 65 | 488 |
-| m1_vlan_ping | terminal, long scrollback | 16.0 | 62 | 19.5 | 11 | 1586 | 711 | 65 | 488 |
-| m2_log_triage | spawn, racks | 41.5 | 24 | 47.7 | 34 | 4106 | 190 | 65 | 489 |
-| m2_log_triage | spawn, desks | 39.9 | 25 | 50.2 | 43 | 3004 | 199 | 65 | 490 |
-| m2_log_triage | spawn, east | 44.7 | 22 | 52.0 | 50 | 6698 | 206 | 65 | 490 |
-| m2_log_triage | east wall, whole room | 40.9 | 24 | 47.4 | 93 | 10908 | 249 | 65 | 490 |
-| m2_log_triage | west wall, whole room | 46.5 | 21 | 54.7 | 93 | 10908 | 249 | 65 | 490 |
-| m2_log_triage | at rack A | 38.9 | 26 | 44.9 | 13 | 1054 | 169 | 65 | 490 |
-| m2_log_triage | log viewer, largest file | 22.2 | 45 | 26.7 | 22 | 9982 | 4631 | 65 | 490 |
-| m2_log_triage | log viewer, filtered | 25.3 | 40 | 29.2 | 119 | 9800 | 4620 | 65 | 490 |
-| m3_web_patch | spawn, racks | 42.7 | 23 | 49.9 | 87 | 5738 | 413 | 65 | 490 |
-| m3_web_patch | spawn, desks | 35.6 | 28 | 40.1 | 50 | 3704 | 376 | 65 | 490 |
-| m3_web_patch | spawn, east | 41.6 | 24 | 45.7 | 50 | 7038 | 376 | 65 | 490 |
-| m3_web_patch | east wall, whole room | 44.1 | 23 | 53.7 | 152 | 12564 | 478 | 65 | 490 |
-| m3_web_patch | west wall, whole room | 44.9 | 22 | 52.3 | 152 | 12564 | 478 | 65 | 490 |
-| m3_web_patch | at rack A | 39.9 | 25 | 47.3 | 13 | 1394 | 339 | 65 | 490 |
-| m3_web_patch | code editor, login.php | 23.1 | 43 | 27.4 | 36 | 1786 | 662 | 65 | 491 |
+| m1_vlan_ping | spawn, racks | 37.8 | 26 | 40.8 | 92 | 5732 | 309 | 65 | 432 |
+| m1_vlan_ping | spawn, desks | 33.9 | 30 | 38.0 | 50 | 3486 | 267 | 65 | 432 |
+| m1_vlan_ping | spawn, east | 42.8 | 23 | 48.2 | 56 | 6892 | 273 | 65 | 432 |
+| m1_vlan_ping | east wall, whole room | 43.0 | 23 | 48.4 | 164 | 12650 | 381 | 65 | 440 |
+| m1_vlan_ping | west wall, whole room | 44.4 | 23 | 48.8 | 164 | 12650 | 381 | 65 | 439 |
+| m1_vlan_ping | at rack A | 37.3 | 27 | 40.9 | 13 | 1176 | 230 | 65 | 439 |
+| m1_vlan_ping | terminal, show run every frame | 19.3 | 52 | 23.6 | 11 | 1586 | 711 | 65 | 503 |
+| m1_vlan_ping | terminal, long scrollback | 14.4 | 69 | 18.3 | 11 | 1586 | 711 | 65 | 503 |
+| m1_vlan_ping | terminal, ping reveal | 12.2 | 82 | 15.9 | 8 | 328 | 162 | 65 | 503 |
+| m2_log_triage | spawn, racks | 38.8 | 26 | 41.9 | 34 | 4106 | 190 | 65 | 504 |
+| m2_log_triage | spawn, desks | 35.2 | 28 | 39.0 | 43 | 3004 | 199 | 65 | 504 |
+| m2_log_triage | spawn, east | 42.5 | 24 | 47.5 | 50 | 6698 | 206 | 65 | 505 |
+| m2_log_triage | east wall, whole room | 42.9 | 23 | 49.6 | 93 | 10908 | 249 | 65 | 505 |
+| m2_log_triage | west wall, whole room | 39.8 | 25 | 44.7 | 93 | 10908 | 249 | 65 | 505 |
+| m2_log_triage | at rack A | 34.4 | 29 | 37.2 | 13 | 1054 | 169 | 65 | 505 |
+| m2_log_triage | log viewer, largest file | 20.0 | 50 | 23.6 | 22 | 9982 | 4631 | 65 | 505 |
+| m2_log_triage | log viewer, filtered | 21.5 | 47 | 26.5 | 119 | 9800 | 4620 | 65 | 505 |
+| m3_web_patch | spawn, racks | 39.4 | 25 | 44.3 | 87 | 5738 | 413 | 65 | 505 |
+| m3_web_patch | spawn, desks | 35.7 | 28 | 39.7 | 50 | 3704 | 376 | 65 | 505 |
+| m3_web_patch | spawn, east | 39.5 | 25 | 44.8 | 50 | 7038 | 376 | 65 | 505 |
+| m3_web_patch | east wall, whole room | 45.6 | 22 | 49.4 | 152 | 12564 | 478 | 65 | 505 |
+| m3_web_patch | west wall, whole room | 44.6 | 22 | 49.4 | 152 | 12564 | 478 | 65 | 505 |
+| m3_web_patch | at rack A | 36.6 | 27 | 40.0 | 13 | 1394 | 339 | 65 | 505 |
+| m3_web_patch | code editor, login.php | 22.3 | 45 | 26.5 | 36 | 1786 | 662 | 65 | 505 |
 
-Worst view: 164 draw calls, 12650 triangles, 4631 objects, p99 54.7 ms, 491 MB RAM.
+Worst view: 164 draw calls, 12650 triangles, 4631 objects, p99 49.6 ms, 505 MB RAM.
