@@ -28,3 +28,6 @@ mono_crash.*.json
 reports/
 /graphify-out
 /.agents/skills
+
+# Export builds (export_presets.cfg writes here)
+/build/

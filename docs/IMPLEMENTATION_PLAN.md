@@ -716,6 +716,12 @@ fails.
 
 - [ ] **R.1 Export presets** for Windows, Linux and Web. Web build tested in
   Chrome and Firefox.
+  - Presets, `tools/export_all.sh`, `tools/web_smoke.js` and
+    `tests/game/test_export_presets.gd` done; results in `docs/release/r1_exports.md`.
+    All three export cleanly. The Linux build boots to the menu with all missions,
+    and the web build passed in Chromium (boot, mission start, saved settings across
+    a reload). Left unticked until the web build is checked in Firefox and the
+    Windows build is run on Windows; neither was possible in the container.
 - [ ] **R.2 Performance pass** on the target spec (SPEC §2). Record fps per
   mission in `docs/perf.md`.
   - `tools/perf/perf_run.gd` and `docs/perf.md` done. Every budget item that doesn't
