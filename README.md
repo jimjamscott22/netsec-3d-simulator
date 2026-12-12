@@ -243,16 +243,27 @@ What the tests cover:
 
 ## Exporting builds
 
-Install the Godot 4.7 export templates first (**Editor → Manage Export
+`export_presets.cfg` has three presets: **Windows**, **Linux** and **Web**.
+Install the Godot 4.7.2 export templates first (**Editor → Manage Export
 Templates**). Then either export from **Project → Export**, or run:
 
 ```sh
-godot --headless --path . --export-release "Linux"   build/linux/netsec.x86_64
-godot --headless --path . --export-release "Windows" build/windows/netsec.exe
-godot --headless --path . --export-release "Web"     build/web/index.html
+tools/export_all.sh          # all three, into build/
+tools/export_all.sh Web      # one preset
 ```
 
-The preset names must match the ones in `export_presets.cfg`.
+Set `GODOT` if the Godot binary isn't on your `PATH` as `godot`. The builds go
+to `build/` (ignored by git):
+
+| Preset | Output | Notes |
+|---|---|---|
+| Windows | `build/windows/NetSecSim.exe` | x86_64, one file (the game data is embedded) |
+| Linux | `build/linux/NetSecSim.x86_64` | x86_64, one file |
+| Web | `build/web/index.html` | plus `index.js`, `.wasm`, `.pck` and icons; single-threaded |
+
+Every preset ships the mission files (`scenarios/*.json`, also named in the
+include filter) and leaves out tests, GdUnit4, docs and tools.
+`tests/game/test_export_presets.gd` checks both.
 
 To test the web build locally, serve the folder over HTTP. Opening the file
 directly with `file://` won't work:
@@ -261,10 +272,16 @@ directly with `file://` won't work:
 python3 -m http.server --directory build/web 8000
 ```
 
-Then open <http://localhost:8000> in your browser. This simple server works
-only if the Web export preset has thread support turned off. With threads on,
-the server must send cross-origin isolation headers
-(`Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy`).
+Then open <http://localhost:8000> in your browser. The Web preset has thread
+support off, so any static server works, GitHub Pages included; with threads on,
+the server would have to send cross-origin isolation headers. Progress and
+settings are saved in the browser's IndexedDB. `tools/web_smoke.js` drives the
+web build in Playwright's Chromium. It checks that the menu lists missions, that
+the briefing opens and that the room is drawn, and it fails on any console error:
+
+```sh
+node tools/web_smoke.js http://localhost:8000/
+```
 
 Release builds for all three platforms are planned to be built by CI on each
 version tag and attached to a GitHub release.

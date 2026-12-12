@@ -76,6 +76,9 @@ steps (task 3.8) and the M3 debrief content (vuln `explain`/`learn_more`,
 (`docs/playtest/m3_web_patch.md`) and a first scripted run are done (task 3.10);
 like 1.33 and 2.12 it stays unticked until a human does the new-player run and
 the lowest-spec performance check.
+R1 is under way: the export presets (`export_presets.cfg`, `tools/export_all.sh`,
+`tools/web_smoke.js`, task R.1) are done and tested in Chromium; R.1 stays
+unticked until a human checks the web build in Firefox and runs the Windows build.
 
 ## Source of truth (read before working)
 
