@@ -724,6 +724,12 @@ fails.
     Windows build is run on Windows; neither was possible in the container.
 - [ ] **R.2 Performance pass** on the target spec (SPEC §2). Record fps per
   mission in `docs/perf.md`.
+  - `tools/perf/perf_run.gd` and `docs/perf.md` done. Every budget item that doesn't
+    depend on the GPU is met: at most 164 draw calls (limit 300), 12.6k triangles
+    (limit 200k) and 505 MB RAM (limit 1.5 GB), with no real-time shadows. The room
+    no longer renders behind the full-screen terminal, editor, log viewer and report
+    form, which cut those screens' frame time by about 3x in software rendering.
+    Left unticked until the fps columns are filled in on HD 4000-class hardware.
 - [ ] **R.3 CI release job:** on a version tag, build all three exports and
   attach them to a GitHub release.
 - [ ] **R.4 Host the web demo** (itch.io or GitHub Pages; see SPEC §11).

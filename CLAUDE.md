@@ -79,6 +79,9 @@ the lowest-spec performance check.
 R1 is under way: the export presets (`export_presets.cfg`, `tools/export_all.sh`,
 `tools/web_smoke.js`, task R.1) are done and tested in Chromium; R.1 stays
 unticked until a human checks the web build in Firefox and runs the Windows build.
+The performance pass (task R.2: `tools/perf/perf_run.gd`, `docs/perf.md`, the
+room not rendering behind full-screen windows in `game/main.gd`) is done except
+for frame rates on target hardware, so it stays unticked.
 
 ## Source of truth (read before working)
 

@@ -37,6 +37,13 @@ func _ready() -> void:
 	_log_viewer.report_requested.connect(_on_report_requested)
 	_report_form.opened.connect(_hud.hide)
 	_report_form.closed.connect(_on_report_form_closed)
+	# A full-screen window hides the room, so the room stops rendering (R.2).
+	_terminal.opened.connect(_sync_world_rendering.unbind(1))
+	_editor.opened.connect(_sync_world_rendering.unbind(2))
+	_log_viewer.opened.connect(_sync_world_rendering)
+	_report_form.opened.connect(_sync_world_rendering)
+	for window: Node in [_terminal, _editor, _log_viewer, _report_form]:
+		window.connect("closed", _sync_world_rendering)
 	Sim.scenario_loaded.connect(_on_scenario_loaded)
 	Sim.mission_completed.connect(_on_mission_completed)
 	Sim.mission_failed.connect(_on_mission_failed)
@@ -149,6 +156,24 @@ func _go_to_menu() -> void:
 	menu_requested.emit()
 	if get_tree().current_scene == self:
 		get_tree().change_scene_to_file(MENU_SCENE)
+
+
+## True while a full-screen window (terminal, editor, log viewer, report form)
+## covers the room. Those windows are nearly opaque, so the 3D world is not
+## drawn behind them: on a low-end GPU that is most of the frame.
+func world_hidden() -> bool:
+	return _terminal.is_open() or _editor.is_open() or _log_viewer.is_open() or _report_form.is_open()
+
+
+func _sync_world_rendering() -> void:
+	# Windows close as the scene leaves the tree; _exit_tree has handled that.
+	if is_inside_tree():
+		get_viewport().disable_3d = world_hidden()
+
+
+func _exit_tree() -> void:
+	# The viewport outlives this scene (the menu comes next).
+	get_viewport().disable_3d = false
 
 
 func _apply_settings() -> void:
