@@ -284,8 +284,31 @@ the briefing opens and that the room is drawn, and it fails on any console error
 node tools/web_smoke.js http://localhost:8000/
 ```
 
-Release builds for all three platforms are planned to be built by CI on each
-version tag and attached to a GitHub release.
+### Making a release
+
+Push a version tag and CI does the rest (`.github/workflows/release.yml`):
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+It runs the full test suite, exports all three builds with the pinned Godot and
+its export templates (both checked against Godot's published SHA-512 sums),
+smoke-tests the web build in Chromium, and creates a GitHub release for the tag
+with release notes generated from the merged pull requests. Attached are
+`NetSecSim-<tag>-windows.zip`, `NetSecSim-<tag>-linux.tar.gz`,
+`NetSecSim-<tag>-web.zip` and `SHA256SUMS.txt`. A tag with a suffix, such as
+`v1.0.0-rc.1`, makes a pre-release. If any step fails, no release is made.
+
+To build the same archives without releasing, run the workflow by hand
+(Actions, Release, Run workflow) and download them from the run's artifacts.
+A pull request that changes the release files does the same. Locally:
+
+```sh
+tools/export_all.sh
+tools/package_release.sh v1.0.0   # writes dist/
+```
 
 ## Performance
 

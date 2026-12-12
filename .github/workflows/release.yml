@@ -1,0 +1,118 @@
+name: Release
+
+# Task R.3. Pushing a version tag (v1.0.0, or v1.0.0-rc.1 for a pre-release)
+# runs the full test suite, builds the Windows, Linux and Web exports, checks the
+# web build in Chromium, and attaches the archives to a GitHub release for the tag.
+# Running it by hand (Actions > Release > Run workflow), or a pull request that
+# changes how releases are built, builds the same archives as a workflow
+# artifact without making a release.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/ci.yml
+      - .github/actions/setup-godot/**
+      - export_presets.cfg
+      - tools/export_all.sh
+      - tools/package_release.sh
+      - tools/web_smoke.js
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            version="$GITHUB_REF_NAME"
+          else
+            version="v0.0.0-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          export-templates: "true"
+
+      - name: Export Windows, Linux and Web
+        run: |
+          "$HOME/godot/godot" --headless --import || true
+          GODOT="$HOME/godot/godot" tools/export_all.sh
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Smoke-test the web build in Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+          python3 -m http.server --directory build/web 8060 >/dev/null 2>&1 &
+          server=$!
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8060/ >/dev/null && break; sleep 1; done
+          mkdir -p web-smoke
+          status=0
+          node tools/web_smoke.js http://127.0.0.1:8060/ web-smoke || status=$?
+          kill "$server"
+          exit "$status"
+
+      - name: Upload smoke-test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-smoke
+          path: web-smoke/
+          if-no-files-found: ignore
+
+      - name: Package
+        run: tools/package_release.sh "${{ steps.version.outputs.version }}"
+
+      - name: Upload archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetSecSim-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NetSecSim-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.version }}
+        run: |
+          flags=(--verify-tag --title "NetSec 3D Simulator $TAG" --generate-notes)
+          # A tag with a suffix (v1.0.0-rc.1) is a pre-release.
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"

@@ -732,6 +732,12 @@ fails.
     Left unticked until the fps columns are filled in on HD 4000-class hardware.
 - [ ] **R.3 CI release job:** on a version tag, build all three exports and
   attach them to a GitHub release.
+  - `.github/workflows/release.yml`, the shared `.github/actions/setup-godot`
+    action, `tools/package_release.sh` and `tests/tools/test_release_workflow.gd`
+    done. A `v*` tag runs the tests, exports, smoke-tests the web build and
+    creates the release. The build runs on pull requests that change it, so it
+    was checked on GitHub before merging; the release step itself only runs on
+    the first real tag. Left unticked until that first tag has made a release.
 - [ ] **R.4 Host the web demo** (itch.io or GitHub Pages; see SPEC §11).
 - [ ] **R.5 README:** pitch, GIF of the M1 cabling + ping, architecture
   diagram, how to run tests, credits for free assets and their licenses.

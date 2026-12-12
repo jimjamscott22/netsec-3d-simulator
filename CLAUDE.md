@@ -82,6 +82,9 @@ unticked until a human checks the web build in Firefox and runs the Windows buil
 The performance pass (task R.2: `tools/perf/perf_run.gd`, `docs/perf.md`, the
 room not rendering behind full-screen windows in `game/main.gd`) is done except
 for frame rates on target hardware, so it stays unticked.
+The CI release job (task R.3: `.github/workflows/release.yml`,
+`.github/actions/setup-godot`, `tools/package_release.sh`) is done; it stays
+unticked until a first version tag has made a GitHub release.
 
 ## Source of truth (read before working)
 
