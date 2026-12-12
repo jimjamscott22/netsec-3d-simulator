@@ -1,0 +1,47 @@
+name: Set up Godot
+description: >-
+  Installs the pinned Godot build at ~/godot/godot, with a --headless wrapper at
+  ~/godot/godot-headless for GdUnit4, and optionally the export templates the
+  presets in export_presets.cfg need. Both downloads are checked against the
+  SHA-512 sums Godot publishes (SHA512-SUMS.txt on the release).
+
+inputs:
+  export-templates:
+    description: Also install the Windows, Linux and Web release export templates.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Install Godot
+      shell: bash
+      env:
+        GODOT_VERSION: "4.7.2"
+        GODOT_ZIP_SHA512: "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65"
+        TEMPLATES_TPZ_SHA512: "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079"
+        WITH_TEMPLATES: ${{ inputs.export-templates }}
+      run: |
+        set -euo pipefail
+        base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+        zip="Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+        curl -fsSL -o "$zip" "$base/$zip"
+        echo "${GODOT_ZIP_SHA512}  ${zip}" | sha512sum -c -
+        unzip -q "$zip"
+        mkdir -p "$HOME/godot"
+        mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot/godot"
+        # GdUnit4's runner launches Godot itself, so give it a headless wrapper.
+        printf '#!/usr/bin/env bash\nexec "%s/godot/godot" --headless "$@"\n' "$HOME" > "$HOME/godot/godot-headless"
+        chmod +x "$HOME/godot/godot" "$HOME/godot/godot-headless"
+        rm "$zip"
+        if [ "$WITH_TEMPLATES" = "true" ]; then
+          tpz="Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          curl -fsSL -o "$tpz" "$base/$tpz"
+          echo "${TEMPLATES_TPZ_SHA512}  ${tpz}" | sha512sum -c -
+          dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dir"
+          # Only the release templates the three presets use.
+          unzip -j -q "$tpz" templates/version.txt templates/linux_release.x86_64 \
+            templates/windows_release_x86_64.exe templates/web_nothreads_release.zip -d "$dir"
+          rm "$tpz"
+        fi
