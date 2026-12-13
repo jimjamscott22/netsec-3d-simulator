@@ -730,14 +730,17 @@ fails.
     no longer renders behind the full-screen terminal, editor, log viewer and report
     form, which cut those screens' frame time by about 3x in software rendering.
     Left unticked until the fps columns are filled in on HD 4000-class hardware.
-- [ ] **R.3 CI release job:** on a version tag, build all three exports and
+- [x] **R.3 CI release job:** on a version tag, build all three exports and
   attach them to a GitHub release.
-  - `.github/workflows/release.yml`, the shared `.github/actions/setup-godot`
-    action, `tools/package_release.sh` and `tests/tools/test_release_workflow.gd`
-    done. A `v*` tag runs the tests, exports, smoke-tests the web build and
-    creates the release. The build runs on pull requests that change it, so it
-    was checked on GitHub before merging; the release step itself only runs on
-    the first real tag. Left unticked until that first tag has made a release.
+  - [PR #35](https://github.com/jimjamscott22/netsec-3d-simulator/pull/35)
+    added the release workflow, shared Godot setup and archive packaging.
+    Pull requests and manual runs produce build artifacts. Version-tag pushes
+    can publish a release.
+  - The tagged workflow passed tests, exports, Chromium smoke and publication
+    for [v1.0.0-rc.1](https://github.com/jimjamscott22/netsec-3d-simulator/releases/tag/v1.0.0-rc.1).
+    Verified all published SHA-256 checksums and archive contents. The published
+    Linux executable started headlessly. Running the Windows build on Windows
+    remains part of R.1.
 - [ ] **R.4 Host the web demo** (itch.io or GitHub Pages; see SPEC §11).
 - [ ] **R.5 README:** pitch, GIF of the M1 cabling + ping, architecture
   diagram, how to run tests, credits for free assets and their licenses.
