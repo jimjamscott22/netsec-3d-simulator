@@ -9,7 +9,7 @@
 #   dist/NetSecSim-v1.0.0-linux.tar.gz    NetSecSim.x86_64 (tar keeps it executable)
 #   dist/NetSecSim-v1.0.0-web.zip         index.html and the files it loads
 #   dist/SHA256SUMS.txt                   a checksum line per archive
-# BUILD_DIR and DIST_DIR override build/ and dist/.
+# BUILD_DIR and DIST_DIR override build/ and dist/. The output path must be new.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BUILD_DIR="${BUILD_DIR:-build}"
@@ -28,9 +28,14 @@ need windows/NetSecSim.exe
 need linux/NetSecSim.x86_64
 need web/index.html
 
-rm -rf "$DIST_DIR"
-mkdir -p "$DIST_DIR"
-dist="$(cd "$DIST_DIR" && pwd)"
+# Creating the output directory exclusively protects existing files and
+# prevents concurrent runs from writing into the same directory.
+mkdir -p -- "$(dirname -- "$DIST_DIR")"
+if ! mkdir -- "$DIST_DIR"; then
+	echo "Cannot create output directory. Choose a new path with DIST_DIR." >&2
+	exit 1
+fi
+dist="$(cd -- "$DIST_DIR" && pwd)"
 base="NetSecSim-$version"
 
 (cd "$BUILD_DIR/windows" && zip -q -X "$dist/$base-windows.zip" NetSecSim.exe)

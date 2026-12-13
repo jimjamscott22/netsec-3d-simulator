@@ -58,9 +58,9 @@ func test_ci_can_be_called_and_does_not_also_run_on_tags() -> void:
 	assert_str(text).contains('push:\n    branches: ["**"]')
 
 
-func test_only_a_tag_makes_a_release() -> void:
+func test_only_a_tag_push_makes_a_release() -> void:
 	var release: String = _job(_text(RELEASE), "release")
-	assert_str(release).contains("if: github.ref_type == 'tag'")
+	assert_str(release).contains("if: github.event_name == 'push' && github.ref_type == 'tag'")
 	assert_str(release).contains("contents: write")
 	assert_str(release).contains("gh release create")
 	# Write access is granted to the release job alone.
@@ -72,7 +72,8 @@ func test_the_build_exports_smoke_tests_and_packages() -> void:
 	assert_str(build).contains("export-templates: \"true\"")
 	assert_str(build).contains("tools/export_all.sh")
 	assert_str(build).contains("node tools/web_smoke.js")
-	assert_str(build).contains("tools/package_release.sh")
+	assert_str(build).contains("RELEASE_VERSION: ${{ steps.version.outputs.version }}")
+	assert_str(build).contains('run: tools/package_release.sh "$RELEASE_VERSION"')
 	assert_int(build.find("web_smoke.js")).is_less(build.find("tools/package_release.sh \""))
 
 
@@ -94,7 +95,7 @@ func test_setup_installs_every_template_the_presets_need() -> void:
 
 # --- tools/package_release.sh ---
 
-func _package(args: Array[String], with_build: bool) -> Dictionary:
+func _package(args: Array[String], with_build: bool, existing_dist: bool = false) -> Dictionary:
 	var root: String = ProjectSettings.globalize_path(SCRATCH)
 	OS.execute("rm", ["-rf", root])
 	DirAccess.make_dir_recursive_absolute(root)
@@ -105,6 +106,12 @@ func _package(args: Array[String], with_build: bool) -> Dictionary:
 			var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 			f.store_string("fake " + file)
 			f.close()
+	if existing_dist:
+		var dist: String = root.path_join("dist")
+		DirAccess.make_dir_recursive_absolute(dist)
+		var sentinel: FileAccess = FileAccess.open(dist.path_join(".keep"), FileAccess.WRITE)
+		sentinel.store_string("keep this file")
+		sentinel.close()
 	var output: Array = []
 	# Godot runs a command through sh when it reads the output, and the user data
 	# folder's name has spaces, so hand the folders over in the environment.
@@ -160,3 +167,12 @@ func test_package_fails_without_the_exports() -> void:
 	var result: Dictionary = _package(["v1.2.3"], false)
 	assert_int(result["code"]).is_equal(1)
 	assert_str(result["output"]).contains("run tools/export_all.sh first")
+
+
+func test_package_preserves_an_existing_output_directory() -> void:
+	var result: Dictionary = _package(["v1.2.3"], true, true)
+	assert_int(result["code"]).is_equal(1)
+	assert_str(result["output"]).contains("Choose a new path with DIST_DIR")
+	var dist: String = result["dist"]
+	assert_str(FileAccess.get_file_as_string(dist.path_join(".keep"))).is_equal("keep this file")
+	assert_array(Array(DirAccess.get_files_at(dist))).is_equal([".keep"])

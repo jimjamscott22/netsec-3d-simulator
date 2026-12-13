@@ -307,8 +307,11 @@ A pull request that changes the release files does the same. Locally:
 
 ```sh
 tools/export_all.sh
-tools/package_release.sh v1.0.0   # writes dist/
+tools/package_release.sh v1.0.0   # creates dist/
 ```
+
+If the output directory already exists, set `DIST_DIR` to a new path, for
+example `DIST_DIR=dist-rc1 tools/package_release.sh v1.0.0-rc.1`.
 
 ## Performance
 

@@ -86,7 +86,9 @@ jobs:
           if-no-files-found: ignore
 
       - name: Package
-        run: tools/package_release.sh "${{ steps.version.outputs.version }}"
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: tools/package_release.sh "$RELEASE_VERSION"
 
       - name: Upload archives
         uses: actions/upload-artifact@v4
@@ -97,7 +99,7 @@ jobs:
 
   release:
     needs: build
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
