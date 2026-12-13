@@ -30,3 +30,5 @@ Evidence kept in this directory: `playtest-confirm.log`, `04-hud.png` and `09-de
 ## Still open for a human
 
 This run was scripted under Xvfb with software rendering, so these are unverified: movement feel, frame rate and terminal hitching on the lowest-spec machine, and the new-player run. Task 1.33 stays unticked until they are done.
+
+See the [December 12 input checks](../m3_web_patch/PLAYTEST.md#shared-movement-and-screen-checks) for movement and returning to the room.

@@ -31,3 +31,5 @@ All 1,131 GdUnit4 tests passed across 59 suites after the fixes, and the simulat
 ## Still open for a human
 
 This run was scripted under Xvfb with software rendering, so these are unverified: movement feel, frame rate and hitching on the lowest-spec machine, whether the logs read as a fair puzzle to someone who has not seen the answers, and the new-player run. Task 2.12 stays unticked until they are done.
+
+See the [December 12 input checks](../m3_web_patch/PLAYTEST.md#shared-movement-and-screen-checks) for movement and returning to the room.

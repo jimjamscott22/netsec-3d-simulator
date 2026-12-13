@@ -31,3 +31,4 @@ reports/
 
 # Export builds (export_presets.cfg writes here)
 /build/
+/dist/
