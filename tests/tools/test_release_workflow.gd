@@ -109,7 +109,7 @@ func _package(args: Array[String], with_build: bool, existing_dist: bool = false
 	if existing_dist:
 		var dist: String = root.path_join("dist")
 		DirAccess.make_dir_recursive_absolute(dist)
-		var sentinel: FileAccess = FileAccess.open(dist.path_join(".keep"), FileAccess.WRITE)
+		var sentinel: FileAccess = FileAccess.open(dist.path_join("keep.txt"), FileAccess.WRITE)
 		sentinel.store_string("keep this file")
 		sentinel.close()
 	var output: Array = []
@@ -174,5 +174,5 @@ func test_package_preserves_an_existing_output_directory() -> void:
 	assert_int(result["code"]).is_equal(1)
 	assert_str(result["output"]).contains("Choose a new path with DIST_DIR")
 	var dist: String = result["dist"]
-	assert_str(FileAccess.get_file_as_string(dist.path_join(".keep"))).is_equal("keep this file")
-	assert_array(Array(DirAccess.get_files_at(dist))).is_equal([".keep"])
+	assert_str(FileAccess.get_file_as_string(dist.path_join("keep.txt"))).is_equal("keep this file")
+	assert_array(Array(DirAccess.get_files_at(dist))).is_equal(["keep.txt"])
