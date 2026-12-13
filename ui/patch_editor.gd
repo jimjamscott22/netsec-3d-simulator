@@ -340,6 +340,8 @@ func _build() -> void:
 	_code.gutters_draw_line_numbers = true
 	_code.gutters_zero_pad_line_numbers = false
 	_code.indent_automatic = true
+	_code.indent_size = 2
+	_code.indent_use_spaces = true
 	_code.auto_brace_completion_enabled = false
 	_code.syntax_highlighter = _php_highlighter()
 	_code.add_theme_color_override("font_color", TEXT_COLOR)

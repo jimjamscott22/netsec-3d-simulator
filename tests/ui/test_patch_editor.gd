@@ -101,6 +101,15 @@ func test_open_shows_the_whole_file_with_the_region_editable() -> void:
 	assert_array(seen).is_equal([["WEB1", LOGIN]])
 
 
+func test_enter_keeps_the_two_space_indent_in_the_patch_region() -> void:
+	var e: PatchEditor = _opened()
+	var code: CodeEdit = e.code_edit()
+	var line: int = code.get_caret_line()
+	code.get_viewport().push_input(_key(KEY_ENTER))
+	assert_int(code.get_caret_line()).is_equal(line + 1)
+	assert_str(code.get_line(line + 1)).is_equal("  ")
+
+
 func test_locked_lines_are_shaded_and_the_region_is_not() -> void:
 	var e: PatchEditor = _opened()
 	var code: CodeEdit = e.code_edit()

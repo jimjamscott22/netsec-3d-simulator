@@ -31,3 +31,35 @@ All 1,363 GdUnit4 tests passed across 74 suites after the fixes, and the simulat
 ## Still open for a human
 
 This run was scripted under Xvfb with software rendering, so these are unverified: movement and typing feel, frame rate on the lowest-spec machine, whether the hints are enough to find both fixes without the answers, whether auto-indent works with a real keyboard (finding 5), and the new-player run. Task 3.10 stays unticked until they are done.
+
+## December 12, 2026 follow-up on finding 5
+
+Reproduced on `fef4c93` with Godot 4.7.2 on Ubuntu, Compatibility renderer,
+1280×720, Xvfb and llvmpipe. A temporary driver loaded each mission directly
+and opened the terminal or viewer. It sent keys and mouse movement through
+X11 with xdotool. This was a focused input check, not a new-player run.
+
+In WEB1's terminal, typing `edit /var/www/login.php` and pressing Enter opened
+the editor. Enter at the initial caret moved from a two-space indent to column
+zero. A four-space indent survived as a tab. The same happened in `search.php`.
+**Fixed** by matching CodeEdit's indentation to the source files. Both pages
+now keep two spaces on Enter and six after typing four more spaces and text.
+The regression test is `test_enter_keeps_the_two_space_indent_in_the_patch_region`.
+Esc warned about unsaved changes, a second Esc restored the terminal, and
+closing the terminal restored the room and mouse capture.
+
+### Shared movement and screen checks
+
+In each mission, Enter dismissed the briefing. Short W/S and A/D presses
+moved in opposite directions and returned to spawn. The player stayed on
+the floor. Left Ctrl lowered the camera from 1.65 m to 0.95 m and releasing
+it restored standing height. Relative mouse motion changed yaw and pitch.
+
+In M1 the S1 terminal suppressed 3D rendering while typing `show vlan brief`.
+In M2, F2 switched from the log viewer to the report form with 3D still
+disabled. Esc restored rendering and mouse capture in both missions.
+
+The driver initially triggered a focus error by switching scenes before
+deferred focus ran. Waiting six frames on the menu between missions cleared
+it. These checks do not rate movement feel, puzzle difficulty or hardware
+performance. The three new-player runs remain open.
