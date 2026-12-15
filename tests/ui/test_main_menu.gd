@@ -144,6 +144,36 @@ func test_esc_closes_settings() -> void:
 	assert_bool(menu.settings_open()).is_false()
 
 
+func test_credits_open_in_place_of_the_missions_and_close() -> void:
+	var menu: MainMenu = _menu()
+	menu.credits_button().pressed.emit()
+	assert_bool(menu.credits_open()).is_true()
+	assert_bool(menu.start_button().is_visible_in_tree()).is_false()
+	assert_str(menu.credits_panel().plain_text()).contains("Kenney")
+	menu.close_credits()
+	assert_bool(menu.credits_open()).is_false()
+	assert_bool(menu.start_button().is_visible_in_tree()).is_true()
+
+
+func test_esc_closes_credits() -> void:
+	var menu: MainMenu = _menu()
+	menu.open_credits()
+	var esc := InputEventAction.new()
+	esc.action = "cancel"
+	esc.pressed = true
+	menu._unhandled_input(esc)
+	assert_bool(menu.credits_open()).is_false()
+
+
+## tools/web_smoke.js finds the mission rows by pixel, so adding Credits must not
+## make the menu taller: it shares the Settings row.
+func test_credits_share_the_settings_row() -> void:
+	var row: Node = _menu().credits_button().get_parent()
+	assert_object(row).is_instanceof(HBoxContainer)
+	var labels: Array = row.get_children().map(func(b: Button) -> String: return b.text)
+	assert_array(labels).is_equal(["Settings", "Credits"])
+
+
 # --- settings panel ---------------------------------------------------------------
 
 

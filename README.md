@@ -23,8 +23,7 @@ or download the Windows and Linux builds from
 > **Status: v1 release candidate.** All three missions are playable, and
 > [v1.0.0-rc.1](https://github.com/jimjamscott22/netsec-3d-simulator/releases/tag/v1.0.0-rc.1)
 > has Windows, Linux and Web builds. The rest of the v1 work (the web demo,
-> playtests by new players, frame rates on low-end hardware, an in-game credits
-> screen) is tracked in
+> playtests by new players, frame rates on low-end hardware) is tracked in
 > [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md).
 
 ---
@@ -463,7 +462,8 @@ task at a time:
 
 Every third-party art asset is **CC0 1.0** (public domain). No attribution is
 required, but here is where they came from. The full list, with the folders each
-asset lives in, is [`assets/CREDITS.md`](assets/CREDITS.md).
+asset lives in, is [`assets/CREDITS.md`](assets/CREDITS.md). The game shows the
+same list under **Credits** on the main menu, along with the Godot license.
 
 | Asset | Source | License |
 | --- | --- | --- |
