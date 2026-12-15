@@ -89,6 +89,8 @@ R.3 is now ticked. The web demo (task R.4) goes to GitHub Pages: `release.yml`'s
 `pages` job deploys the smoke-tested web build on a stable tag or a manual run
 that asks for it (`docs/release/r4_web_demo.md`). It stays unticked until the
 owner turns Pages on and the demo is live.
+The README (task R.5) is done, with the mission 1 GIF that
+`tools/capture/make_readme_gif.sh` records in the game.
 
 ## Source of truth (read before working)
 
