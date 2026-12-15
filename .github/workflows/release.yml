@@ -6,6 +6,11 @@ name: Release
 # Running it by hand (Actions > Release > Run workflow), or a pull request that
 # changes how releases are built, builds the same archives as a workflow
 # artifact without making a release.
+#
+# Task R.4. A stable version tag (no "-" suffix) also deploys the checked web
+# build to GitHub Pages as the public demo. A pre-release tag does not. A manual
+# run deploys it only when "Deploy the web demo" is ticked. One-time repository
+# setup is in docs/release/r4_web_demo.md.
 
 on:
   push:
@@ -20,6 +25,11 @@ on:
       - tools/package_release.sh
       - tools/web_smoke.js
   workflow_dispatch:
+    inputs:
+      deploy-pages:
+        description: Deploy the web demo to GitHub Pages
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,11 +47,14 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      pages: ${{ steps.version.outputs.pages }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Version
         id: version
+        env:
+          DEPLOY_PAGES: ${{ inputs.deploy-pages }}
         run: |
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             version="$GITHUB_REF_NAME"
@@ -49,6 +62,14 @@ jobs:
             version="v0.0.0-dev.${GITHUB_RUN_NUMBER}"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # The web demo follows stable tags only, or a manual run that asks for it.
+          pages=false
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE:$version" in
+            push:tag:*-*) ;;
+            push:tag:*) pages=true ;;
+            workflow_dispatch:*) if [ "$DEPLOY_PAGES" = "true" ]; then pages=true; fi ;;
+          esac
+          echo "pages=$pages" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-godot
         with:
@@ -85,6 +106,13 @@ jobs:
           path: web-smoke/
           if-no-files-found: ignore
 
+      # Only the web build that passed the smoke test above is published.
+      - name: Upload the web build for GitHub Pages
+        if: steps.version.outputs.pages == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/web
+
       - name: Package
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
@@ -118,3 +146,21 @@ jobs:
           # A tag with a suffix (v1.0.0-rc.1) is a pre-release.
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+
+  pages:
+    needs: build
+    if: needs.build.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy the web demo
+        id: deploy
+        uses: actions/deploy-pages@v4

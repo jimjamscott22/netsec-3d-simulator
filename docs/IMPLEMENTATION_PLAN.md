@@ -742,6 +742,12 @@ fails.
     Linux executable started headlessly. Running the Windows build on Windows
     remains part of R.1.
 - [ ] **R.4 Host the web demo** (itch.io or GitHub Pages; see SPEC §11).
+  - The owner chose GitHub Pages. `release.yml` deploys the smoke-tested web
+    build on a stable version tag, or on a manual run with "Deploy the web demo"
+    ticked; pre-release tags and pull requests don't deploy. The build passed
+    `tools/web_smoke.js` served from a sub-folder, as on a Pages project site.
+    Details and the one-time setup in `docs/release/r4_web_demo.md`. Left
+    unticked until Pages is turned on and a run has put the demo live.
 - [ ] **R.5 README:** pitch, GIF of the M1 cabling + ping, architecture
   diagram, how to run tests, credits for free assets and their licenses.
 - [ ] **R.6 Credits screen** listing asset sources and licenses.

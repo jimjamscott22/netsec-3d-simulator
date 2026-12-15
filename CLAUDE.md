@@ -85,6 +85,10 @@ for frame rates on target hardware, so it stays unticked.
 The CI release job (task R.3: `.github/workflows/release.yml`,
 `.github/actions/setup-godot`, `tools/package_release.sh`) is done; it stays
 unticked until a first version tag has made a GitHub release.
+R.3 is now ticked. The web demo (task R.4) goes to GitHub Pages: `release.yml`'s
+`pages` job deploys the smoke-tested web build on a stable tag or a manual run
+that asks for it (`docs/release/r4_web_demo.md`). It stays unticked until the
+owner turns Pages on and the demo is live.
 
 ## Source of truth (read before working)
 

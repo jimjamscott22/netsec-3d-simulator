@@ -701,5 +701,5 @@ Run tests:
 
 - Final game title and art direction (colors, UI theme).
 - Whether the threat map ships in v1 or slides to v1.1.
-- Hosting for the web demo (itch.io vs GitHub Pages).
+- ~~Hosting for the web demo (itch.io vs GitHub Pages).~~ GitHub Pages (R.4).
 - Whether hints cost score, or are free.
