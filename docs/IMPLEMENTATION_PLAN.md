@@ -742,8 +742,21 @@ fails.
     Linux executable started headlessly. Running the Windows build on Windows
     remains part of R.1.
 - [ ] **R.4 Host the web demo** (itch.io or GitHub Pages; see SPEC §11).
-- [ ] **R.5 README:** pitch, GIF of the M1 cabling + ping, architecture
+  - The owner chose GitHub Pages. `release.yml` deploys the smoke-tested web
+    build on a stable version tag, or on a manual run with "Deploy the web demo"
+    ticked; pre-release tags and pull requests don't deploy. The build passed
+    `tools/web_smoke.js` served from a sub-folder, as on a Pages project site.
+    Details and the one-time setup in `docs/release/r4_web_demo.md`. Left
+    unticked until Pages is turned on and a run has put the demo live.
+- [x] **R.5 README:** pitch, GIF of the M1 cabling + ping, architecture
   diagram, how to run tests, credits for free assets and their licenses.
+  - `docs/media/m1_cabling_ping.gif` (2.8 MB) is recorded in the game by
+    `tools/capture/make_readme_gif.sh`, which drives `tools/capture/readme_gif.gd`
+    in Movie Maker mode: the player cables PC-B, configures R1 from its console,
+    pings PC-B and gets the debrief (the switch's VLAN setup is applied before the
+    clip). The README also gained play and download links, a Credits section and
+    an up-to-date status, test commands and layout. `tests/tools/test_readme.gd`
+    checks the GIF and that every source in `assets/CREDITS.md` is credited.
 - [ ] **R.6 Credits screen** listing asset sources and licenses.
 
 **Exit criteria:** tagged `v1.0.0` release with three builds and a public

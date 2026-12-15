@@ -8,10 +8,23 @@ IOS-style terminal.
 Under the game is a deterministic network engine with unit tests, an IOS-style
 command parser, and missions written as JSON files.
 
-> **Status: pre-alpha, design phase.** The repo currently holds the design spec
-> and implementation plan, but no game code yet. The setup and run steps below
-> describe how the project will work once milestone M0 (project setup) is
-> done. Progress is tracked in
+![Mission 1: cabling PC-B into the switch, configuring router-on-a-stick on R1 from its console, and pinging across VLANs](docs/media/m1_cabling_ping.gif)
+
+*Mission 1: plug a spare cable from PC-B into the switch, set up
+router-on-a-stick on R1 (abbreviated IOS commands and all), ping across VLANs,
+and get the debrief. The switch's VLAN setup was done before the clip to keep it
+short. Recorded in the game by
+[`tools/capture/make_readme_gif.sh`](tools/capture/make_readme_gif.sh).*
+
+**Play it:** [in your browser](https://jimjamscott22.github.io/netsec-3d-simulator/)
+or download the Windows and Linux builds from
+[Releases](https://github.com/jimjamscott22/netsec-3d-simulator/releases).
+
+> **Status: v1 release candidate.** All three missions are playable, and
+> [v1.0.0-rc.1](https://github.com/jimjamscott22/netsec-3d-simulator/releases/tag/v1.0.0-rc.1)
+> has Windows, Linux and Web builds. The rest of the v1 work (the web demo,
+> playtests by new players, frame rates on low-end hardware, an in-game credits
+> screen) is tracked in
 > [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md).
 
 ---
@@ -33,6 +46,7 @@ command parser, and missions written as JSON files.
 - [Writing a mission](#writing-a-mission)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
+- [Credits](#credits)
 - [License](#license)
 
 ---
@@ -85,8 +99,8 @@ shows what was fixed and the commands a real admin would use.
 - [Godot 4.7, Standard edition](https://godotengine.org/download) (not the
   .NET edition; the project uses GDScript only)
 - Git
-- [GdUnit4](https://github.com/MikeSchulze/gdUnit4) for tests (it will be
-  included under `addons/gdUnit4`)
+- [GdUnit4](https://github.com/MikeSchulze/gdUnit4) for tests (included under
+  `addons/gdUnit4`, nothing to install)
 - Optional: Godot export templates for 4.7, if you want to build exports
 
 ## Setup
@@ -140,8 +154,9 @@ godot --path .
 
 | OS | Path |
 | --- | --- |
-| Linux | `~/.local/share/godot/app_userdata/<project name>/` |
-| Windows | `%APPDATA%\Godot\app_userdata\<project name>\` |
+| Linux | `~/.local/share/godot/app_userdata/NetSec 3D Simulator/` |
+| Windows | `%APPDATA%\Godot\app_userdata\NetSec 3D Simulator\` |
+| Web | the browser's IndexedDB for the page |
 
 Delete it to reset your progress. In v1, a mission's in-progress state isn't
 saved: if you leave a mission, it restarts the next time you open it.
@@ -215,9 +230,17 @@ addons\gdUnit4\runtest.cmd -a res://tests
 addons/gdUnit4/runtest.sh -a res://tests/net/test_resolver.gd
 ```
 
-The runner needs to find Godot. If `godot` isn't on your `PATH`, set
-`GODOT_BIN` to the path of your Godot binary. If the runner's location or
-flags differ in your GdUnit4 version, check the GdUnit4 docs.
+The runner needs to find Godot: set `GODOT_BIN` to the path of your Godot
+binary. GdUnit4 refuses to run headless (on a server or in CI, with no display)
+unless you also pass `--ignoreHeadlessMode`, with `GODOT_BIN` pointing at a
+wrapper that runs Godot with `--headless`, as CI does:
+
+```sh
+GODOT_BIN=~/godot/godot-headless addons/gdUnit4/runtest.sh --ignoreHeadlessMode -a res://tests
+```
+
+If the runner's location or flags differ in your GdUnit4 version, check the
+GdUnit4 docs.
 
 **Purity check.** The engine under `sim/` must stay pure logic: no scene
 nodes, input, clock, timers or randomness. This script fails if any of those
@@ -229,7 +252,7 @@ tools/check_sim_purity.sh
 
 **CI.** GitHub Actions runs on every push and pull request. It imports the
 project headless on Ubuntu, then runs the purity check, then runs the full
-test suite.
+test suite (about 1,400 test cases).
 
 What the tests cover:
 
@@ -239,6 +262,10 @@ What the tests cover:
 - Connectivity: same-subnet pings with no router, router-on-a-stick, and
   every ping failure reason
 - Every objective type, with passing and failing cases
+- Log queries, the incident report, the patch matcher and simulated HTTP
+  (missions 2 and 3)
+- The UI screens (terminal, HUD, log viewer, report form, code editor, cards)
+  and the release tooling
 - A smoke test for every mission: it loads the mission, checks that it starts
   broken, applies the known solution, and checks that every objective passes
 
@@ -301,6 +328,12 @@ with release notes generated from the merged pull requests. Attached are
 `NetSecSim-<tag>-web.zip` and `SHA256SUMS.txt`. A tag with a suffix, such as
 `v1.0.0-rc.1`, makes a pre-release. If any step fails, no release is made.
 
+A stable tag (no suffix) also deploys the smoke-tested web build to GitHub
+Pages as the [web demo](https://jimjamscott22.github.io/netsec-3d-simulator/).
+To deploy it without a tag, run the workflow by hand with "Deploy the web demo"
+ticked. The one-time repository setup is in
+[`docs/release/r4_web_demo.md`](docs/release/r4_web_demo.md).
+
 To build the same archives without releasing, run the workflow by hand
 (Actions, Release, Run workflow) and download them from the run's artifacts.
 A pull request that changes the release files does the same. Locally:
@@ -326,7 +359,7 @@ The game is split into two layers, and dependencies only point inward:
 flowchart LR
   subgraph Presentation["Presentation (Godot nodes)"]
     W[world/ — 3D room, racks, cables, player]
-    U[ui/ — terminal, log viewer, threat map, HUD]
+    U[ui/ — terminal, HUD, log viewer, report form, code editor]
   end
   G[game/ — Sim autoload, progress, settings]
   subgraph Core["sim/ — pure logic, no Nodes"]
@@ -375,8 +408,9 @@ world/        3D room, racks, device models, cables, player controller
 ui/           Terminal, mission HUD, log viewer, report form, code editor, menus
 scenarios/    Mission files (*.json)
 tests/        GdUnit4 suites, mirroring sim/
-tools/        Dev scripts (purity check)
-docs/         Spec, implementation plan, playtest checklists
+assets/       CC0 models and textures (see assets/CREDITS.md)
+tools/        Purity check, exports, release packaging, perf run, README GIF, Blender models
+docs/         Spec, implementation plan, playtest checklists, release and perf notes
 ```
 
 ## Writing a mission
@@ -407,7 +441,7 @@ ping, so re-addressing hosts or cabling around the switch can't pass it.
 | --- | --- |
 | M0 | Godot project, GdUnit4, purity check, CI |
 | M1 | Vertical slice: sim core, IOS CLI, scenarios, 3D room, cabling, terminal, mission 1 |
-| M2 | Logs, log viewer, incident report, threat map, mission 2 |
+| M2 | Logs, log viewer, incident report, mission 2 (the threat map was cut) |
 | M3 | Server files, code editor, simulated HTTP, mission 3 |
 | R1 | v1 release: Windows, Linux and Web builds, plus a hosted web demo |
 | M4–M5 | Post-v1: SSH and static routing, NAT and ACLs |
@@ -425,8 +459,25 @@ task at a time:
 - If you add a CLI command or an objective type, update the matching reference
   file under `.claude/skills/netsec-sim/references/`.
 
+## Credits
+
+Every third-party art asset is **CC0 1.0** (public domain). No attribution is
+required, but here is where they came from. The full list, with the folders each
+asset lives in, is [`assets/CREDITS.md`](assets/CREDITS.md).
+
+| Asset | Source | License |
+| --- | --- | --- |
+| Desks, chairs, monitors, keyboards, lamps | [Kenney, Furniture Kit](https://kenney.nl/assets/furniture-kit) | CC0 1.0 |
+| Walls, floor and roof tiles, props | [Quaternius, Ultimate Modular Sci-Fi](https://opengameart.org/content/lowpoly-modular-sci-fi-environments) | CC0 1.0 |
+| Concrete floor and wall, metal plate textures | [Poly Haven](https://polyhaven.com/) | CC0 1.0 |
+| Rack, 24-port switch and router models | Made for this project with [`tools/blender/build_models.py`](tools/blender/build_models.py) | MIT, with the code |
+
+Built with [Godot Engine](https://godotengine.org/) (MIT) and tested with
+[GdUnit4](https://github.com/MikeSchulze/gdUnit4) (MIT). The device names and
+command syntax are styled after Cisco IOS for teaching. This project isn't
+affiliated with or endorsed by Cisco.
+
 ## License
 
-[MIT](LICENSE) © 2026 Jamie Scott. The licenses for third-party art assets
-(Kenney, Quaternius, Poly Haven) will be listed in the in-game credits
-screen.
+[MIT](LICENSE) © 2026 Jamie Scott. Third-party assets keep their own licenses,
+listed under [Credits](#credits).

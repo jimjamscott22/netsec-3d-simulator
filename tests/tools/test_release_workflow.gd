@@ -4,7 +4,9 @@ extends GdUnitTestSuite
 ## GitHub release. The workflow only runs on GitHub, so this pins the parts that
 ## break silently: what triggers it, that the tests gate it, that only a tag
 ## makes a release, that the pinned Godot matches the engine the tests run on,
-## and what tools/package_release.sh writes.
+## and what tools/package_release.sh writes. Task R.4 adds the GitHub Pages
+## deploy of the web demo: only a stable tag or a manual run that asks for it
+## deploys, and only the web build that passed the smoke test.
 
 const RELEASE: String = "res://.github/workflows/release.yml"
 const CI: String = "res://.github/workflows/ci.yml"
@@ -75,6 +77,42 @@ func test_the_build_exports_smoke_tests_and_packages() -> void:
 	assert_str(build).contains("RELEASE_VERSION: ${{ steps.version.outputs.version }}")
 	assert_str(build).contains('run: tools/package_release.sh "$RELEASE_VERSION"')
 	assert_int(build.find("web_smoke.js")).is_less(build.find("tools/package_release.sh \""))
+
+
+# --- R.4: the web demo on GitHub Pages ---
+
+func test_only_a_stable_tag_or_a_manual_request_deploys_the_demo() -> void:
+	var text: String = _text(RELEASE)
+	assert_str(text).contains("deploy-pages:\n        description: Deploy the web demo to GitHub Pages\n        type: boolean\n        default: false")
+	var build: String = _job(text, "build")
+	assert_str(build).contains("pages: ${{ steps.version.outputs.pages }}")
+	assert_str(build).contains("DEPLOY_PAGES: ${{ inputs.deploy-pages }}")
+	# A pre-release tag matches the first pattern and stays off the demo.
+	var prerelease: int = build.find("push:tag:*-*) ;;")
+	var stable: int = build.find("push:tag:*) pages=true ;;")
+	assert_int(prerelease).is_greater_equal(0)
+	assert_int(stable).is_greater(prerelease)
+	assert_str(build).contains('workflow_dispatch:*) if [ "$DEPLOY_PAGES" = "true" ]; then pages=true; fi ;;')
+
+
+func test_the_demo_is_the_web_build_that_passed_the_smoke_test() -> void:
+	var build: String = _job(_text(RELEASE), "build")
+	var upload: int = build.find("uses: actions/upload-pages-artifact@v4")
+	assert_int(upload).is_greater(build.find("node tools/web_smoke.js"))
+	var step: String = build.substr(build.rfind("- name:", upload))
+	assert_str(step).contains("if: steps.version.outputs.pages == 'true'")
+	assert_str(step).contains("path: build/web\n")
+
+
+func test_the_pages_job_deploys_with_only_the_rights_it_needs() -> void:
+	var pages: String = _job(_text(RELEASE), "pages")
+	assert_str(pages).contains("needs: build")
+	assert_str(pages).contains("if: needs.build.outputs.pages == 'true'")
+	assert_str(pages).contains("permissions:\n      pages: write\n      id-token: write\n    environment:")
+	assert_str(pages).contains("name: github-pages")
+	assert_str(pages).contains("uses: actions/deploy-pages@v4")
+	# Two deploys never race: the second waits rather than cancelling the first.
+	assert_str(pages).contains("group: pages\n      cancel-in-progress: false")
 
 
 func test_the_pinned_godot_is_the_engine_the_tests_run_on() -> void:
