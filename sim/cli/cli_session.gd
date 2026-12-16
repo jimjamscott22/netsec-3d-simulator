@@ -2,7 +2,9 @@ class_name CliSession
 extends RefCounted
 ## One open terminal on one device: the mode stack, the current
 ## interface/VLAN/line context, the `enable` password prompt and command
-## history. The UI feeds it lines and shows `prompt()`; commands live in a
+## history. An SSH login (`ssh -l`, task 4.4) first asks for the password, then
+## runs a session on the target nested in this one: every line goes to it until
+## it exits, and the prompt, help and Tab are its own. The UI feeds it lines and shows `prompt()`; commands live in a
 ## CommandRegistry that is shared between sessions and receives this session
 ## as its `ctx`.
 
@@ -11,6 +13,13 @@ const MAX_PASSWORD_TRIES: int = 3
 const CONFIG_BANNER: String = "Enter configuration commands, one per line.  End with CNTL/Z."
 const PASSWORD_PROMPT: String = "Password:"
 const ERR_BAD_SECRETS: String = "% Bad secrets"
+## `enable` over SSH on a device with no enable secret, as on IOS.
+const ERR_NO_ENABLE_PASSWORD: String = "% No password set"
+const SSH_MAX_TRIES: int = 3
+
+## What a terminal prints at each step of an SSH login. Each shell words them
+## its own way (`_ssh_text`); none of them says which precondition failed.
+enum SshText { TIMED_OUT, REFUSED, RETRY, AUTH_FAILED, CLOSED }
 
 
 ## One level of the mode stack. Only the context field for its mode is set.
@@ -36,6 +45,13 @@ var _history: Array[String] = []
 var _history_pos: int = 0
 var _awaiting_password: bool = false
 var _password_tries: int = 0
+## While asking the SSH password: {ip, user, tries}.
+var _ssh: Dictionary = {}
+## The session on the far end of an open SSH connection.
+var _remote: CliSession = null
+var _remote_ip: String = ""
+## This session is the far end of an SSH connection (a vty line).
+var _vty: bool = false
 
 
 func _init(sim: NetworkSim, device_id: String, registry: CommandRegistry) -> void:
@@ -122,14 +138,31 @@ func context_line() -> String:
 
 
 func is_password_prompt() -> bool:
-	return _awaiting_password
+	if _remote != null:
+		return _remote.is_password_prompt()
+	return _awaiting_password or not _ssh.is_empty()
+
+
+## Whether an SSH connection from this terminal is open.
+func in_ssh() -> bool:
+	return _remote != null
 
 
 ## The text before the cursor: `R1(config-if)#`, or `Password:` while the
 ## enable password is being asked for. Uses the device's current hostname.
+## Over SSH it is the far end's prompt.
 func prompt() -> String:
+	if _remote != null:
+		return _remote.prompt()
+	if not _ssh.is_empty():
+		return _ssh_password_prompt(_ssh["user"], _ssh["ip"])
 	if _awaiting_password:
 		return PASSWORD_PROMPT
+	return _local_prompt()
+
+
+## The prompt at this session's own command line.
+func _local_prompt() -> String:
 	return _hostname() + _suffix()
 
 
@@ -160,13 +193,24 @@ func _suffix() -> String:
 ## Runs one line of input. While the password prompt is up the line is the
 ## password, not a command, and is kept out of the history.
 func submit(line: String) -> CliResult:
+	if _remote != null:
+		return _submit_remote(line)
+	if not _ssh.is_empty():
+		return _submit_ssh_password(line)
 	if _awaiting_password:
 		return _submit_password(line)
 	_record(line)
+	return _run(line)
+
+
+## Runs a command line typed at this session's own prompt.
+func _run(line: String) -> CliResult:
 	return _registry.execute(mode(), line, self, prompt().length())
 
 
 func ctrl_z() -> CliResult:
+	if _remote != null:
+		return _remote.ctrl_z()
 	if not _awaiting_password and CliMode.is_config(mode()):
 		return end_config()
 	return CliResult.ok_output("")
@@ -175,20 +219,30 @@ func ctrl_z() -> CliResult:
 ## Whether a `?` typed after `before` (the text left of the cursor) is a plain
 ## character rather than a help request. IOS always treats `?` as help, as a real
 ## router does; the PC and server shells override this.
-func question_mark_is_literal(_before: String) -> bool:
+func question_mark_is_literal(before: String) -> bool:
+	if _remote != null:
+		return _remote.question_mark_is_literal(before)
+	return _literal_question_mark(before)
+
+
+func _literal_question_mark(_before: String) -> bool:
 	return false
 
 
 ## `?` output for the text typed so far.
 func help(line: String) -> String:
-	if _awaiting_password:
+	if _remote != null:
+		return _remote.help(line)
+	if _awaiting_password or not _ssh.is_empty():
 		return ""
 	return _registry.help(mode(), line)
 
 
 ## Tab completion for the text typed so far.
 func complete(line: String) -> String:
-	if _awaiting_password:
+	if _remote != null:
+		return _remote.complete(line)
+	if _awaiting_password or not _ssh.is_empty():
 		return line
 	return _registry.complete(mode(), line)
 
@@ -250,6 +304,79 @@ func _submit_password(line: String) -> CliResult:
 	return CliResult.ok_output("")
 
 
+# --- SSH ----------------------------------------------------------------------------
+
+
+## `ssh -l <user> <ip>`: an address that doesn't answer or that takes no SSH
+## turns the client away at once; otherwise the password is asked for, even for
+## a user the target doesn't have, as a real server does.
+func start_ssh(ip: String, user: String) -> CliResult:
+	var r: SshResult = _sim.ssh_check(_device_id, ip, user)
+	if r.refused_before_login():
+		return CliResult.failure(_ssh_failure_text(r, ip, user))
+	_ssh = {"ip": ip, "user": user, "tries": 0}
+	return CliResult.ok_output("")
+
+
+func _submit_ssh_password(line: String) -> CliResult:
+	var ip: String = _ssh["ip"]
+	var user: String = _ssh["user"]
+	var r: SshResult = _sim.ssh_login(_device_id, ip, user, line)
+	if r.ok:
+		_ssh.clear()
+		_remote = _sim.open_session(r.target_id)
+		_remote._vty = true
+		_remote_ip = ip
+		return CliResult.ok_output("")
+	if r.refused_before_login():
+		_ssh.clear()
+		return CliResult.failure(_ssh_failure_text(r, ip, user))
+	_ssh["tries"] = int(_ssh["tries"]) + 1
+	if int(_ssh["tries"]) >= SSH_MAX_TRIES:
+		_ssh.clear()
+		return CliResult.failure(_ssh_text(SshText.AUTH_FAILED, ip, user))
+	return CliResult.ok_output(_ssh_text(SshText.RETRY, ip, user))
+
+
+## A line typed while connected goes to the far end. Its `exit` from the exec
+## level closes the connection, not this terminal.
+func _submit_remote(line: String) -> CliResult:
+	if not _remote.is_password_prompt():
+		_record(line)
+	var res: CliResult = _remote.submit(line)
+	if res.action != CliResult.ShellAction.CLOSE_SESSION:
+		return res
+	var closed: String = _ssh_text(SshText.CLOSED, _remote_ip, "")
+	_remote = null
+	_remote_ip = ""
+	var out := CliResult.ok_output(closed if res.output.is_empty() else res.output + "\n" + closed)
+	out.ok = res.ok
+	return out
+
+
+func _ssh_failure_text(r: SshResult, ip: String, user: String) -> String:
+	var kind: SshText = SshText.TIMED_OUT if r.reason == SshResult.FailReason.UNREACHABLE else SshText.REFUSED
+	return _ssh_text(kind, ip, user)
+
+
+## The SSH client's messages, IOS style. The PC shell overrides this.
+func _ssh_text(kind: SshText, ip: String, _user: String) -> String:
+	match kind:
+		SshText.TIMED_OUT:
+			return "% Connection timed out; remote host not responding"
+		SshText.REFUSED:
+			return "% Connection refused by remote host"
+		SshText.AUTH_FAILED:
+			return "% Authentication failed."
+		SshText.CLOSED:
+			return "[Connection to %s closed by foreign host]" % ip
+	return ""
+
+
+func _ssh_password_prompt(_user: String, _ip: String) -> String:
+	return PASSWORD_PROMPT
+
+
 # --- mode transitions (called by command handlers) ----------------------------
 
 
@@ -258,6 +385,8 @@ func enable() -> CliResult:
 	if _stack[0].mode == CliMode.Id.PRIV_EXEC:
 		return CliResult.ok_output("")
 	var d: Device = _sim.get_device(_device_id)
+	if _vty and (d == null or d.enable_secret.is_empty()):
+		return CliResult.failure(ERR_NO_ENABLE_PASSWORD)
 	if d == null or d.enable_secret.is_empty():
 		_stack[0].mode = CliMode.Id.PRIV_EXEC
 	else:

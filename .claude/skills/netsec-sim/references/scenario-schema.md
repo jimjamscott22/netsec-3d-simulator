@@ -13,7 +13,7 @@ against the file name.
 Keys and objective types that belong to a later milestone are rejected with
 `is not supported yet (arrives in M<n>)` until that milestone adds their rules:
 router/switch
-`users`/`domain_name`/`lines` and `ssh` objectives (M4) and `no_ping` (M5). Any other
+`users`/`domain_name`/`lines` (M4) and `no_ping` objectives (M5). Any other
 unknown key is an error, which catches typos.
 
 ## Loading
@@ -200,7 +200,7 @@ type's params. All objective types are pure predicates over sim state.
 | --- | --- | --- |
 | `ping` | `from`, `to_ip`, `to_device` (optional), `via` (optional) | `NetworkSim.ping(from, to_ip).success`; if `to_device` is set, it is the last entry in `hops`; if `via` is set, that device is in `hops` |
 | `no_ping` | `from`, `to_ip`, `expect_reason` (required) | ping fails **with exactly that `fail_reason`**, e.g. `ACL_DENIED` |
-| `ssh` | `from`, `to_ip`, `user` | SSH preconditions met + L3 reachable (M4) |
+| `ssh` | `from`, `to_ip`, `user` | `NetworkSim.ssh_check(from, to_ip, user).ok`: the address answers a ping from `from`, and the router or switch that owns it has a non-factory hostname, a domain name, an RSA key, vty line 0 with `transport input ssh` and `login local`, and the user (M4). `from` must not be a switch; `user` is one word. No password is checked |
 | `report` | `field`, `equals` | the player has filed the right answer for report field `field` (M2). `equals` must suit the field's kind: an IPv4 address, exactly one of a `choice`'s `options`, or non-empty text. At most one per field |
 | `config` | `device`, `path`, `equals` | a config value matches. `path` is a key (`"hostname"`) or an array of keys, with interface names normalized (`["interfaces", "Gi0/1", "mode"]`). An object `equals` matches when every key in it matches |
 | `vuln_patched` | `device`, `vuln` | the vuln's patch region fully matches an `accept` pattern (M3; see docs/SPEC.md §7.5). `device` must be a server and `vuln` one of its vulns |
@@ -249,6 +249,13 @@ once, the first time all pass. Loading signals nothing; reloading resets this.
   succeeds but misses a condition has `fail_reason` NONE and a `detail`:
   `reached, but <last hop> answered, not <to_device>` (checked first), or
   `reached, but not through <via>`.
+- `ssh`: a failure sets `ssh_reason` (`SshResult.FailReason`) and a `detail`
+  naming what is missing and where: `R1 has no domain name`, `R1 has no RSA
+  key`, `R1 still has its factory hostname`, `R1's vty lines don't accept SSH`,
+  `R1's vty lines don't check local users`, `R1 has no user "admin"`,
+  `PC-B answers, but it is not a router or switch`. An unreachable target has
+  `ssh_reason` `UNREACHABLE`, the ping's `fail_reason` and its hint, and the
+  detail `<to_ip> does not answer`.
 - `config` values: "not set" reads as null (no `ip`, `dot1q_vlan` 0, a trunk
   that allows every VLAN, an empty host gateway), so `equals: null` passes
   exactly then. A missing interface or VLAN is null too. An object `equals`
@@ -256,7 +263,7 @@ once, the first time all pass. Loading signals nothing; reloading resets this.
   compares as a set.
 - `order`: an objective is locked while any objective with a lower `order` has
   not passed. A locked objective is never passed and has no `fail_reason`,
-  `hint` or ping result; a locked one holds back the ones above it too, so a
+  `ssh_reason`, `hint` or ping result; a locked one holds back the ones above it too, so a
   step re-locks if an earlier one stops passing. No `order` means never locked.
 - `report`: passes once the field is solved. Until then `detail` reads
   `3 attempts left` (`1 attempt left`). A field that runs out of attempts
@@ -342,9 +349,13 @@ copies only `{id, port, root}` of each service. Views never expose `files`,
 ```
 
 When a `ping` objective fails, the HUD can show the hint matching the
-resolver's `fail_reason`. Hints are optional; reasons without one show nothing.
-`reason` is a `PingResult.FailReason` name other than `NONE`, with at most one
-hint per reason.
+resolver's `fail_reason`; an `ssh` objective shows the hint for its
+`ssh_reason`, or for the ping's reason when the target doesn't answer. Hints are
+optional; reasons without one show nothing. `reason` is a `PingResult.FailReason`
+name other than `NONE`, or an `SshResult.FailReason` name other than `NONE`,
+`UNREACHABLE` and `BAD_PASSWORD` (`ObjectiveEvaluator.hint_reasons()`), with at
+most one hint per reason. `ScenarioView.hints()` returns them as
+`{reason: <name>, text}`.
 
 ## Solution
 

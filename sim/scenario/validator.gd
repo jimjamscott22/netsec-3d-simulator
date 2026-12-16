@@ -43,8 +43,9 @@ const OBJECTIVE_PARAMS: Dictionary = {
 	"report": ["field", "equals"],
 	"vuln_patched": ["device", "vuln"],
 	"exploit_test": ["from", "device", "vuln", "expect"],
+	"ssh": ["from", "to_ip", "user"],
 }
-const FUTURE_OBJECTIVES: Dictionary = {"ssh": "M4", "no_ping": "M5"}
+const FUTURE_OBJECTIVES: Dictionary = {"no_ping": "M5"}
 const EXPLOIT_EXPECTS: Array[String] = ["vulnerable", "patched"]
 const LOG_KEYS: Array[String] = ["source", "file", "lines"]
 const LOG_LINE_KEYS: Array[String] = ["t", "text", "src_ip", "geo"]
@@ -1160,6 +1161,8 @@ func _check_objective(entry: Variant, path: String, ids: Dictionary) -> void:
 			_check_vuln_ref(obj, path)
 		"exploit_test":
 			_check_exploit_test_objective(obj, path)
+		"ssh":
+			_check_ssh_objective(obj, path)
 		_:
 			_check_config_objective(obj, path)
 
@@ -1206,6 +1209,21 @@ func _check_ping_objective(obj: Dictionary, path: String) -> void:
 	var via: String = _device_ref(obj, "via", path, false)
 	if not via.is_empty() and not _devices[via]["type"].is_empty() and _devices[via]["type"] != "router":
 		_err(_key(path, "via"), "must be a router (only routers forward packets)")
+
+
+## `from` sends (not a switch), `to_ip` is an address, `user` one word (M4).
+func _check_ssh_objective(obj: Dictionary, path: String) -> void:
+	var from: String = _device_ref(obj, "from", path, true)
+	if not from.is_empty() and _devices[from]["type"] == "switch":
+		_err(_key(path, "from"), "a switch has no address to connect from")
+	if _need(obj, "to_ip", path):
+		var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.IPV4, obj["to_ip"])
+		if not bad.is_empty():
+			_err(_key(path, "to_ip"), "must " + bad)
+	if _need(obj, "user", path):
+		var bad_user: String = ScenarioFields.check_value(ScenarioFields.Kind.NAME, obj["user"])
+		if not bad_user.is_empty():
+			_err(_key(path, "user"), "must " + bad_user)
 
 
 # --- vuln_patched and exploit_test objectives (M3) ----------------------------------
@@ -1434,8 +1452,7 @@ func _check_hints(d: Dictionary) -> void:
 		return
 	if not _expect_array(d["hints"], "hints"):
 		return
-	var reasons: Array = PingResult.FailReason.keys()
-	reasons.erase("NONE")
+	var reasons: Array = ObjectiveEvaluator.hint_reasons()
 	var seen: Dictionary = {}
 	var list: Array = d["hints"]
 	for i in list.size():
@@ -1447,7 +1464,7 @@ func _check_hints(d: Dictionary) -> void:
 		if _need(hint, "reason", p):
 			var r: Variant = hint["reason"]
 			if not r is String or not reasons.has(r):
-				_err(_key(p, "reason"), "must be a ping fail reason (%s)" % ", ".join(reasons))
+				_err(_key(p, "reason"), "must be a ping or SSH fail reason (%s)" % ", ".join(reasons))
 			elif seen.has(r):
 				_err(_key(p, "reason"), 'a second hint for "%s"' % r)
 			else:

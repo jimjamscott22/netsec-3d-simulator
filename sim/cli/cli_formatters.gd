@@ -38,6 +38,7 @@ const HOST_COMMAND_HELP: Dictionary = {
 	"ipconfig": ["Displays the IP configuration of this computer.", ["ipconfig", "ipconfig /set <ip> <mask> <gateway>"]],
 	"ping": ["Tests the connection to another computer.", ["ping <ip address>"]],
 	"curl": ["Requests a web page and prints what the server sends back.", ["curl <url>", "curl \"<url with spaces>\""]],
+	"ssh": ["Opens a secure shell to a router or switch.", ["ssh -l <user> <ip address>"]],
 	"help": ["Provides help information for commands.", ["help", "help <command>"]],
 	"exit": ["Quits the command prompt.", ["exit"]],
 }

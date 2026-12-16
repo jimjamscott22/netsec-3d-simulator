@@ -795,8 +795,16 @@ web demo.
     classful "subnetted" headers, C/L/S/S*, extra next hops as continuation
     lines). The resolver already did the longest-prefix match (task 1.8), so
     it gained a test, not code.
-- [ ] **4.4** `ssh -l <user> <ip>` and the `ssh` objective type, with each
+- [x] **4.4** `ssh -l <user> <ip>` and the `ssh` objective type, with each
   missing precondition reported precisely.
+  - `SshResult`, `NetworkSim.ssh_check`/`ssh_login`, and `ssh -l` on IOS
+    (PRIV_EXEC) and the PC shell: the password prompt, then the far end's CLI
+    nested in the terminal (`CliSession.start_ssh`, `in_ssh`) until `exit`,
+    with each client's real messages. Over SSH, `enable` without an enable
+    secret prints `% No password set`.
+  - The `ssh` objective (`ObjectiveState.Type.SSH`, `ssh_reason`, a `detail`
+    naming what is missing) and hints keyed on SSH reasons;
+    `ScenarioView.hints()` now gives reason names.
 - [ ] **4.5** A second router model if the mission needs two routed
   segments; scenario + smoke test + playtest.
 
@@ -834,6 +842,10 @@ Ideas that are out of scope until a milestone pulls them in:
 - A global config command typed in a sub-mode (`hostname X`, `username …` in
   `config-if`) runs but leaves the session in the sub-mode; IOS drops back to
   `(config)#` (found in task 4.1).
+- An open SSH session stays up when the path to the far end breaks (a cable
+  pulled, a route removed); IOS would drop it once the TCP session times out.
+  Sessions also don't take vty lines, so more than five at once still work
+  (found in task 4.4).
 - `no vlan <id>`, `no hostname`, `no interface <subif>` and other `no` forms
   not needed by `m1_vlan_ping`.
 - More missions: DHCP starvation, ARP spoofing, firewall rules, phishing.

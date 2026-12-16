@@ -14,7 +14,7 @@ const PC_A: int = 2
 const PC_B: int = 3
 
 const SNAKE: String = "must be snake_case (lowercase letters, digits and underscores, starting with a letter)"
-const REASONS: String = "NO_IP, NO_LINK, ADMIN_DOWN, VLAN_MISMATCH, WRONG_SUBNET, NO_GATEWAY, NO_ROUTE, HOST_UNREACHABLE, ACL_DENIED"
+const REASONS: String = "NO_IP, NO_LINK, ADMIN_DOWN, VLAN_MISMATCH, WRONG_SUBNET, NO_GATEWAY, NO_ROUTE, HOST_UNREACHABLE, ACL_DENIED, NOT_SSH_SERVER, DEFAULT_HOSTNAME, NO_DOMAIN_NAME, NO_RSA_KEY, NO_SSH_TRANSPORT, NO_LOGIN_LOCAL, UNKNOWN_USER"
 
 
 # --- helpers ----------------------------------------------------------------
@@ -113,7 +113,7 @@ func test_independent_mistakes_are_all_reported_in_file_order() -> void:
 		"title: must be a non-empty string",
 		'devices[0].model: unknown model "nope"',
 		"links[1].locked: must be true or false",
-		"hints[0].reason: must be a ping fail reason (%s)" % REASONS,
+		"hints[0].reason: must be a ping or SSH fail reason (%s)" % REASONS,
 	])
 
 
@@ -565,7 +565,7 @@ func test_objective_type() -> void:
 
 
 func test_later_milestone_objective_types_say_when_they_arrive() -> void:
-	var due: Dictionary = {"ssh": "M4", "no_ping": "M5"}
+	var due: Dictionary = {"no_ping": "M5"}
 	for type: String in due:
 		assert_array(_with(["objectives", 0, "type"], type)).override_failure_message(type).is_equal(
 			['objectives[0].type: "%s" is not supported yet (arrives in %s)' % [type, due[type]]]
@@ -725,18 +725,23 @@ func test_hint_shape() -> void:
 	assert_array(_with(["hints", 0, "tone"], "kind")).is_equal(["hints[0].tone: unknown key"])
 
 
-func test_hint_reason_must_be_a_ping_fail_reason() -> void:
-	for bad: Variant in ["BANANA", "NONE", "no_link", 5]:
+func test_hint_reason_must_be_a_ping_or_ssh_fail_reason() -> void:
+	# UNREACHABLE and BAD_PASSWORD are SSH reasons no objective reports: an
+	# unreachable target reports the ping's reason, and objectives ignore passwords.
+	for bad: Variant in ["BANANA", "NONE", "no_link", 5, "UNREACHABLE", "BAD_PASSWORD"]:
 		assert_array(_with(["hints", 0, "reason"], bad)).override_failure_message(str(bad)).is_equal(
-			["hints[0].reason: must be a ping fail reason (%s)" % REASONS]
+			["hints[0].reason: must be a ping or SSH fail reason (%s)" % REASONS]
 		)
-	for reason in ["NO_IP", "NO_LINK", "ADMIN_DOWN", "VLAN_MISMATCH", "WRONG_SUBNET", "NO_GATEWAY", "NO_ROUTE", "HOST_UNREACHABLE", "ACL_DENIED"]:
+	for reason in ["NO_IP", "NO_LINK", "ADMIN_DOWN", "VLAN_MISMATCH", "WRONG_SUBNET", "NO_GATEWAY", "NO_ROUTE", "HOST_UNREACHABLE", "ACL_DENIED", "NO_RSA_KEY", "UNKNOWN_USER"]:
 		assert_array(_with(["hints"], [{"reason": reason, "text": "x"}])).override_failure_message(reason).is_empty()
 
 
-func test_reason_list_matches_the_fail_reason_enum() -> void:
+func test_reason_list_matches_the_fail_reason_enums() -> void:
 	var expected: Array = PingResult.FailReason.keys()
 	expected.erase("NONE")
+	for name: String in SshResult.FailReason.keys():
+		if not name in ["NONE", "UNREACHABLE", "BAD_PASSWORD"]:
+			expected.append(name)
 	assert_str(", ".join(PackedStringArray(expected))).is_equal(REASONS)
 
 

@@ -9,7 +9,7 @@ const ERR_NOT_FOUND: String = "bash: %s: command not found"
 
 
 ## `analyst@web1:/$`
-func prompt() -> String:
+func _local_prompt() -> String:
 	var d: Device = _sim.get_device(_device_id)
 	return "%s@%s:/$" % [USER, d.hostname if d != null else _device_id]
 

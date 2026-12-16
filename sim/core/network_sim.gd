@@ -575,6 +575,45 @@ func ping(src_id: String, dst_ip: String) -> PingResult:
 	return Resolver.ping(self, src_id, dst_ip)
 
 
+## Whether `user` could log in over SSH from `src_id` to `dst_ip`, ignoring the
+## password: the first missing precondition, in the order a real login meets
+## them (SPEC §7.3, the `ssh` objective). Reachability is the ping from
+## `src_id`; the device that answers it is the target. Vty line 0 is the one
+## checked, as the first SSH session takes it. Changes nothing.
+func ssh_check(src_id: String, dst_ip: String, user: String) -> SshResult:
+	var p: PingResult = ping(src_id, dst_ip)
+	if not p.success:
+		return SshResult.fail(SshResult.FailReason.UNREACHABLE, "", p)
+	var target_id: String = p.hops.back() if not p.hops.is_empty() else ""
+	var d: Device = _ios_device(target_id)
+	var fail := func(reason: SshResult.FailReason) -> SshResult:
+		return SshResult.fail(reason, target_id, p)
+	if d == null:
+		return fail.call(SshResult.FailReason.NOT_SSH_SERVER)
+	if d.hostname == d.factory_hostname():
+		return fail.call(SshResult.FailReason.DEFAULT_HOSTNAME)
+	if d.domain_name.is_empty():
+		return fail.call(SshResult.FailReason.NO_DOMAIN_NAME)
+	if not d.has_rsa_key:
+		return fail.call(SshResult.FailReason.NO_RSA_KEY)
+	var line: VtyLine = d.vty_lines[0] if not d.vty_lines.is_empty() else VtyLine.new()
+	if not line.transport_ssh:
+		return fail.call(SshResult.FailReason.NO_SSH_TRANSPORT)
+	if not line.login_local:
+		return fail.call(SshResult.FailReason.NO_LOGIN_LOCAL)
+	if not d.users.has(user):
+		return fail.call(SshResult.FailReason.UNKNOWN_USER)
+	return SshResult.success(target_id, p)
+
+
+## ssh_check, then the password: `BAD_PASSWORD` when it isn't the user's secret.
+func ssh_login(src_id: String, dst_ip: String, user: String, password: String) -> SshResult:
+	var r: SshResult = ssh_check(src_id, dst_ip, user)
+	if r.ok and str(get_device(r.target_id).users[user]) != password:
+		return SshResult.fail(SshResult.FailReason.BAD_PASSWORD, r.target_id, r.ping)
+	return r
+
+
 ## A terminal on a device: the IOS CLI for a router or switch, the Windows-style
 ## shell for a PC, the Linux-style shell for a server. Null for an unknown id.
 func open_session(device_id: String) -> CliSession:

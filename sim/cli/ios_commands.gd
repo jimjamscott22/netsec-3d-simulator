@@ -4,7 +4,7 @@ extends RefCounted
 ## `enable secret` and `username … secret` (task 4.1) and the SSH setup:
 ## `ip domain-name`, `crypto key generate rsa`, `line vty`, `transport input
 ## ssh` and `login local` (task 4.2), and the router's `ip route` with
-## `show ip route` (task 4.3). Routers and
+## `show ip route` (task 4.3), and the `ssh -l` client (task 4.4). Routers and
 ## switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
@@ -97,6 +97,9 @@ static func _register_common(reg: CommandRegistry) -> void:
 	_add(reg, PRIV, "show running-config", _h_show_running_config, "Current operating configuration", false)
 	_add(reg, PRIV, "show ip interface brief", _h_show_ip_interface_brief, "Brief summary of IP status and configuration", false)
 	_add(reg, PRIV, "ping <ipv4>", _h_ping, "Target IP address", false)
+	_add(reg, PRIV, "ssh -l <word> <ipv4>", _h_ssh, "IP address of a remote system", false)
+	reg.describe(PRIV, "ssh", "Open a secure shell client connection")
+	reg.describe(PRIV, "ssh -l", "Log in using this user name")
 	reg.describe(PRIV, "ping", "Send echo messages")
 	reg.describe(PRIV, "show", "Show running system information")
 	reg.describe(PRIV, "show ip", "IP information")
@@ -278,6 +281,12 @@ static func _h_show_ip_route(ctx: CliSession, _args: Array, _negated: bool) -> C
 
 static func _h_show_vlan_brief(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
 	return CliResult.ok_output(CliFormatters.vlan_brief(ctx.sim().get_device(ctx.device_id())))
+
+
+## `ssh -l <user> <ip>`: the session asks for the password and then runs the
+## far end's CLI (CliSession.start_ssh).
+static func _h_ssh(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
+	return ctx.start_ssh(IPv4.format(args[1]), args[0])
 
 
 ## Pings from the device this terminal is open on. An unreachable target is

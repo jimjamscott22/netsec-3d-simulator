@@ -101,7 +101,9 @@ playtests, the v1.0.0 tag), so work moved on to M4: `enable secret` and
 `login local`; `VtyLine`, `NetworkSim.set_domain_name`, `generate_rsa_key`,
 `set_vty_option`, task 4.2), and static routes (`ip route`, `no ip route`,
 `show ip route`; `NetworkSim.add_static_route`, `remove_static_route`,
-`CliFormatters.ip_route`, task 4.3).
+`CliFormatters.ip_route`, task 4.3), and the SSH client with the `ssh`
+objective (`SshResult`, `NetworkSim.ssh_check`/`ssh_login`, `ssh -l` on IOS and
+the PC shell with the far end's CLI nested in the terminal, task 4.4).
 
 ## Source of truth (read before working)
 

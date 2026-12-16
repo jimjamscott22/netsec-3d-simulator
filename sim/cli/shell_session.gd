@@ -7,8 +7,7 @@ extends CliSession
 ## by full name; how a bad line is reported is each shell's `_error`.
 
 
-func submit(line: String) -> CliResult:
-	_record(line)
+func _run(line: String) -> CliResult:
 	var m: CliMatch = _registry.lookup(mode(), line)
 	if m.status == CliMatch.Status.EMPTY:
 		return CliResult.ok_output("")
@@ -25,7 +24,7 @@ func submit(line: String) -> CliResult:
 ## (`http://10.0.10.5/login.php?user=x`) or a path. Elsewhere it still asks for
 ## help, so `?` on an empty line, after a space, after a partial command or as
 ## Windows' `/?` lists the choices as before.
-func question_mark_is_literal(before: String) -> bool:
+func _literal_question_mark(before: String) -> bool:
 	if _registry.allow_quotes and before.count('"') % 2 == 1:
 		return true
 	var start: int = maxi(before.rfind(" "), before.rfind("\t")) + 1

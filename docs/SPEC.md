@@ -141,6 +141,7 @@ These are hard rules. CI fails if any are broken.
 | `spare_cables()` | `int` (spare cables left) | M1 |
 | `disconnect_link(port: String)` | `LinkResult` | M1 |
 | `ping(src_id: String, dst_ip: String)` | `PingResult` | M1 |
+| `ssh_check(src_id, dst_ip, user)`, `ssh_login(src_id, dst_ip, user, password)` | `SshResult` (`ok`, `reason`, `target_id`, `ping`): the first missing SSH precondition, in login order (`ios-cli.md`, M4); `ssh_login` adds `BAD_PASSWORD`. Change nothing | M4 |
 | `objective_states()` | `Array[ObjectiveState]` (read-only): `id`, `type`, `description`, `order`, `locked`, `passed`, `failed` (can no longer pass), `fail_reason` (`ping` objectives; `NONE` otherwise), `hint` (the scenario hint for that reason, or `""`), `detail` (short status such as "reached, but not through R1" or "2 attempts left") | M1 |
 | `debrief_view()` | `DebriefView` (read-only), or `null` until `mission_completed` or `mission_failed` has fired: the scenario's `debrief` text, each objective's result, M2 report answers with their `evidence` log lines, M3 each vuln's starting vs current region text | M1 (M2/M3 add their parts) |
 | `query_logs(source_id: String, file: String, filter: LogFilter)` | `Array[LogLine]` | M2 |
@@ -402,7 +403,7 @@ After v1: `m4_remote_access` (SSH + static routes) and `m5_nat_acl`
 | `vuln_patched` | `device`, `vuln` | The vuln's patch region matches one of its `accept` patterns (SPEC §7.5) | M3 |
 | `exploit_test` | `from`, `device`, `vuln`, `expect` (`vulnerable` \| `patched`) | Matches log entries with this `from`, `device` (the server that answered) and `vuln`. `vulnerable`: one such entry got the vulnerable response. `patched`: the vuln is patched now, and the latest such entry got the patched response **and** has the vuln's current `patch_rev` (so evidence from before the latest save doesn't count) | M3 |
 | `no_ping` | `from`, `to_ip`, `expect_reason` | Ping fails with exactly that reason | M5 |
-| `ssh` | `from`, `to_ip`, `user` | SSH preconditions + L3 reachability | M4 |
+| `ssh` | `from`, `to_ip`, `user` | SSH preconditions + L3 reachability (`NetworkSim.ssh_check`); a failure names the missing precondition in `ssh_reason` and `detail` | M4 |
 
 **Teaching missions check the intended config, not just the outcome.**
 Each round of review found another way to make a lone `ping` objective pass
