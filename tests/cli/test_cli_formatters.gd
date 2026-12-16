@@ -288,6 +288,140 @@ func test_ip_brief_unknown_device_is_empty() -> void:
 	assert_str(CliFormatters.ip_interface_brief(TopoBuilder.stick().sim, "nope")).is_empty()
 
 
+# --- show ip route (task 4.3) --------------------------------------------------------
+
+
+## stick() plus R2 on a 10.0.0.0/30 link from R1:Gi0/1.
+func _routed() -> TopoBuilder:
+	var t := TopoBuilder.stick()
+	t.add("router_2port", "R2")
+	t.cable("R1:GigabitEthernet0/1", "R2:GigabitEthernet0/0")
+	t.up("R1:GigabitEthernet0/1")
+	t.up("R2:GigabitEthernet0/0")
+	t.set_ip("R1:GigabitEthernet0/1", "10.0.0.1", "255.255.255.252")
+	t.set_ip("R2:GigabitEthernet0/0", "10.0.0.2", "255.255.255.252")
+	return t
+
+
+func _route_body(text: String) -> PackedStringArray:
+	# The codes block is 9 lines, then a blank line, the gateway line and a blank line.
+	return _lines(text).slice(CliFormatters.ROUTE_CODES.size() + 3)
+
+
+func test_ip_route_golden() -> void:
+	var t := _routed()
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	t.sim.add_static_route("R1", "0.0.0.0", "0.0.0.0", "10.0.0.2")
+	assert_str(CliFormatters.ip_route(t.sim, "R1")).is_equal(_g([
+		"Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP",
+		"       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area",
+		"       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2",
+		"       E1 - OSPF external type 1, E2 - OSPF external type 2",
+		"       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2",
+		"       ia - IS-IS inter area, * - candidate default, U - per-user static route",
+		"       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP",
+		"       a - application route",
+		"       + - replicated route, % - next hop override, p - overrides from PfR",
+		"",
+		"Gateway of last resort is 10.0.0.2 to network 0.0.0.0",
+		"",
+		"S*    0.0.0.0/0 [1/0] via 10.0.0.2",
+		"      10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks",
+		"C        10.0.0.0/30 is directly connected, GigabitEthernet0/1",
+		"L        10.0.0.1/32 is directly connected, GigabitEthernet0/1",
+		"      172.16.0.0/24 is subnetted, 1 subnets",
+		"S        172.16.0.0 [1/0] via 10.0.0.2",
+		"      192.168.10.0/24 is variably subnetted, 2 subnets, 2 masks",
+		"C        192.168.10.0/24 is directly connected, GigabitEthernet0/0.10",
+		"L        192.168.10.1/32 is directly connected, GigabitEthernet0/0.10",
+		"      192.168.20.0/24 is variably subnetted, 2 subnets, 2 masks",
+		"C        192.168.20.0/24 is directly connected, GigabitEthernet0/0.20",
+		"L        192.168.20.1/32 is directly connected, GigabitEthernet0/0.20",
+	]))
+
+
+func test_ip_route_without_a_default_route() -> void:
+	var t := _routed()
+	var text: String = CliFormatters.ip_route(t.sim, "R1")
+	assert_str(_lines(text)[CliFormatters.ROUTE_CODES.size() + 1]).is_equal("Gateway of last resort is not set")
+	assert_str(_route_body(text)[0]).is_equal("      10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks")
+
+
+func test_ip_route_with_no_routes_ends_at_the_gateway_line() -> void:
+	var t := TopoBuilder.new()
+	t.add("router_2port", "R1")
+	var lines: PackedStringArray = _lines(CliFormatters.ip_route(t.sim, "R1"))
+	assert_int(lines.size()).is_equal(CliFormatters.ROUTE_CODES.size() + 2)
+	assert_str(lines[-1]).is_equal("Gateway of last resort is not set")
+
+
+func test_ip_route_second_next_hop_is_a_continuation_line() -> void:
+	var t := _routed()
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "192.168.10.254")
+	var body: PackedStringArray = _route_body(CliFormatters.ip_route(t.sim, "R1"))
+	assert_array(Array(body.slice(3, 6))).is_equal([
+		"      172.16.0.0/24 is subnetted, 1 subnets",
+		"S        172.16.0.0 [1/0] via 10.0.0.2",
+		"                    [1/0] via 192.168.10.254",
+	])
+
+
+func test_ip_route_classful_route_stands_alone_and_mixed_masks_show_prefixes() -> void:
+	var t := _routed()
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.0.0", "10.0.0.2")
+	t.sim.add_static_route("R1", "172.20.0.0", "255.255.255.0", "10.0.0.2")
+	t.sim.add_static_route("R1", "172.20.1.0", "255.255.255.128", "10.0.0.2")
+	var body: PackedStringArray = _route_body(CliFormatters.ip_route(t.sim, "R1"))
+	assert_array(Array(body.slice(3, 7))).is_equal([
+		"S     172.16.0.0/16 [1/0] via 10.0.0.2",
+		"      172.20.0.0/16 is variably subnetted, 2 subnets, 2 masks",
+		"S        172.20.0.0/24 [1/0] via 10.0.0.2",
+		"S        172.20.1.0/25 [1/0] via 10.0.0.2",
+	])
+
+
+func test_ip_route_hides_down_interfaces_and_the_statics_that_need_them() -> void:
+	var t := _routed()
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	t.sim.add_static_route("R1", "0.0.0.0", "0.0.0.0", "10.0.0.2")
+	t.sim.set_admin_up("R1:GigabitEthernet0/1", false)
+	var text: String = CliFormatters.ip_route(t.sim, "R1")
+	assert_str(text).not_contains("10.0.0.")
+	assert_str(text).not_contains("172.16.")
+	assert_str(text).contains("Gateway of last resort is not set")
+	assert_str(_route_body(text)[0]).is_equal("      192.168.10.0/24 is variably subnetted, 2 subnets, 2 masks")
+
+
+func test_ip_route_hides_statics_with_an_unreachable_next_hop_or_a_connected_prefix() -> void:
+	var t := _routed()
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.9.9.9")
+	t.sim.add_static_route("R1", "192.168.10.0", "255.255.255.0", "10.0.0.2")
+	var text: String = CliFormatters.ip_route(t.sim, "R1")
+	assert_str(text).not_contains("172.16.")
+	for line: String in _route_body(text):
+		assert_bool(line.begins_with("S")).override_failure_message(line).is_false()
+
+
+func test_ip_route_hides_a_static_to_the_routers_own_address() -> void:
+	var t := _routed()
+	t.sim.add_static_route("R1", "10.0.0.1", "255.255.255.255", "10.0.0.2")
+	var body: PackedStringArray = _route_body(CliFormatters.ip_route(t.sim, "R1"))
+	assert_array(Array(body.slice(0, 3))).is_equal([
+		"      10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks",
+		"C        10.0.0.0/30 is directly connected, GigabitEthernet0/1",
+		"L        10.0.0.1/32 is directly connected, GigabitEthernet0/1",
+	])
+	for line: String in body:
+		assert_bool(line.begins_with("S")).override_failure_message(line).is_false()
+
+
+func test_ip_route_is_empty_for_a_switch_or_an_unknown_device() -> void:
+	var t := _routed()
+	assert_str(CliFormatters.ip_route(t.sim, "S1")).is_empty()
+	assert_str(CliFormatters.ip_route(t.sim, "nope")).is_empty()
+
+
 # --- show vlan brief --------------------------------------------------------
 
 
@@ -367,7 +501,7 @@ func test_running_config_router_golden() -> void:
 	assert_str(CliFormatters.running_config(t.sim.get_device("R1"))).is_equal(_g([
 		"Building configuration...",
 		"",
-		"Current configuration : 315 bytes",
+		"Current configuration : 355 bytes",
 		"!",
 		"hostname R1",
 		"!",
@@ -385,6 +519,10 @@ func test_running_config_router_golden() -> void:
 		"interface GigabitEthernet0/1",
 		" no ip address",
 		" shutdown",
+		"!",
+		"line con 0",
+		"line vty 0 4",
+		"line vty 5 15",
 		"!",
 		"end",
 	]))
@@ -418,6 +556,10 @@ func test_running_config_router_after_config_changes() -> void:
 		"interface GigabitEthernet0/1",
 		" ip address 10.0.0.1 255.255.255.252",
 		"!",
+		"line con 0",
+		"line vty 0 4",
+		"line vty 5 15",
+		"!",
 		"end",
 	])
 
@@ -425,11 +567,15 @@ func test_running_config_router_after_config_changes() -> void:
 func test_running_config_subinterface_without_a_tag_prints_no_encapsulation() -> void:
 	var t := TopoBuilder.stick()
 	t.sim.create_subinterface("R1", "g0/1.5")
-	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(-6)).is_equal([
+	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(-10)).is_equal([
 		" shutdown",
 		"!",
 		"interface GigabitEthernet0/1.5",
 		" no ip address",
+		"!",
+		"line con 0",
+		"line vty 0 4",
+		"line vty 5 15",
 		"!",
 		"end",
 	])
@@ -457,13 +603,17 @@ func test_running_config_switch_head_and_tail() -> void:
 		" switchport mode access",
 		"!",
 	])
-	assert_array(rows.slice(-8)).is_equal([
+	assert_array(rows.slice(-12)).is_equal([
 		"interface FastEthernet0/24",
 		"!",
 		"interface GigabitEthernet0/1",
 		" switchport mode trunk",
 		"!",
 		"interface GigabitEthernet0/2",
+		"!",
+		"line con 0",
+		"line vty 0 4",
+		"line vty 5 15",
 		"!",
 		"end",
 	])
@@ -499,9 +649,13 @@ func test_running_config_trunk_allowed_list() -> void:
 func test_running_config_static_routes() -> void:
 	var t := TopoBuilder.stick()
 	(t.sim.get_device("R1") as Router).static_routes.append({"network": "10.9.0.0", "mask": "255.255.0.0", "next_hop": "192.168.10.2"})
-	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(-4)).is_equal([
+	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(-8)).is_equal([
 		"!",
 		"ip route 10.9.0.0 255.255.0.0 192.168.10.2",
+		"!",
+		"line con 0",
+		"line vty 0 4",
+		"line vty 5 15",
 		"!",
 		"end",
 	])
@@ -550,6 +704,46 @@ func test_running_config_switch_golden_with_users() -> void:
 func test_running_config_has_no_users_section_without_users() -> void:
 	var t := TopoBuilder.stick()
 	assert_str(CliFormatters.running_config(t.sim.get_device("R1"))).not_contains("username")
+
+
+func test_running_config_domain_name_follows_the_users() -> void:
+	var t := TopoBuilder.stick()
+	t.sim.set_user_secret("R1", "admin", "x")
+	t.sim.set_domain_name("R1", "lab.local")
+	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(6, 10)).is_equal([
+		"username admin secret 5 " + CliFormatters.secret_hash("x"), "!", "ip domain-name lab.local", "!",
+	])
+
+
+func test_running_config_vty_lines_in_runs_of_matching_settings() -> void:
+	var t := TopoBuilder.stick()
+	t.sim.set_vty_option("R1", 0, 15, VtyLine.Option.LOGIN_LOCAL, true)
+	t.sim.set_vty_option("R1", 0, 2, VtyLine.Option.TRANSPORT_SSH, true)
+	t.sim.set_vty_option("R1", 4, 4, VtyLine.Option.TRANSPORT_SSH, true)
+	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(-13)).is_equal([
+		"line con 0",
+		"line vty 0 2",
+		" login local",
+		" transport input ssh",
+		"line vty 3",
+		" login local",
+		"line vty 4",
+		" login local",
+		" transport input ssh",
+		# Lines 5 to 15 match each other but never join 0-4's block, as on IOS.
+		"line vty 5 15",
+		" login local",
+		"!",
+		"end",
+	])
+
+
+func test_running_config_never_shows_the_rsa_key() -> void:
+	var t := TopoBuilder.stick()
+	t.sim.set_hostname("R1", "EDGE")
+	t.sim.set_domain_name("R1", "lab.local")
+	t.sim.generate_rsa_key("R1")
+	assert_str(CliFormatters.running_config(t.sim.get_device("R1"))).not_contains("crypto").not_contains("rsa")
 
 
 func test_secret_hash_looks_like_a_type_5_hash() -> void:

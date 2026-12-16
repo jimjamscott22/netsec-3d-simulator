@@ -5,8 +5,17 @@ extends Device
 var vlans: Dictionary[int, String] = {1: "default"}
 
 
+func _init(p_id: String) -> void:
+	super(p_id)
+	make_vty_lines()
+
+
 func kind() -> Kind:
 	return Kind.SWITCH
+
+
+func factory_hostname() -> String:
+	return "Switch"
 
 
 func add_vlan(vlan_id: int, vlan_name: String) -> bool:

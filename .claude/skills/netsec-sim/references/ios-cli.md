@@ -17,7 +17,7 @@ enum CliMode { USER_EXEC, PRIV_EXEC, GLOBAL_CONFIG, INTERFACE_CONFIG, VLAN_CONFI
 | GLOBAL_CONFIG | `R1(config)#` | `configure terminal` | `exit` / `end` → PRIV_EXEC |
 | INTERFACE_CONFIG | `R1(config-if)#` (`R1(config-subif)#` for a subinterface) | `interface <name>` | `exit` → GLOBAL_CONFIG, `end` → PRIV_EXEC |
 | VLAN_CONFIG | `S1(config-vlan)#` | `vlan <id>` (switches only) | same as above |
-| LINE_CONFIG | `R1(config-line)#` | `line vty 0 4`, `line console 0` | same as above |
+| LINE_CONFIG | `R1(config-line)#` | `line vty <first> <last>` (`line console 0` is not implemented) | same as above |
 
 - The prompt uses the device's **current** hostname, so it updates immediately after `hostname`.
 - `end` from any config mode goes to PRIV_EXEC. Ctrl+Z in the terminal UI maps to `end`.
@@ -276,6 +276,70 @@ Done so far (task 4.1), on routers and switches, in GLOBAL_CONFIG:
 - Secrets are one word. They are stored as typed, for the sim to check, and only
   ever shown hashed (`CliFormatters.secret_hash`).
 
+Task 4.2 adds the rest of the SSH setup, on routers and switches:
+
+- `ip domain-name <word>` (GLOBAL_CONFIG, `NetworkSim.set_domain_name`);
+  `no ip domain-name` clears it. Because switches now have an `ip` keyword, a
+  switch port's `ip address` is rejected at `address`, as on a Catalyst.
+- `crypto key generate rsa` (`NetworkSim.generate_rsa_key`) needs a hostname
+  other than the factory one (`Router`/`Switch`) and a domain name, checked in
+  that order, printing `% Please define a hostname other than Router.` or
+  `% Please define a domain-name first.` On success it prints, without asking
+  for a modulus:
+
+  ```
+  The name for the keys will be: R1.lab.local
+  % The key modulus size is 1024 bits
+  % Generating 1024 bit RSA keys, keys will be non-exportable...
+  [OK]
+  ```
+
+  Running it again prints the same and keeps the key. The key never appears in
+  `show running-config`.
+- `line vty <first> <last>` enters LINE_CONFIG for lines 0-15
+  (`context_line()` is `vty <first> <last>`). There, `transport input ssh` and
+  `login local`, and their `no` forms, set those lines
+  (`NetworkSim.set_vty_option`, `VtyLine.Option`). Every router and switch has
+  16 vty lines.
+
+Task 4.3 adds static routes, on routers only (a switch rejects `ip route` at
+`route`):
+
+- `ip route <network> <mask> <next-hop>` (GLOBAL_CONFIG,
+  `NetworkSim.add_static_route`). A network with host bits set for its mask
+  prints `%Inconsistent address and mask`; a next hop that is one of the
+  router's own addresses prints `%Invalid next hop address (it's this router)`.
+  Adding an existing route changes nothing; a second next hop for the same
+  prefix is a second route. `ip route <network> <mask>` alone is
+  `% Incomplete command.`
+- `no ip route <network> <mask> [<next-hop>]` (`remove_static_route`) removes
+  that route, or every route to the prefix without a next hop. Nothing to
+  remove prints `%No matching route to delete`.
+- `show ip route` (PRIV_EXEC, `CliFormatters.ip_route`), IOS 15 style: the
+  `Codes:` block, a blank line, `Gateway of last resort is not set` (or
+  `is <next-hop> to network 0.0.0.0` with a default route), a blank line, then
+  the routes sorted by address and prefix length. Routes inside a classful
+  network sit under `      <major>/<p> is subnetted, N subnets` (one mask:
+  entries without a prefix) or `      <major>/<p> is variably subnetted, N
+  subnets, M masks`; a classful route on its own, a supernet and the default
+  route (`S*`) stand alone. Entries:
+
+  ```
+  S*    0.0.0.0/0 [1/0] via 10.0.0.2
+        10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks
+  C        10.0.0.0/30 is directly connected, GigabitEthernet0/1
+  L        10.0.0.1/32 is directly connected, GigabitEthernet0/1
+        172.16.0.0/24 is subnetted, 1 subnets
+  S        172.16.0.0 [1/0] via 10.0.0.2
+                      [1/0] via 192.168.10.254
+  ```
+
+  C and L routes come only from interfaces that have an address and are up/up.
+  A static route shows only when its next hop is inside one of those connected
+  subnets and no connected or local (L) route has the same prefix. Every
+  static route is `[1/0]`. The resolver's longest-prefix match (connected wins ties) is what
+  `ping` uses; `show ip route` only displays it.
+
 ### M5 — NAT and ACLs (post-v1)
 
 `ip nat inside` / `ip nat outside` (INTERFACE_CONFIG),
@@ -317,8 +381,13 @@ emit `config_changed`.
   access` on a default port doesn't show); `switchport trunk allowed vlan` (when
   limited) and `switchport mode trunk` for a trunk; `shutdown` when shut. Local
   users follow the enable secret, one `username <name> secret 5 <hash>` line
-  each in the order they were added, then `!` (task 4.1). Domain name, vty
-  lines, NAT and ACL sections arrive with their M4/M5 commands.
+  each in the order they were added, then `!` (task 4.1), then
+  `ip domain-name <name>` and `!` when set. Before `end`, every router and
+  switch prints `line con 0` and its vty lines in runs of identical settings
+  (`line vty 0 4`, or `line vty 3` for one line), each followed by ` login local`
+  and ` transport input ssh` when set, then `!`. A run never crosses from line 4
+  to 5, so the default is `line vty 0 4` and `line vty 5 15` (task 4.2). NAT
+  and ACL sections arrive with their M5 commands.
 
 ## Ping (M1)
 

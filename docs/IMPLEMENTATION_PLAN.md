@@ -780,10 +780,21 @@ web demo.
     `enable secret`, `username … secret` and `no` forms on routers and switches,
     and hashed `username` lines in `show running-config`. The scenario `users`
     key stays an M4 placeholder until the mission needs it (4.4/4.5).
-- [ ] **4.2** `ip domain-name`, `crypto key generate rsa`, `line vty 0 4`,
+- [x] **4.2** `ip domain-name`, `crypto key generate rsa`, `line vty 0 4`,
   `transport input ssh`, `login local`.
-- [ ] **4.3** `ip route` + `show ip route`; static routes in the resolver's
+  - `NetworkSim.set_domain_name`/`generate_rsa_key`/`set_vty_option`, `VtyLine`
+    (16 per router and switch), the commands and `no` forms, and
+    `ip domain-name` plus the `line con 0`/`line vty` blocks in
+    `show running-config` (the M1 goldens gained the default line blocks).
+    `crypto key generate rsa` doesn't ask for a modulus; it always makes 1024 bits.
+- [x] **4.3** `ip route` + `show ip route`; static routes in the resolver's
   longest-prefix match.
+  - `NetworkSim.add_static_route`/`remove_static_route`, router-only
+    `ip route` and `no ip route <net> <mask> [<next-hop>]` with the IOS error
+    strings, and `CliFormatters.ip_route` (codes block, gateway of last resort,
+    classful "subnetted" headers, C/L/S/S*, extra next hops as continuation
+    lines). The resolver already did the longest-prefix match (task 1.8), so
+    it gained a test, not code.
 - [ ] **4.4** `ssh -l <user> <ip>` and the `ssh` objective type, with each
   missing precondition reported precisely.
 - [ ] **4.5** A second router model if the mission needs two routed

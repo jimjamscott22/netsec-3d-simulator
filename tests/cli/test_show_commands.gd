@@ -57,6 +57,27 @@ func test_show_ip_interface_brief_and_its_abbreviations() -> void:
 		assert_str(res.output).override_failure_message(line).is_equal(want)
 
 
+func test_show_ip_route_and_its_abbreviations() -> void:
+	var want: String = CliFormatters.ip_route(_t.sim, "R1")
+	assert_str(want).contains("192.168.10.0/24 is directly connected")
+	for line: String in ["show ip route", "sh ip ro", "sh ip r", "SHOW IP ROUTE"]:
+		var res: CliResult = _r.submit(line)
+		assert_bool(res.ok).override_failure_message(line).is_true()
+		assert_str(res.output).override_failure_message(line).is_equal(want)
+
+
+func test_show_ip_route_after_cli_changes() -> void:
+	_all(_r, ["configure terminal", "ip route 172.16.0.0 255.255.255.0 192.168.10.254", "end"])
+	var res: CliResult = _r.submit("show ip route")
+	assert_str(res.output).contains("S        172.16.0.0 [1/0] via 192.168.10.254")
+
+
+func test_show_ip_route_is_not_a_switch_command() -> void:
+	var res: CliResult = _s.submit("show ip route")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal(_caret(_s, "show ip ".length()))
+
+
 func test_show_vlan_brief_and_its_abbreviations() -> void:
 	var want: String = CliFormatters.vlan_brief(_t.sim.get_device("S1"))
 	for line: String in ["show vlan brief", "sh vlan br", "sh vl b"]:
@@ -156,7 +177,10 @@ func test_show_running_config_after_cli_changes() -> void:
 	_all(_r, ["configure terminal", "hostname EDGE", "interface g0/1", "ip address 10.0.0.1 255.255.255.252", "no shutdown", "end"])
 	var rows: PackedStringArray = _r.submit("show running-config").output.split("\n")
 	assert_str(rows[4]).is_equal("hostname EDGE")
-	assert_array(rows.slice(-4)).is_equal(["interface GigabitEthernet0/1", " ip address 10.0.0.1 255.255.255.252", "!", "end"])
+	assert_array(rows.slice(-8)).is_equal([
+		"interface GigabitEthernet0/1", " ip address 10.0.0.1 255.255.255.252", "!",
+		"line con 0", "line vty 0 4", "line vty 5 15", "!", "end",
+	])
 	assert_str(_r.prompt()).is_equal("EDGE#")
 
 

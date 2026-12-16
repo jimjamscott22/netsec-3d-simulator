@@ -1,7 +1,10 @@
 class_name IosCommands
 extends RefCounted
 ## The IOS config commands (SPEC §5, references/ios-cli.md): M1's, plus M4's
-## `enable secret` and `username … secret` (task 4.1). Routers and
+## `enable secret` and `username … secret` (task 4.1) and the SSH setup:
+## `ip domain-name`, `crypto key generate rsa`, `line vty`, `transport input
+## ssh` and `login local` (task 4.2), and the router's `ip route` with
+## `show ip route` (task 4.3). Routers and
 ## switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
@@ -11,6 +14,7 @@ const PRIV: CliMode.Id = CliMode.Id.PRIV_EXEC
 const G: CliMode.Id = CliMode.Id.GLOBAL_CONFIG
 const IFACE: CliMode.Id = CliMode.Id.INTERFACE_CONFIG
 const VLAN: CliMode.Id = CliMode.Id.VLAN_CONFIG
+const LINE: CliMode.Id = CliMode.Id.LINE_CONFIG
 
 static var _router_registry: CommandRegistry = null
 static var _switch_registry: CommandRegistry = null
@@ -40,6 +44,11 @@ static func build_router_registry() -> CommandRegistry:
 	reg.describe(IFACE, "ip address", "Set the IP address of an interface")
 	reg.describe(IFACE, "encapsulation", "Set encapsulation type for an interface")
 	reg.describe(IFACE, "encapsulation dot1q", "IEEE 802.1Q Virtual LAN")
+	# `no ip route <net> <mask>` drops every route to the prefix, so the
+	# two-argument form is a pattern of its own.
+	_add(reg, G, "ip route <ipv4> <mask>", _h_ip_route, "Establish static routes", true)
+	_add(reg, G, "ip route <ipv4> <mask> <ipv4>", _h_ip_route, "Forwarding router's address", true)
+	_add(reg, PRIV, "show ip route", _h_show_ip_route, "IP routing table", false)
 	return reg
 
 
@@ -70,6 +79,19 @@ static func _register_common(reg: CommandRegistry) -> void:
 	# `username <name>` asks for the rest, like an incomplete command.
 	_add(reg, G, "username <word>", _h_username, "Establish User Name Authentication", true)
 	_add(reg, G, "username <word> secret <word>", _h_username, "Specify the secret for the user", false)
+	_add(reg, G, "ip domain-name <word>", _h_domain_name, "Define the default domain name", true)
+	reg.describe(G, "ip", "Global IP configuration subcommands")
+	_add(reg, G, "crypto key generate rsa", _h_crypto_rsa, "Generate RSA keys", false)
+	reg.describe(G, "crypto", "Encryption module")
+	reg.describe(G, "crypto key", "Long term key operations")
+	reg.describe(G, "crypto key generate", "Generate new keys")
+	_add(reg, G, "line vty <line-range>", _h_line_vty, "Virtual terminal", false)
+	reg.describe(G, "line", "Configure a terminal line")
+	_add(reg, LINE, "transport input ssh", _h_transport_ssh, "TCP/IP SSH protocol", true)
+	reg.describe(LINE, "transport", "Define transport protocols for line")
+	reg.describe(LINE, "transport input", "Define which protocols to use when connecting to the terminal server")
+	_add(reg, LINE, "login local", _h_login_local, "Local password checking", true)
+	reg.describe(LINE, "login", "Enable password checking")
 	_add(reg, G, "interface <interface>", _h_interface, "Select an interface to configure", false)
 	_add(reg, IFACE, "shutdown", _h_shutdown, "Shutdown the selected interface", true)
 	_add(reg, PRIV, "show running-config", _h_show_running_config, "Current operating configuration", false)
@@ -127,6 +149,48 @@ static func _h_username(ctx: CliSession, args: Array, negated: bool) -> CliResul
 	return _rejected(ctx.sim().set_user_secret(ctx.device_id(), args[0], args[1]), 0)
 
 
+static func _h_domain_name(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	var name: String = "" if negated else str(args[0])
+	return _rejected(ctx.sim().set_domain_name(ctx.device_id(), name), _first_word(negated))
+
+
+static func _h_crypto_rsa(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	var r: ConfigResult = ctx.sim().generate_rsa_key(ctx.device_id())
+	var device: Device = ctx.sim().get_device(ctx.device_id())
+	match r.reason:
+		ConfigResult.Reason.DEFAULT_HOSTNAME:
+			# Concatenated: the message's leading "% " would read as a format code.
+			return CliResult.failure("% Please define a hostname other than " + device.factory_hostname() + ".")
+		ConfigResult.Reason.NO_DOMAIN_NAME:
+			return CliResult.failure("% Please define a domain-name first.")
+	if not r.ok:
+		return CliResult.invalid_input(0)
+	return CliResult.ok_output(CliFormatters.rsa_key_output(device))
+
+
+static func _h_line_vty(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
+	var lines: Vector2i = args[0]
+	ctx.enter_line("vty %d %d" % [lines.x, lines.y])
+	return CliResult.ok_output("")
+
+
+static func _h_transport_ssh(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
+	return _vty_option(ctx, VtyLine.Option.TRANSPORT_SSH, negated)
+
+
+static func _h_login_local(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
+	return _vty_option(ctx, VtyLine.Option.LOGIN_LOCAL, negated)
+
+
+## The line range comes from the `line vty <first> <last>` the session is in.
+static func _vty_option(ctx: CliSession, option: VtyLine.Option, negated: bool) -> CliResult:
+	var words: PackedStringArray = ctx.context_line().split(" ", false)
+	if words.size() != 3 or words[0] != "vty":
+		return CliResult.invalid_input(_first_word(negated))
+	var r: ConfigResult = ctx.sim().set_vty_option(ctx.device_id(), words[1].to_int(), words[2].to_int(), option, not negated)
+	return _rejected(r, _first_word(negated))
+
+
 static func _h_interface(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
 	var name: String = args[0]
 	var device: Device = ctx.sim().get_device(ctx.device_id())
@@ -148,6 +212,27 @@ static func _h_ip_address(ctx: CliSession, args: Array, negated: bool) -> CliRes
 	if negated:
 		return _rejected(ctx.sim().clear_ip_address(_port(ctx)), word)
 	return _rejected(ctx.sim().set_ip_address(_port(ctx), IPv4.format(args[0]), IPv4.format(args[1])), word)
+
+
+static func _h_ip_route(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if args.size() < 2 or (not negated and args.size() < 3):
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	var network: String = IPv4.format(args[0])
+	var mask: String = IPv4.format(args[1])
+	var r: ConfigResult
+	if negated:
+		var via: String = IPv4.format(args[2]) if args.size() > 2 else ""
+		r = ctx.sim().remove_static_route(ctx.device_id(), network, mask, via)
+	else:
+		r = ctx.sim().add_static_route(ctx.device_id(), network, mask, IPv4.format(args[2]))
+	match r.reason:
+		ConfigResult.Reason.INCONSISTENT_MASK:
+			return CliResult.failure("%Inconsistent address and mask")
+		ConfigResult.Reason.NEXT_HOP_IS_SELF:
+			return CliResult.failure("%Invalid next hop address (it's this router)")
+		ConfigResult.Reason.NO_MATCHING_ROUTE:
+			return CliResult.failure("%No matching route to delete")
+	return _rejected(r, _first_word(negated))
 
 
 static func _h_encapsulation(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
@@ -185,6 +270,10 @@ static func _h_show_running_config(ctx: CliSession, _args: Array, _negated: bool
 
 static func _h_show_ip_interface_brief(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
 	return CliResult.ok_output(CliFormatters.ip_interface_brief(ctx.sim(), ctx.device_id()))
+
+
+static func _h_show_ip_route(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.ip_route(ctx.sim(), ctx.device_id()))
 
 
 static func _h_show_vlan_brief(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:

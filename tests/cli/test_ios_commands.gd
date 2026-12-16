@@ -177,6 +177,100 @@ func test_help_lists_the_secret_commands() -> void:
 	assert_str(_r.complete("username admin s")).is_equal("username admin secret ")
 
 
+# --- SSH setup: domain name, RSA key, vty lines (task 4.2) ------------------------
+
+
+const RSA_OK: String = "The name for the keys will be: EDGE.lab.local\n% The key modulus size is 1024 bits\n% Generating 1024 bit RSA keys, keys will be non-exportable...\n[OK]"
+
+
+func test_ip_domain_name_on_routers_and_switches() -> void:
+	_config(_r, ["ip domain-name lab.local"])
+	_config(_s, ["ip domain-n corp.example"])
+	assert_str(_router().domain_name).is_equal("lab.local")
+	assert_str(_switch().domain_name).is_equal("corp.example")
+	_all(_r, ["no ip domain-name"])
+	assert_str(_router().domain_name).is_empty()
+	assert_int(_configs).is_equal(3)
+	assert_str(_r.submit("ip domain-name").output).is_equal(INCOMPLETE)
+
+
+func test_crypto_key_refuses_the_factory_hostname_then_a_missing_domain() -> void:
+	_config(_r, ["hostname Router"])
+	var res: CliResult = _r.submit("crypto key generate rsa")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal("% Please define a hostname other than Router.")
+	_all(_r, ["hostname EDGE"])
+	res = _r.submit("crypto key generate rsa")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal("% Please define a domain-name first.")
+	assert_bool(_router().has_rsa_key).is_false()
+
+
+func test_crypto_key_on_a_switch_names_the_switch_default() -> void:
+	_config(_s, ["hostname Switch"])
+	assert_str(_s.submit("cry key gen rsa").output).is_equal("% Please define a hostname other than Switch.")
+
+
+func test_crypto_key_generates_a_key_named_after_host_and_domain() -> void:
+	_config(_r, ["hostname EDGE", "ip domain-name lab.local"])
+	var res: CliResult = _r.submit("cry k g r")
+	assert_bool(res.ok).is_true()
+	assert_str(res.output).is_equal(RSA_OK)
+	assert_bool(_router().has_rsa_key).is_true()
+	# Again: the same text, and the key is kept.
+	_configs = 0
+	assert_str(_r.submit("crypto key generate rsa").output).is_equal(RSA_OK)
+	assert_int(_configs).is_equal(0)
+
+
+func test_line_vty_enters_line_config() -> void:
+	_config(_r, ["line vty 0 4"])
+	assert_int(_r.mode()).is_equal(CliMode.Id.LINE_CONFIG)
+	assert_str(_r.prompt()).is_equal("R1(config-line)#")
+	assert_str(_r.context_line()).is_equal("vty 0 4")
+	_all(_r, ["exit"])
+	assert_int(_r.mode()).is_equal(GLOBAL)
+
+
+func test_line_vty_range_is_checked() -> void:
+	_config(_r)
+	for line: String in ["line vty 4 0", "line vty 0 16"]:
+		assert_bool(_r.submit(line).ok).override_failure_message(line).is_false()
+	assert_str(_r.submit("line vty 0").output).is_equal(INCOMPLETE)
+
+
+func test_transport_input_ssh_and_login_local_set_the_lines_in_range() -> void:
+	_config(_r, ["line vty 0 4", "transport input ssh", "login local"])
+	_config(_s, ["li vty 0 15", "trans in ssh", "logi lo"])
+	for n in 16:
+		assert_bool(_router().vty_lines[n].transport_ssh).is_equal(n <= 4)
+		assert_bool(_router().vty_lines[n].login_local).is_equal(n <= 4)
+		assert_bool(_switch().vty_lines[n].transport_ssh and _switch().vty_lines[n].login_local).is_true()
+	assert_int(_configs).is_equal(4)
+
+
+func test_no_forms_turn_the_line_options_off() -> void:
+	_config(_r, ["line vty 0 4", "transport input ssh", "login local", "no transport input ssh", "no login local"])
+	assert_bool(_router().vty_lines[0].transport_ssh or _router().vty_lines[0].login_local).is_false()
+	assert_int(_configs).is_equal(4)
+
+
+func test_line_commands_only_work_in_line_config() -> void:
+	_config(_r)
+	assert_str(_r.submit("login local").output).is_equal(_caret(_r, 0))
+	assert_str(_r.submit("transport input ssh").output).is_equal(_caret(_r, 0))
+
+
+func test_help_lists_the_ssh_setup_commands() -> void:
+	_config(_r)
+	assert_str(_r.help("")).contains("crypto").contains("line")
+	assert_str(_r.help("ip ")).contains("domain-name")
+	assert_str(_r.help("line ")).contains("vty")
+	_all(_r, ["line vty 0 4"])
+	assert_str(_r.help("")).contains("transport").contains("login")
+	assert_str(_r.help("transport input ")).contains("ssh")
+
+
 # --- interface --------------------------------------------------------------
 
 
@@ -325,7 +419,8 @@ func test_ip_address_is_not_a_switch_command() -> void:
 	_config(_s, ["interface fa0/1"])
 	var res: CliResult = _s.submit("ip address 10.0.0.1 255.255.255.0")
 	assert_bool(res.ok).is_false()
-	assert_str(res.output).is_equal(_caret(_s, 0))
+	# Switches know `ip` (ip domain-name, task 4.2) but not `ip address`, as on a Catalyst.
+	assert_str(res.output).is_equal(_caret(_s, 3))
 	assert_bool(_switch().interface("Fa0/1").has_address()).is_false()
 	assert_int(_configs).is_equal(0)
 
@@ -545,3 +640,84 @@ func test_router_on_a_stick_configured_by_cli_lets_the_pcs_ping() -> void:
 		"ping failed: %s" % PingResult.FailReason.keys()[after.fail_reason]
 	).is_true()
 	assert_array(after.hops).is_equal(["PC-A", "R1", "PC-B"])
+
+
+# --- ip route (task 4.3) ----------------------------------------------------------
+
+
+func test_ip_route_and_its_abbreviations() -> void:
+	_config(_r, ["ip route 172.16.0.0 255.255.255.0 10.0.0.2", "ip ro 172.17.0.0 255.255.0.0 10.0.0.2", "ip rou 0.0.0.0 0.0.0.0 10.0.0.2"])
+	assert_array(_router().static_routes).is_equal([
+		{"network": "172.16.0.0", "mask": "255.255.255.0", "next_hop": "10.0.0.2"},
+		{"network": "172.17.0.0", "mask": "255.255.0.0", "next_hop": "10.0.0.2"},
+		{"network": "0.0.0.0", "mask": "0.0.0.0", "next_hop": "10.0.0.2"},
+	])
+	assert_int(_configs).is_equal(3)
+
+
+func test_ip_route_shows_in_running_config() -> void:
+	_config(_r, ["ip route 172.16.0.0 255.255.255.0 10.0.0.2"])
+	assert_str(CliFormatters.running_config(_router())).contains("ip route 172.16.0.0 255.255.255.0 10.0.0.2\n!")
+
+
+func test_ip_route_errors() -> void:
+	_config(_r, ["interface g0/0", "ip address 10.0.0.1 255.255.255.252", "exit"])
+	_configs = 0
+	var res: CliResult = _r.submit("ip route 172.16.0.1 255.255.255.0 10.0.0.2")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal("%Inconsistent address and mask")
+	res = _r.submit("ip route 172.16.0.0 255.255.255.0 10.0.0.1")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal("%Invalid next hop address (it's this router)")
+	res = _r.submit("ip route 172.16.0.0 255.255.255.0")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal(INCOMPLETE)
+	res = _r.submit("ip route 172.16.0.0 255.0.255.0 10.0.0.2")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal(_caret(_r, "ip route 172.16.0.0 ".length()))
+	assert_array(_router().static_routes).is_empty()
+	assert_int(_configs).is_equal(0)
+
+
+func test_no_ip_route() -> void:
+	_config(_r, [
+		"ip route 172.16.0.0 255.255.255.0 10.0.0.2",
+		"ip route 172.16.0.0 255.255.255.0 10.0.0.6",
+		"ip route 0.0.0.0 0.0.0.0 10.0.0.2",
+		"no ip route 172.16.0.0 255.255.255.0 10.0.0.2",
+	])
+	assert_int(_router().static_routes.size()).is_equal(2)
+	_all(_r, ["no ip ro 0.0.0.0 0.0.0.0"])
+	assert_array(_router().static_routes).is_equal([
+		{"network": "172.16.0.0", "mask": "255.255.255.0", "next_hop": "10.0.0.6"},
+	])
+	var res: CliResult = _r.submit("no ip route 172.16.0.0 255.255.255.0 10.0.0.2")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal("%No matching route to delete")
+	res = _r.submit("no ip route")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal(INCOMPLETE)
+	assert_int(_router().static_routes.size()).is_equal(1)
+
+
+func test_ip_route_is_not_a_switch_command() -> void:
+	_config(_s)
+	var res: CliResult = _s.submit("ip route 172.16.0.0 255.255.255.0 10.0.0.2")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal(_caret(_s, 3))
+
+
+func test_ip_route_needs_global_config() -> void:
+	_all(_r, ["enable"])
+	var res: CliResult = _r.submit("ip route 172.16.0.0 255.255.255.0 10.0.0.2")
+	assert_bool(res.ok).is_false()
+	assert_array(_router().static_routes).is_empty()
+
+
+func test_ip_route_help() -> void:
+	_config(_r)
+	assert_str(_r.help("ip ")).contains("route").contains("domain-name")
+	assert_str(_r.help("ip route 172.16.0.0 255.255.255.0 ")).contains("A.B.C.D")
+	_config(_s)
+	assert_str(_s.help("ip ")).contains("domain-name").not_contains("route")
+	assert_str(_r.complete("ip ro")).is_equal("ip route ")
