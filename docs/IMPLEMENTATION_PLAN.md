@@ -757,7 +757,14 @@ fails.
     clip). The README also gained play and download links, a Credits section and
     an up-to-date status, test commands and layout. `tests/tools/test_readme.gd`
     checks the GIF and that every source in `assets/CREDITS.md` is credited.
-- [ ] **R.6 Credits screen** listing asset sources and licenses.
+- [x] **R.6 Credits screen** listing asset sources and licenses.
+  - `ui/credits_panel.gd` (`CreditsPanel`), opened by a Credits button beside
+    Settings on the main menu (one row, so the menu is no taller and
+    `tools/web_smoke.js` still finds the mission rows). It lists every asset
+    with its source link and license, then the Godot license
+    (`Engine.get_license_text()`) and Godot's third-party components, and the
+    Cisco disclaimer. `tests/ui/test_credits_panel.gd` checks it links every
+    source in `assets/CREDITS.md`.
 
 **Exit criteria:** tagged `v1.0.0` release with three builds and a public
 web demo.

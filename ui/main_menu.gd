@@ -1,7 +1,7 @@
 class_name MainMenu
 extends Control
-## The startup screen (SPEC §7.2 step 1, tasks 1.31 and 2.10): mission select,
-## Settings and Quit. One row per mission from `Sim.scenario_catalog()`, in
+## The startup screen (SPEC §7.2 step 1, tasks 1.31, 2.10 and R.6): mission
+## select, Settings, Credits and Quit. One row per mission from `Sim.scenario_catalog()`, in
 ## `sequence` order, each with its status (Completed, Not started, or Locked until
 ## the mission before it is completed in the saved progress) and a Start button.
 ##
@@ -32,6 +32,10 @@ var _quit: Button
 var _settings: VBoxContainer
 var _settings_panel: SettingsPanel
 var _back: Button
+var _credits_button: Button
+var _credits: VBoxContainer
+var _credits_panel: CreditsPanel
+var _credits_back: Button
 
 
 func _ready() -> void:
@@ -45,8 +49,13 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("cancel") and settings_open():
+	if not event.is_action_pressed("cancel"):
+		return
+	if settings_open():
 		close_settings()
+		get_viewport().set_input_as_handled()
+	elif credits_open():
+		close_credits()
 		get_viewport().set_input_as_handled()
 
 
@@ -106,6 +115,32 @@ func settings_open() -> bool:
 
 func settings_panel() -> SettingsPanel:
 	return _settings_panel
+
+
+func open_credits() -> void:
+	_buttons.hide()
+	_missions_box.hide()
+	_credits.show()
+	_credits_back.grab_focus.call_deferred()
+
+
+func close_credits() -> void:
+	_credits.hide()
+	_missions_box.show()
+	_buttons.show()
+	_credits_button.grab_focus.call_deferred()
+
+
+func credits_open() -> bool:
+	return _credits.visible
+
+
+func credits_panel() -> CreditsPanel:
+	return _credits_panel
+
+
+func credits_button() -> Button:
+	return _credits_button
 
 
 ## The ids of the listed missions, in order.
@@ -200,7 +235,15 @@ func _build() -> void:
 	_buttons = VBoxContainer.new()
 	_buttons.add_theme_constant_override("separation", 10)
 	column.add_child(_buttons)
-	_settings_button = _button("Settings", open_settings)
+	# Settings and Credits share a row, so the menu is no taller than before and
+	# the mission rows stay where tools/web_smoke.js looks for them.
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_buttons.add_child(row)
+	_settings_button = _button("Settings", open_settings, row)
+	_credits_button = _button("Credits", open_credits, row)
+	for button: Button in [_settings_button, _credits_button]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_quit = _button("Quit", get_tree().quit)
 	# A browser tab can't be quit from inside the page.
 	_quit.visible = not OS.has_feature("web")
@@ -218,6 +261,21 @@ func _build() -> void:
 	_back.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_back.pressed.connect(close_settings)
 	_settings.add_child(_back)
+
+	# The credits are long, so they take the missions' place while open.
+	_credits = VBoxContainer.new()
+	_credits.add_theme_constant_override("separation", 18)
+	_credits.hide()
+	column.add_child(_credits)
+	_credits.add_child(_label("Credits", TEXT, 22))
+	_credits_panel = CreditsPanel.new()
+	_credits.add_child(_credits_panel)
+	_credits_back = Button.new()
+	_credits_back.text = "Back"
+	_credits_back.custom_minimum_size = Vector2(120.0, 36.0)
+	_credits_back.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_credits_back.pressed.connect(close_credits)
+	_credits.add_child(_credits_back)
 
 
 func _add_row(mission: ScenarioSummary, index: int, locked: bool, completed: Array[String]) -> void:
@@ -258,12 +316,12 @@ func _add_row(mission: ScenarioSummary, index: int, locked: bool, completed: Arr
 	})
 
 
-func _button(text: String, on_press: Callable) -> Button:
+func _button(text: String, on_press: Callable, parent: Container = null) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(0.0, 40.0)
 	button.pressed.connect(on_press)
-	_buttons.add_child(button)
+	(parent if parent != null else _buttons).add_child(button)
 	return button
 
 
