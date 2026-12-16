@@ -19,6 +19,8 @@ func _errors(changes: Dictionary, drop: Array = []) -> Array[String]:
 func test_a_good_ssh_objective_is_valid() -> void:
 	assert_array(_errors({})).is_empty()
 	assert_array(_errors({"from": "R1", "order": 1})).is_empty()
+	assert_array(_errors({"to_device": "R1"})).is_empty()
+	assert_array(_errors({"to_device": "S1"})).is_empty()
 
 
 func test_required_params() -> void:
@@ -33,3 +35,5 @@ func test_bad_params() -> void:
 	assert_array(_errors({"user": "two words"})).is_equal(["objectives[0].user: must be a single word with no spaces"])
 	assert_array(_errors({"user": 5})).is_equal(["objectives[0].user: must be a single word with no spaces"])
 	assert_array(_errors({"password": "x"})).is_equal(["objectives[0].password: unknown key"])
+	assert_array(_errors({"to_device": "R9"})).is_equal(['objectives[0].to_device: unknown device "R9"'])
+	assert_array(_errors({"to_device": "PC-B"})).is_equal(["objectives[0].to_device: must be a router or switch: only they run SSH"])

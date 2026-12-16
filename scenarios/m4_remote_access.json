@@ -31,7 +31,7 @@
       "description": "PC-A can ping PC-B through R1 and R2" },
     { "id": "r2_name", "type": "config", "device": "R2", "path": "hostname", "equals": "BRANCH",
       "description": "R2 is named BRANCH" },
-    { "id": "ssh_branch", "type": "ssh", "from": "PC-A", "to_ip": "172.16.20.1", "user": "netadmin",
+    { "id": "ssh_branch", "type": "ssh", "from": "PC-A", "to_ip": "172.16.20.1", "to_device": "R2", "user": "netadmin",
       "description": "netadmin can SSH from PC-A to BRANCH" }
   ],
   "hints": [

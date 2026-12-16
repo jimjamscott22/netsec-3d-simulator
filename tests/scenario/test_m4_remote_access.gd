@@ -179,3 +179,18 @@ func test_renaming_r1_branch_does_not_count() -> void:
 	var sim := _sim()
 	_config(sim, "R1", ["hostname BRANCH"])
 	assert_bool(_state(sim, "r2_name").passed).is_false()
+
+
+func test_a_slash_32_for_the_branch_address_on_r1_does_not_count() -> void:
+	var sim := _sim()
+	_routes(sim)
+	# A /32 on R1 answers for 172.16.20.1 without stealing traffic to PC-B, so the
+	# ping still goes through R2; SSH then reaches R1, not the branch router.
+	_config(sim, "R1", ["interface gi0/1.5", "encapsulation dot1q 5", "ip address 172.16.20.1 255.255.255.255", "exit",
+		"hostname EDGE", "ip domain-name corp.local", "crypto key generate rsa", "username netadmin secret x",
+		"line vty 0 4", "transport input ssh", "login local"])
+	_config(sim, "R2", ["hostname BRANCH"])
+	assert_bool(_state(sim, "ping_branch").passed).is_true()
+	assert_bool(_state(sim, "ssh_branch").passed).is_false()
+	assert_str(_state(sim, "ssh_branch").detail).is_equal("reached, but R1 answered, not R2")
+	assert_bool(_mission_done(sim)).is_false()

@@ -200,7 +200,7 @@ type's params. All objective types are pure predicates over sim state.
 | --- | --- | --- |
 | `ping` | `from`, `to_ip`, `to_device` (optional), `via` (optional) | `NetworkSim.ping(from, to_ip).success`; if `to_device` is set, it is the last entry in `hops`; if `via` is set, that device is in `hops` |
 | `no_ping` | `from`, `to_ip`, `expect_reason` (required) | ping fails **with exactly that `fail_reason`**, e.g. `ACL_DENIED` |
-| `ssh` | `from`, `to_ip`, `user` | `NetworkSim.ssh_check(from, to_ip, user).ok`: the address answers a ping from `from`, and the router or switch that owns it has a non-factory hostname, a domain name, an RSA key, vty line 0 with `transport input ssh` and `login local`, and the user (M4). `from` must not be a switch; `user` is one word. No password is checked |
+| `ssh` | `from`, `to_ip`, `user`, optional `to_device` | `NetworkSim.ssh_check(from, to_ip, user).ok`: the address answers a ping from `from`, and the router or switch that owns it has a non-factory hostname, a domain name, an RSA key, vty line 0 with `transport input ssh` and `login local`, and the user (M4). `from` must not be a switch; `user` is one word. No password is checked. With `to_device` (a router or switch), the device that answers must be that one, or the objective fails with detail "reached, but X answered, not Y" (so a /32 for `to_ip` on another router is not a way round) |
 | `report` | `field`, `equals` | the player has filed the right answer for report field `field` (M2). `equals` must suit the field's kind: an IPv4 address, exactly one of a `choice`'s `options`, or non-empty text. At most one per field |
 | `config` | `device`, `path`, `equals` | a config value matches. `path` is a key (`"hostname"`) or an array of keys, with interface names normalized (`["interfaces", "Gi0/1", "mode"]`). An object `equals` matches when every key in it matches |
 | `vuln_patched` | `device`, `vuln` | the vuln's patch region fully matches an `accept` pattern (M3; see docs/SPEC.md §7.5). `device` must be a server and `vuln` one of its vulns |
@@ -255,7 +255,9 @@ once, the first time all pass. Loading signals nothing; reloading resets this.
   `R1's vty lines don't check local users`, `R1 has no user "admin"`,
   `PC-B answers, but it is not a router or switch`. An unreachable target has
   `ssh_reason` `UNREACHABLE`, the ping's `fail_reason` and its hint, and the
-  detail `<to_ip> does not answer`.
+  detail `<to_ip> does not answer`. When `to_device` is set and another device
+  answers, `ssh_reason` stays `NONE`, there is no hint, and the detail is
+  `reached, but <answering> answered, not <to_device>`.
 - `config` values: "not set" reads as null (no `ip`, `dot1q_vlan` 0, a trunk
   that allows every VLAN, an empty host gateway), so `equals: null` passes
   exactly then. A missing interface or VLAN is null too. An object `equals`

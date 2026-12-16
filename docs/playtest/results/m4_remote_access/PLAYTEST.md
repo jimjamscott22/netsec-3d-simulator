@@ -18,7 +18,7 @@ data folder. The mission's rules are covered by
 | Room | Passed | R2's ports sit in rack B and PC-B's on desk 2, both cabled; a view from the room's middle shows the R1–R2 cable between the racks and PC-B's cable to R2. |
 | Routing | Passed | PC-A's ping timed out at the start. After `ip route 172.16.20.0 255.255.255.0 10.0.0.2` on R1, `show ip route` listed `S 172.16.20.0 [1/0] via 10.0.0.2` beside the connected and local routes. After R2's setup the ping got four replies with TTL 126. Only-R1's-route failing at R2, and default routes passing, are tests. |
 | SSH from PC-A | Passed | Before setup, `ssh -l netadmin 172.16.20.1` said "Connection timed out". After R2's setup, the password prompt hid the secret, PC-A got `BRANCH>`, and `exit` printed "Connection to 172.16.20.1 closed." and returned to `C:\>`. All three objectives ticked. The order of SSH hints is a test. |
-| Fairness and shortcuts | Passed | Tests: SSH set up on R1 does not count, PC-B's gateway moved onto R1 breaks the ping, R1 named BRANCH does not count. Hosts and cables are locked and there are no spare cables. |
+| Fairness and shortcuts | Passed | Tests: SSH set up on R1 does not count, PC-B's gateway moved onto R1 breaks the ping, R1 named BRANCH does not count, and a /32 for 172.16.20.1 on R1 with SSH set up there does not count either (the objective's `to_device` is R2; found by code review after the run). Hosts and cables are locked and there are no spare cables. |
 | Performance | Smoke measurement only | `tools/perf/perf_run.gd`: the whole-room views draw 174 calls and 13,300 triangles (the most of any mission, well inside the budget) at 34–44 FPS in software. See `docs/perf.md`. |
 | New-player run | Open | The run used the known solution. |
 

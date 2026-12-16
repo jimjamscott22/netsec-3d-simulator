@@ -66,6 +66,8 @@ new-player run should not open it.
 - [ ] Moving PC-B's gateway onto R1 (an address on R1's Gi0/1) breaks the ping
       instead of passing it; the ping objective needs the path through R2.
 - [ ] Renaming R1 BRANCH does not tick the hostname objective.
+- [ ] Claiming 172.16.20.1 as a /32 on R1 and running SSH there does not tick
+      the SSH objective: the HUD says R1 answered, not R2.
 - [ ] PC-A and PC-B are locked: their addresses can't be changed.
 - [ ] Nothing during play shows the solution beyond what the briefing and
       hints give.

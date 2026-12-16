@@ -404,7 +404,7 @@ ACLs). Their CLI commands are already listed in `ios-cli.md`.
 | `vuln_patched` | `device`, `vuln` | The vuln's patch region matches one of its `accept` patterns (SPEC §7.5) | M3 |
 | `exploit_test` | `from`, `device`, `vuln`, `expect` (`vulnerable` \| `patched`) | Matches log entries with this `from`, `device` (the server that answered) and `vuln`. `vulnerable`: one such entry got the vulnerable response. `patched`: the vuln is patched now, and the latest such entry got the patched response **and** has the vuln's current `patch_rev` (so evidence from before the latest save doesn't count) | M3 |
 | `no_ping` | `from`, `to_ip`, `expect_reason` | Ping fails with exactly that reason | M5 |
-| `ssh` | `from`, `to_ip`, `user` | SSH preconditions + L3 reachability (`NetworkSim.ssh_check`); a failure names the missing precondition in `ssh_reason` and `detail` | M4 |
+| `ssh` | `from`, `to_ip`, `user`, optional `to_device` | SSH preconditions + L3 reachability (`NetworkSim.ssh_check`); a failure names the missing precondition in `ssh_reason` and `detail` | M4 |
 
 **Teaching missions check the intended config, not just the outcome.**
 Each round of review found another way to make a lone `ping` objective pass
