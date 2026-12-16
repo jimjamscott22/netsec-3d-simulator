@@ -276,7 +276,6 @@ Done so far (task 4.1), on routers and switches, in GLOBAL_CONFIG:
 - Secrets are one word. They are stored as typed, for the sim to check, and only
   ever shown hashed (`CliFormatters.secret_hash`).
 
-<<<<<<< HEAD
 Task 4.2 adds the rest of the SSH setup, on routers and switches:
 
 - `ip domain-name <word>` (GLOBAL_CONFIG, `NetworkSim.set_domain_name`);
@@ -341,8 +340,6 @@ Task 4.3 adds static routes, on routers only (a switch rejects `ip route` at
   `[1/0]`. The resolver's longest-prefix match (connected wins ties) is what
   `ping` uses; `show ip route` only displays it.
 
-=======
->>>>>>> origin/main
 ### M5 — NAT and ACLs (post-v1)
 
 `ip nat inside` / `ip nat outside` (INTERFACE_CONFIG),
@@ -384,7 +381,6 @@ emit `config_changed`.
   access` on a default port doesn't show); `switchport trunk allowed vlan` (when
   limited) and `switchport mode trunk` for a trunk; `shutdown` when shut. Local
   users follow the enable secret, one `username <name> secret 5 <hash>` line
-<<<<<<< HEAD
   each in the order they were added, then `!` (task 4.1), then
   `ip domain-name <name>` and `!` when set. Before `end`, every router and
   switch prints `line con 0` and its vty lines in runs of identical settings
@@ -392,10 +388,6 @@ emit `config_changed`.
   and ` transport input ssh` when set, then `!`. A run never crosses from line 4
   to 5, so the default is `line vty 0 4` and `line vty 5 15` (task 4.2). NAT
   and ACL sections arrive with their M5 commands.
-=======
-  each in the order they were added, then `!` (task 4.1). Domain name, vty
-  lines, NAT and ACL sections arrive with their M4/M5 commands.
->>>>>>> origin/main
 
 ## Ping (M1)
 
