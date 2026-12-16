@@ -693,6 +693,7 @@ func test_running_config_has_no_users_section_without_users() -> void:
 	assert_str(CliFormatters.running_config(t.sim.get_device("R1"))).not_contains("username")
 
 
+<<<<<<< HEAD
 func test_running_config_domain_name_follows_the_users() -> void:
 	var t := TopoBuilder.stick()
 	t.sim.set_user_secret("R1", "admin", "x")
@@ -733,6 +734,8 @@ func test_running_config_never_shows_the_rsa_key() -> void:
 	assert_str(CliFormatters.running_config(t.sim.get_device("R1"))).not_contains("crypto").not_contains("rsa")
 
 
+=======
+>>>>>>> origin/main
 func test_secret_hash_looks_like_a_type_5_hash() -> void:
 	var h: String = CliFormatters.secret_hash("x")
 	assert_bool(h.begins_with("$1$")).is_true()

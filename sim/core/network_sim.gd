@@ -656,6 +656,7 @@ func remove_user(device_id: String, username: String) -> ConfigResult:
 	return ConfigResult.success(true)
 
 
+<<<<<<< HEAD
 ## `ip domain-name <name>`; an empty `name` is `no ip domain-name`.
 func set_domain_name(device_id: String, name: String) -> ConfigResult:
 	var d: Device = _ios_device(device_id)
@@ -769,6 +770,8 @@ func _router(device_id: String) -> Router:
 	var d: Device = get_device(device_id)
 	return d as Router if d is Router else null
 
+=======
+>>>>>>> origin/main
 ## The router or switch `device_id` names, or null (see _ios_device_failure).
 func _ios_device(device_id: String) -> Device:
 	var d: Device = get_device(device_id)

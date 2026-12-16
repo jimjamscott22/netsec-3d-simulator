@@ -1,10 +1,14 @@
 class_name IosCommands
 extends RefCounted
 ## The IOS config commands (SPEC §5, references/ios-cli.md): M1's, plus M4's
+<<<<<<< HEAD
 ## `enable secret` and `username … secret` (task 4.1) and the SSH setup:
 ## `ip domain-name`, `crypto key generate rsa`, `line vty`, `transport input
 ## ssh` and `login local` (task 4.2), and the router's `ip route` with
 ## `show ip route` (task 4.3). Routers and
+=======
+## `enable secret` and `username … secret` (task 4.1). Routers and
+>>>>>>> origin/main
 ## switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
@@ -79,6 +83,7 @@ static func _register_common(reg: CommandRegistry) -> void:
 	# `username <name>` asks for the rest, like an incomplete command.
 	_add(reg, G, "username <word>", _h_username, "Establish User Name Authentication", true)
 	_add(reg, G, "username <word> secret <word>", _h_username, "Specify the secret for the user", false)
+<<<<<<< HEAD
 	_add(reg, G, "ip domain-name <word>", _h_domain_name, "Define the default domain name", true)
 	reg.describe(G, "ip", "Global IP configuration subcommands")
 	_add(reg, G, "crypto key generate rsa", _h_crypto_rsa, "Generate RSA keys", false)
@@ -92,6 +97,8 @@ static func _register_common(reg: CommandRegistry) -> void:
 	reg.describe(LINE, "transport input", "Define which protocols to use when connecting to the terminal server")
 	_add(reg, LINE, "login local", _h_login_local, "Local password checking", true)
 	reg.describe(LINE, "login", "Enable password checking")
+=======
+>>>>>>> origin/main
 	_add(reg, G, "interface <interface>", _h_interface, "Select an interface to configure", false)
 	_add(reg, IFACE, "shutdown", _h_shutdown, "Shutdown the selected interface", true)
 	_add(reg, PRIV, "show running-config", _h_show_running_config, "Current operating configuration", false)
@@ -149,6 +156,7 @@ static func _h_username(ctx: CliSession, args: Array, negated: bool) -> CliResul
 	return _rejected(ctx.sim().set_user_secret(ctx.device_id(), args[0], args[1]), 0)
 
 
+<<<<<<< HEAD
 static func _h_domain_name(ctx: CliSession, args: Array, negated: bool) -> CliResult:
 	var name: String = "" if negated else str(args[0])
 	return _rejected(ctx.sim().set_domain_name(ctx.device_id(), name), _first_word(negated))
@@ -191,6 +199,8 @@ static func _vty_option(ctx: CliSession, option: VtyLine.Option, negated: bool) 
 	return _rejected(r, _first_word(negated))
 
 
+=======
+>>>>>>> origin/main
 static func _h_interface(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
 	var name: String = args[0]
 	var device: Device = ctx.sim().get_device(ctx.device_id())
