@@ -93,6 +93,10 @@ The README (task R.5) is done, with the mission 1 GIF that
 `tools/capture/make_readme_gif.sh` records in the game. The credits screen
 (task R.6: `ui/credits_panel.gd`, `CreditsPanel`, a Credits button beside
 Settings on the main menu) is done.
+Every R1 task left needs the owner (Pages, Firefox/Windows, hardware fps,
+playtests, the v1.0.0 tag), so work moved on to M4: `enable secret` and
+`username … secret` (`NetworkSim.set_enable_secret`, `set_user_secret`,
+`remove_user`, task 4.1) are done.
 
 ## Source of truth (read before working)
 

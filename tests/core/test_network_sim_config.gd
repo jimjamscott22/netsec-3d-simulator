@@ -51,6 +51,73 @@ func test_set_hostname_rejections() -> void:
 	_assert_fails(t.sim.set_hostname("PC-A", "X"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
 
 
+# --- enable secret and local users (task 4.1) -----------------------------------
+
+
+func test_set_enable_secret_and_clear_it() -> void:
+	var t := _topo()
+	var r: ConfigResult = t.sim.set_enable_secret("R1", "cisco123")
+	assert_bool(r.ok and r.changed).is_true()
+	assert_str(t.sim.get_device("R1").enable_secret).is_equal("cisco123")
+	r = t.sim.set_enable_secret("R1", "")
+	assert_bool(r.ok and r.changed).is_true()
+	assert_str(t.sim.get_device("R1").enable_secret).is_empty()
+	assert_array(_configs).is_equal(["R1", "R1"])
+
+
+func test_set_enable_secret_same_value_is_silent() -> void:
+	var t := _topo()
+	t.sim.set_enable_secret("S1", "x")
+	_configs.clear()
+	var r: ConfigResult = t.sim.set_enable_secret("S1", "x")
+	assert_bool(r.ok).is_true()
+	assert_bool(r.changed).is_false()
+	assert_bool(t.sim.set_enable_secret("R1", "").changed).is_false()
+	assert_array(_configs).is_empty()
+
+
+func test_set_enable_secret_rejections() -> void:
+	var t := _topo()
+	_assert_fails(t.sim.set_enable_secret("nope", "x"), ConfigResult.Reason.UNKNOWN_DEVICE)
+	_assert_fails(t.sim.set_enable_secret("PC-A", "x"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
+	_assert_fails(t.sim.set_enable_secret("R1", "a b"), ConfigResult.Reason.INVALID_VALUE)
+
+
+func test_set_user_secret_adds_and_updates_in_place() -> void:
+	var t := _topo()
+	assert_bool(t.sim.set_user_secret("R1", "admin", "one").changed).is_true()
+	assert_bool(t.sim.set_user_secret("R1", "ops", "two").changed).is_true()
+	assert_bool(t.sim.set_user_secret("R1", "admin", "three").changed).is_true()
+	var users: Dictionary = t.sim.get_device("R1").users
+	assert_array(users.keys()).is_equal(["admin", "ops"])
+	assert_str(users["admin"]).is_equal("three")
+	assert_array(_configs).is_equal(["R1", "R1", "R1"])
+	assert_bool(t.sim.set_user_secret("R1", "ops", "two").changed).is_false()
+	assert_int(_configs.size()).is_equal(3)
+
+
+func test_set_user_secret_rejections() -> void:
+	var t := _topo()
+	_assert_fails(t.sim.set_user_secret("nope", "a", "b"), ConfigResult.Reason.UNKNOWN_DEVICE)
+	_assert_fails(t.sim.set_user_secret("PC-A", "a", "b"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
+	for bad: Array in [["", "b"], ["a b", "c"], ["a", ""], ["a", "b c"]]:
+		_assert_fails(t.sim.set_user_secret("R1", bad[0], bad[1]), ConfigResult.Reason.INVALID_VALUE)
+
+
+func test_remove_user() -> void:
+	var t := _topo()
+	t.sim.set_user_secret("S1", "admin", "x")
+	_configs.clear()
+	assert_bool(t.sim.remove_user("S1", "ghost").changed).is_false()
+	assert_array(_configs).is_empty()
+	var r: ConfigResult = t.sim.remove_user("S1", "admin")
+	assert_bool(r.ok and r.changed).is_true()
+	assert_bool(t.sim.get_device("S1").users.is_empty()).is_true()
+	assert_array(_configs).is_equal(["S1"])
+	_configs.clear()
+	_assert_fails(t.sim.remove_user("PC-A", "admin"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
+
+
 # --- shutdown ---------------------------------------------------------------
 
 

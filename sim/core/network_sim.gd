@@ -613,6 +613,61 @@ func set_hostname(device_id: String, hostname: String) -> ConfigResult:
 	return ConfigResult.success(true)
 
 
+## `enable secret <word>`; an empty `secret` is `no enable secret`. The secret
+## is kept as typed (the sim checks `enable` against it) and only ever shown as
+## a hash.
+func set_enable_secret(device_id: String, secret: String) -> ConfigResult:
+	var d: Device = _ios_device(device_id)
+	if d == null:
+		return _ios_device_failure(device_id)
+	if secret.contains(" "):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if d.enable_secret == secret:
+		return ConfigResult.success(false)
+	d.enable_secret = secret
+	_emit_config_changed(d.id)
+	return ConfigResult.success(true)
+
+
+## `username <name> secret <word>`: adds a local user, or changes an existing
+## user's secret (keeping its place in the list).
+func set_user_secret(device_id: String, username: String, secret: String) -> ConfigResult:
+	var d: Device = _ios_device(device_id)
+	if d == null:
+		return _ios_device_failure(device_id)
+	if username.is_empty() or username.contains(" ") or secret.is_empty() or secret.contains(" "):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if d.users.get(username, null) == secret:
+		return ConfigResult.success(false)
+	d.users[username] = secret
+	_emit_config_changed(d.id)
+	return ConfigResult.success(true)
+
+
+## `no username <name>`. Removing a user that doesn't exist changes nothing.
+func remove_user(device_id: String, username: String) -> ConfigResult:
+	var d: Device = _ios_device(device_id)
+	if d == null:
+		return _ios_device_failure(device_id)
+	if not d.users.has(username):
+		return ConfigResult.success(false)
+	d.users.erase(username)
+	_emit_config_changed(d.id)
+	return ConfigResult.success(true)
+
+
+## The router or switch `device_id` names, or null (see _ios_device_failure).
+func _ios_device(device_id: String) -> Device:
+	var d: Device = get_device(device_id)
+	return null if d == null or d is Host else d
+
+
+func _ios_device_failure(device_id: String) -> ConfigResult:
+	if get_device(device_id) == null:
+		return ConfigResult.failure(ConfigResult.Reason.UNKNOWN_DEVICE)
+	return ConfigResult.failure(ConfigResult.Reason.WRONG_DEVICE_TYPE)
+
+
 ## `shutdown` / `no shutdown`. Also emits `interface_state_changed` for every
 ## interface (and subinterface) whose oper state flips.
 func set_admin_up(port: String, up: bool) -> ConfigResult:

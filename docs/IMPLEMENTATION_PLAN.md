@@ -775,7 +775,11 @@ web demo.
 
 `m4_remote_access`. Commands from `ios-cli.md` (Remote access and routing).
 
-- [ ] **4.1** `enable secret` (hashed in running-config), `username … secret`.
+- [x] **4.1** `enable secret` (hashed in running-config), `username … secret`.
+  - `NetworkSim.set_enable_secret`/`set_user_secret`/`remove_user`, the
+    `enable secret`, `username … secret` and `no` forms on routers and switches,
+    and hashed `username` lines in `show running-config`. The scenario `users`
+    key stays an M4 placeholder until the mission needs it (4.4/4.5).
 - [ ] **4.2** `ip domain-name`, `crypto key generate rsa`, `line vty 0 4`,
   `transport input ssh`, `login local`.
 - [ ] **4.3** `ip route` + `show ip route`; static routes in the resolver's
@@ -816,6 +820,9 @@ Ideas that are out of scope until a milestone pulls them in:
 - Server shell `ls`/`cat`/`grep` of M3 source files: `ServerFiles` lists only
   log files today; it could merge `NetworkSim.source_paths` and `read_file`.
 - Server shell counting for log work: `grep -c`, `wc -l` (found in the M2 playtest).
+- A global config command typed in a sub-mode (`hostname X`, `username …` in
+  `config-if`) runs but leaves the session in the sub-mode; IOS drops back to
+  `(config)#` (found in task 4.1).
 - `no vlan <id>`, `no hostname`, `no interface <subif>` and other `no` forms
   not needed by `m1_vlan_ping`.
 - More missions: DHCP starvation, ARP spoofing, firewall rules, phishing.

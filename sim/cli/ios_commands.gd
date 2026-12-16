@@ -1,6 +1,7 @@
 class_name IosCommands
 extends RefCounted
-## The M1 IOS config commands (SPEC §5, references/ios-cli.md). Routers and
+## The IOS config commands (SPEC §5, references/ios-cli.md): M1's, plus M4's
+## `enable secret` and `username … secret` (task 4.1). Routers and
 ## switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
@@ -63,6 +64,12 @@ static func build_switch_registry() -> CommandRegistry:
 
 static func _register_common(reg: CommandRegistry) -> void:
 	_add(reg, G, "hostname <word>", _h_hostname, "Set system's network name", false)
+	_add(reg, G, "enable secret <word>", _h_enable_secret, "Assign the privileged level secret", true)
+	reg.describe(G, "enable", "Modify enable password parameters")
+	# `no username <name>` needs the name, so it is its own pattern; on its own
+	# `username <name>` asks for the rest, like an incomplete command.
+	_add(reg, G, "username <word>", _h_username, "Establish User Name Authentication", true)
+	_add(reg, G, "username <word> secret <word>", _h_username, "Specify the secret for the user", false)
 	_add(reg, G, "interface <interface>", _h_interface, "Select an interface to configure", false)
 	_add(reg, IFACE, "shutdown", _h_shutdown, "Shutdown the selected interface", true)
 	_add(reg, PRIV, "show running-config", _h_show_running_config, "Current operating configuration", false)
@@ -103,6 +110,21 @@ static func _rejected(r: ConfigResult, word: int) -> CliResult:
 
 static func _h_hostname(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
 	return _rejected(ctx.sim().set_hostname(ctx.device_id(), args[0]), 0)
+
+
+static func _h_enable_secret(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	var secret: String = "" if negated else str(args[0])
+	return _rejected(ctx.sim().set_enable_secret(ctx.device_id(), secret), _first_word(negated))
+
+
+static func _h_username(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if negated:
+		if args.is_empty():
+			return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+		return _rejected(ctx.sim().remove_user(ctx.device_id(), args[0]), 1)
+	if args.size() < 2:
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	return _rejected(ctx.sim().set_user_secret(ctx.device_id(), args[0], args[1]), 0)
 
 
 static func _h_interface(ctx: CliSession, args: Array, _negated: bool) -> CliResult:

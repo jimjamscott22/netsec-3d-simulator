@@ -94,6 +94,89 @@ func test_hostname_abbreviation_and_missing_argument() -> void:
 	assert_str(res.output).is_equal(INCOMPLETE)
 
 
+# --- enable secret and username (task 4.1) -------------------------------------
+
+
+func test_enable_secret_sets_the_secret_on_routers_and_switches() -> void:
+	_config(_r, ["enable secret cisco123"])
+	_config(_s, ["ena sec class"])
+	assert_str(_router().enable_secret).is_equal("cisco123")
+	assert_str(_switch().enable_secret).is_equal("class")
+	assert_int(_configs).is_equal(2)
+
+
+func test_no_enable_secret_clears_it() -> void:
+	_config(_r, ["enable secret cisco123", "no enable secret"])
+	assert_str(_router().enable_secret).is_empty()
+	_all(_r, ["no ena sec cisco123"])  # IOS also takes the old secret after no
+	assert_int(_configs).is_equal(2)
+
+
+## In config mode `en` could be `end` or `enable`, as on IOS.
+func test_en_is_ambiguous_in_config_mode() -> void:
+	_config(_r)
+	assert_str(_r.submit("en sec x").output).starts_with("% Ambiguous command")
+	assert_str(_router().enable_secret).is_empty()
+
+
+func test_enable_secret_needs_a_word() -> void:
+	_config(_r)
+	assert_str(_r.submit("enable secret").output).is_equal(INCOMPLETE)
+	assert_str(_r.submit("enable").output).is_equal(INCOMPLETE)
+	assert_str(_router().enable_secret).is_empty()
+
+
+func test_a_secret_set_from_the_cli_guards_enable() -> void:
+	_config(_r, ["enable secret cisco123", "end", "disable"])
+	assert_bool(_r.submit("enable").ok).is_true()
+	assert_bool(_r.is_password_prompt()).is_true()
+	_all(_r, ["cisco123"])
+	assert_int(_r.mode()).is_equal(PRIV)
+
+
+func test_username_secret_adds_a_local_user() -> void:
+	_config(_r, ["username admin secret s3cret", "user ops sec two"])
+	assert_array(_router().users.keys()).is_equal(["admin", "ops"])
+	assert_str(_router().users["admin"]).is_equal("s3cret")
+	_all(_r, ["username admin secret changed"])
+	assert_str(_router().users["admin"]).is_equal("changed")
+	assert_int(_configs).is_equal(3)
+
+
+func test_no_username_removes_the_user() -> void:
+	_config(_s, ["username admin secret x", "no username admin"])
+	assert_bool(_switch().users.is_empty()).is_true()
+	_all(_s, ["no username ghost"])
+	assert_int(_configs).is_equal(2)
+
+
+func test_incomplete_username_commands_change_nothing() -> void:
+	_config(_r)
+	for line: String in ["username", "username admin", "username admin secret", "no username"]:
+		var res: CliResult = _r.submit(line)
+		assert_bool(res.ok).override_failure_message(line).is_false()
+		assert_str(res.output).override_failure_message(line).is_equal(INCOMPLETE)
+	assert_bool(_router().users.is_empty()).is_true()
+	assert_int(_configs).is_equal(0)
+
+
+func test_enable_secret_and_username_are_global_config_commands() -> void:
+	_all(_r, ["enable"])
+	assert_str(_r.submit("username admin secret x").output).is_equal(_caret(_r, 0))
+	_config(_r, ["interface g0/0"])
+	# A sub-mode falls back to global config commands.
+	_all(_r, ["username admin secret x"])
+	assert_bool(_router().users.has("admin")).is_true()
+
+
+func test_help_lists_the_secret_commands() -> void:
+	_config(_r)
+	assert_str(_r.help("")).contains("enable").contains("username")
+	assert_str(_r.help("enable ")).contains("secret")
+	assert_str(_r.help("username admin ")).contains("secret")
+	assert_str(_r.complete("username admin s")).is_equal("username admin secret ")
+
+
 # --- interface --------------------------------------------------------------
 
 
