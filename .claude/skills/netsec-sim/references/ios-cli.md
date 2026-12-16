@@ -302,6 +302,44 @@ Task 4.2 adds the rest of the SSH setup, on routers and switches:
   (`NetworkSim.set_vty_option`, `VtyLine.Option`). Every router and switch has
   16 vty lines.
 
+Task 4.3 adds static routes, on routers only (a switch rejects `ip route` at
+`route`):
+
+- `ip route <network> <mask> <next-hop>` (GLOBAL_CONFIG,
+  `NetworkSim.add_static_route`). A network with host bits set for its mask
+  prints `%Inconsistent address and mask`; a next hop that is one of the
+  router's own addresses prints `%Invalid next hop address (it's this router)`.
+  Adding an existing route changes nothing; a second next hop for the same
+  prefix is a second route. `ip route <network> <mask>` alone is
+  `% Incomplete command.`
+- `no ip route <network> <mask> [<next-hop>]` (`remove_static_route`) removes
+  that route, or every route to the prefix without a next hop. Nothing to
+  remove prints `%No matching route to delete`.
+- `show ip route` (PRIV_EXEC, `CliFormatters.ip_route`), IOS 15 style: the
+  `Codes:` block, a blank line, `Gateway of last resort is not set` (or
+  `is <next-hop> to network 0.0.0.0` with a default route), a blank line, then
+  the routes sorted by address and prefix length. Routes inside a classful
+  network sit under `      <major>/<p> is subnetted, N subnets` (one mask:
+  entries without a prefix) or `      <major>/<p> is variably subnetted, N
+  subnets, M masks`; a classful route on its own, a supernet and the default
+  route (`S*`) stand alone. Entries:
+
+  ```
+  S*    0.0.0.0/0 [1/0] via 10.0.0.2
+        10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks
+  C        10.0.0.0/30 is directly connected, GigabitEthernet0/1
+  L        10.0.0.1/32 is directly connected, GigabitEthernet0/1
+        172.16.0.0/24 is subnetted, 1 subnets
+  S        172.16.0.0 [1/0] via 10.0.0.2
+                      [1/0] via 192.168.10.254
+  ```
+
+  C and L routes come only from interfaces that have an address and are up/up.
+  A static route shows only when its next hop is inside one of those connected
+  subnets and no connected route has the same prefix. Every static route is
+  `[1/0]`. The resolver's longest-prefix match (connected wins ties) is what
+  `ping` uses; `show ip route` only displays it.
+
 ### M5 — NAT and ACLs (post-v1)
 
 `ip nat inside` / `ip nat outside` (INTERFACE_CONFIG),

@@ -706,6 +706,69 @@ func set_vty_option(device_id: String, first: int, last: int, option: VtyLine.Op
 	return ConfigResult.success(changed)
 
 
+## `ip route <network> <mask> <next_hop>` (routers only). The network must be
+## the mask's network address (`INCONSISTENT_MASK` otherwise) and the next hop
+## must not be one of this router's own addresses (`NEXT_HOP_IS_SELF`). Adding a
+## route that exists changes nothing. Routes keep the order they were added in.
+func add_static_route(device_id: String, network: String, mask: String, next_hop: String) -> ConfigResult:
+	var r: Router = _router(device_id)
+	if r == null:
+		return _ios_device_failure(device_id)
+	var net: int = IPv4.parse(network)
+	var m: int = IPv4.parse_mask(mask)
+	var via: int = IPv4.parse(next_hop)
+	if net == IPv4.INVALID or m == IPv4.INVALID or via == IPv4.INVALID:
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if IPv4.network(net, m) != net:
+		return ConfigResult.failure(ConfigResult.Reason.INCONSISTENT_MASK)
+	for iface: Interface in r.interfaces.values():
+		if iface.has_address() and IPv4.parse(iface.ip) == via:
+			return ConfigResult.failure(ConfigResult.Reason.NEXT_HOP_IS_SELF)
+	var entry: Dictionary = {"network": IPv4.format(net), "mask": IPv4.format(m), "next_hop": IPv4.format(via)}
+	for existing: Dictionary in r.static_routes:
+		if _route_key(existing) == _route_key(entry):
+			return ConfigResult.success(false)
+	r.static_routes.append(entry)
+	_emit_config_changed(r.id)
+	return ConfigResult.success(true)
+
+
+## `no ip route <network> <mask> [<next_hop>]`. Without a next hop it removes
+## every route to that prefix. `NO_MATCHING_ROUTE` when nothing matches.
+func remove_static_route(device_id: String, network: String, mask: String, next_hop: String = "") -> ConfigResult:
+	var r: Router = _router(device_id)
+	if r == null:
+		return _ios_device_failure(device_id)
+	var net: int = IPv4.parse(network)
+	var m: int = IPv4.parse_mask(mask)
+	var any_hop: bool = next_hop.is_empty()
+	var via: int = 0 if any_hop else IPv4.parse(next_hop)
+	if net == IPv4.INVALID or m == IPv4.INVALID or via == IPv4.INVALID:
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if IPv4.network(net, m) != net:
+		return ConfigResult.failure(ConfigResult.Reason.INCONSISTENT_MASK)
+	var kept: Array[Dictionary] = []
+	for entry: Dictionary in r.static_routes:
+		var same_prefix: bool = IPv4.parse(entry.get("network", "")) == net and IPv4.parse_mask(entry.get("mask", "")) == m
+		if same_prefix and (any_hop or IPv4.parse(entry.get("next_hop", "")) == via):
+			continue
+		kept.append(entry)
+	if kept.size() == r.static_routes.size():
+		return ConfigResult.failure(ConfigResult.Reason.NO_MATCHING_ROUTE)
+	r.static_routes = kept
+	_emit_config_changed(r.id)
+	return ConfigResult.success(true)
+
+
+## A route as numbers, so "10.0.0.0" written two ways still compares equal.
+static func _route_key(entry: Dictionary) -> Array[int]:
+	return [IPv4.parse(entry.get("network", "")), IPv4.parse_mask(entry.get("mask", "")), IPv4.parse(entry.get("next_hop", ""))]
+
+
+func _router(device_id: String) -> Router:
+	var d: Device = get_device(device_id)
+	return d as Router if d is Router else null
+
 ## The router or switch `device_id` names, or null (see _ios_device_failure).
 func _ios_device(device_id: String) -> Device:
 	var d: Device = get_device(device_id)

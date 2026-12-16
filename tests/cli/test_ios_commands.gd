@@ -640,3 +640,84 @@ func test_router_on_a_stick_configured_by_cli_lets_the_pcs_ping() -> void:
 		"ping failed: %s" % PingResult.FailReason.keys()[after.fail_reason]
 	).is_true()
 	assert_array(after.hops).is_equal(["PC-A", "R1", "PC-B"])
+
+
+# --- ip route (task 4.3) ----------------------------------------------------------
+
+
+func test_ip_route_and_its_abbreviations() -> void:
+	_config(_r, ["ip route 172.16.0.0 255.255.255.0 10.0.0.2", "ip ro 172.17.0.0 255.255.0.0 10.0.0.2", "ip rou 0.0.0.0 0.0.0.0 10.0.0.2"])
+	assert_array(_router().static_routes).is_equal([
+		{"network": "172.16.0.0", "mask": "255.255.255.0", "next_hop": "10.0.0.2"},
+		{"network": "172.17.0.0", "mask": "255.255.0.0", "next_hop": "10.0.0.2"},
+		{"network": "0.0.0.0", "mask": "0.0.0.0", "next_hop": "10.0.0.2"},
+	])
+	assert_int(_configs).is_equal(3)
+
+
+func test_ip_route_shows_in_running_config() -> void:
+	_config(_r, ["ip route 172.16.0.0 255.255.255.0 10.0.0.2"])
+	assert_str(CliFormatters.running_config(_router())).contains("ip route 172.16.0.0 255.255.255.0 10.0.0.2\n!")
+
+
+func test_ip_route_errors() -> void:
+	_config(_r, ["interface g0/0", "ip address 10.0.0.1 255.255.255.252", "exit"])
+	_configs = 0
+	var res: CliResult = _r.submit("ip route 172.16.0.1 255.255.255.0 10.0.0.2")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal("%Inconsistent address and mask")
+	res = _r.submit("ip route 172.16.0.0 255.255.255.0 10.0.0.1")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal("%Invalid next hop address (it's this router)")
+	res = _r.submit("ip route 172.16.0.0 255.255.255.0")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal(INCOMPLETE)
+	res = _r.submit("ip route 172.16.0.0 255.0.255.0 10.0.0.2")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal(_caret(_r, "ip route 172.16.0.0 ".length()))
+	assert_array(_router().static_routes).is_empty()
+	assert_int(_configs).is_equal(0)
+
+
+func test_no_ip_route() -> void:
+	_config(_r, [
+		"ip route 172.16.0.0 255.255.255.0 10.0.0.2",
+		"ip route 172.16.0.0 255.255.255.0 10.0.0.6",
+		"ip route 0.0.0.0 0.0.0.0 10.0.0.2",
+		"no ip route 172.16.0.0 255.255.255.0 10.0.0.2",
+	])
+	assert_int(_router().static_routes.size()).is_equal(2)
+	_all(_r, ["no ip ro 0.0.0.0 0.0.0.0"])
+	assert_array(_router().static_routes).is_equal([
+		{"network": "172.16.0.0", "mask": "255.255.255.0", "next_hop": "10.0.0.6"},
+	])
+	var res: CliResult = _r.submit("no ip route 172.16.0.0 255.255.255.0 10.0.0.2")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal("%No matching route to delete")
+	res = _r.submit("no ip route")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal(INCOMPLETE)
+	assert_int(_router().static_routes.size()).is_equal(1)
+
+
+func test_ip_route_is_not_a_switch_command() -> void:
+	_config(_s)
+	var res: CliResult = _s.submit("ip route 172.16.0.0 255.255.255.0 10.0.0.2")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal(_caret(_s, 3))
+
+
+func test_ip_route_needs_global_config() -> void:
+	_all(_r, ["enable"])
+	var res: CliResult = _r.submit("ip route 172.16.0.0 255.255.255.0 10.0.0.2")
+	assert_bool(res.ok).is_false()
+	assert_array(_router().static_routes).is_empty()
+
+
+func test_ip_route_help() -> void:
+	_config(_r)
+	assert_str(_r.help("ip ")).contains("route").contains("domain-name")
+	assert_str(_r.help("ip route 172.16.0.0 255.255.255.0 ")).contains("A.B.C.D")
+	_config(_s)
+	assert_str(_s.help("ip ")).contains("domain-name").not_contains("route")
+	assert_str(_r.complete("ip ro")).is_equal("ip route ")

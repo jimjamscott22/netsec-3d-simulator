@@ -203,6 +203,155 @@ static func _line_state(sim: NetworkSim, i: Interface) -> Array[String]:
 	return ["down", "down"]
 
 
+# --- show ip route ----------------------------------------------------------------
+
+
+const ROUTE_CODES: PackedStringArray = [
+	"Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP",
+	"       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area",
+	"       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2",
+	"       E1 - OSPF external type 1, E2 - OSPF external type 2",
+	"       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2",
+	"       ia - IS-IS inter area, * - candidate default, U - per-user static route",
+	"       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP",
+	"       a - application route",
+	"       + - replicated route, % - next hop override, p - overrides from PfR",
+]
+## Column where the destination starts: on its own line, and under a
+## "is subnetted" header.
+const ROUTE_COL_TOP: int = 6
+const ROUTE_COL_SUBNET: int = 9
+
+
+## IOS 15 `show ip route`. Connected (C) and local (L) routes come from
+## interfaces that have an address and are up/up. A static route (S, or S* for
+## the default route) is shown when its next hop is inside one of those
+## connected subnets and no connected route has the same prefix. Routes are
+## sorted by address, then prefix length, and grouped under their classful
+## network the way IOS does ("is subnetted" / "is variably subnetted").
+static func ip_route(sim: NetworkSim, device_id: String) -> String:
+	var router: Router = sim.get_device(device_id) as Router
+	if router == null:
+		return ""
+	var routes: Array[Dictionary] = _route_table(sim, router)
+	var gateway: String = "Gateway of last resort is not set"
+	for r: Dictionary in routes:
+		if r["code"] == "S*":
+			gateway = "Gateway of last resort is %s to network 0.0.0.0" % r["via"][0]
+	var lines: PackedStringArray = ROUTE_CODES.duplicate()
+	lines.append("")
+	lines.append(gateway)
+	if routes.is_empty():
+		return "\n".join(lines)
+	lines.append("")
+	var n: int = 0
+	while n < routes.size():
+		var r: Dictionary = routes[n]
+		var major_prefix: int = _classful_prefix(r["addr"])
+		if major_prefix < 0 or r["prefix"] < major_prefix:
+			lines.append_array(_route_lines(r, true, ROUTE_COL_TOP))
+			n += 1
+			continue
+		var major: int = IPv4.network(r["addr"], IPv4.prefix_to_mask(major_prefix))
+		var group: Array[Dictionary] = []
+		while n < routes.size() and routes[n]["prefix"] >= major_prefix \
+				and IPv4.network(routes[n]["addr"], IPv4.prefix_to_mask(major_prefix)) == major:
+			group.append(routes[n])
+			n += 1
+		if group.size() == 1 and group[0]["prefix"] == major_prefix:
+			lines.append_array(_route_lines(group[0], true, ROUTE_COL_TOP))
+			continue
+		var masks: Dictionary = {}
+		for g: Dictionary in group:
+			masks[g["prefix"]] = true
+		if masks.size() == 1:
+			lines.append("%s%s/%d is subnetted, %d subnets" % [" ".repeat(ROUTE_COL_TOP), IPv4.format(major), group[0]["prefix"], group.size()])
+		else:
+			lines.append("%s%s/%d is variably subnetted, %d subnets, %d masks" % [" ".repeat(ROUTE_COL_TOP), IPv4.format(major), major_prefix, group.size(), masks.size()])
+		for g: Dictionary in group:
+			lines.append_array(_route_lines(g, masks.size() > 1, ROUTE_COL_SUBNET))
+	return "\n".join(lines)
+
+
+## Each route: {addr, prefix, code, iface (C/L), via (S: next hops in the
+## order they were added)}, sorted by address, prefix, then code.
+static func _route_table(sim: NetworkSim, router: Router) -> Array[Dictionary]:
+	var routes: Array[Dictionary] = []
+	var connected: Array[Dictionary] = []  # {net, mask}
+	for i: Interface in ordered_interfaces(router):
+		if not i.has_address() or not sim.is_oper_up(i.port()):
+			continue
+		var ip: int = IPv4.parse(i.ip)
+		var mask: int = IPv4.parse_mask(i.mask)
+		var prefix: int = IPv4.mask_to_prefix(mask)
+		connected.append({"net": IPv4.network(ip, mask), "mask": mask})
+		if prefix < 32:
+			routes.append({"addr": IPv4.network(ip, mask), "prefix": prefix, "code": "C", "iface": i.full_name})
+		routes.append({"addr": ip, "prefix": 32, "code": "L", "iface": i.full_name})
+	var statics: Dictionary = {}  # "addr/prefix" -> route
+	for entry: Dictionary in router.static_routes:
+		var net: int = IPv4.parse(entry.get("network", ""))
+		var mask: int = IPv4.parse_mask(entry.get("mask", ""))
+		var via: int = IPv4.parse(entry.get("next_hop", ""))
+		if net == IPv4.INVALID or mask == IPv4.INVALID or via == IPv4.INVALID:
+			continue
+		var reachable: bool = false
+		var shadowed: bool = false
+		for c: Dictionary in connected:
+			reachable = reachable or IPv4.same_subnet(c["net"], via, c["mask"])
+			shadowed = shadowed or (c["net"] == net and c["mask"] == mask)
+		if not reachable or shadowed:
+			continue
+		var prefix: int = IPv4.mask_to_prefix(mask)
+		var key: String = "%d/%d" % [net, prefix]
+		if not statics.has(key):
+			var code: String = "S*" if prefix == 0 else "S"
+			statics[key] = {"addr": net, "prefix": prefix, "code": code, "via": PackedStringArray()}
+			routes.append(statics[key])
+		var hops: PackedStringArray = statics[key]["via"]
+		if not hops.has(IPv4.format(via)):
+			hops.append(IPv4.format(via))
+			statics[key]["via"] = hops
+	routes.sort_custom(_route_before)
+	return routes
+
+
+static func _route_before(a: Dictionary, b: Dictionary) -> bool:
+	if a["addr"] != b["addr"]:
+		return a["addr"] < b["addr"]
+	if a["prefix"] != b["prefix"]:
+		return a["prefix"] < b["prefix"]
+	return a["code"] < b["code"]
+
+
+## The route's line, plus one continuation line per extra next hop.
+static func _route_lines(r: Dictionary, with_prefix: bool, col: int) -> PackedStringArray:
+	var dest: String = IPv4.format(r["addr"])
+	if with_prefix:
+		dest += "/%d" % r["prefix"]
+	var head: String = String(r["code"]).rpad(col) + dest
+	if r["code"] == "C" or r["code"] == "L":
+		return PackedStringArray([head + " is directly connected, " + r["iface"]])
+	var hops: PackedStringArray = r["via"]
+	var out := PackedStringArray([head + " [1/0] via " + hops[0]])
+	for k in range(1, hops.size()):
+		out.append(" ".repeat(head.length() + 1) + "[1/0] via " + hops[k])
+	return out
+
+
+## The prefix of the classful network `addr` is in (A /8, B /16, C /24), or -1
+## for class D and E.
+static func _classful_prefix(addr: int) -> int:
+	var first: int = (addr >> 24) & 0xFF
+	if first < 128:
+		return 8
+	if first < 192:
+		return 16
+	if first < 224:
+		return 24
+	return -1
+
+
 # --- show vlan brief --------------------------------------------------------------
 
 

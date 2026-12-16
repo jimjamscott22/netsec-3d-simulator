@@ -495,3 +495,93 @@ func test_no_other_config_call_can_readdress_a_host() -> void:
 	_assert_fails(t.sim.set_hostname("PC-A", "Other"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
 	assert_str((t.sim.get_device("PC-A") as Host).nic().ip).is_equal("192.168.10.10")
 	assert_bool(t.sim.interface_at("PC-A:Ethernet0").admin_up).is_true()
+
+
+# --- static routes (task 4.3) ----------------------------------------------------
+
+
+func test_add_static_route() -> void:
+	var t := _topo()
+	var r: ConfigResult = t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	assert_bool(r.ok and r.changed).is_true()
+	assert_array((t.sim.get_device("R1") as Router).static_routes).is_equal([
+		{"network": "172.16.0.0", "mask": "255.255.255.0", "next_hop": "10.0.0.2"},
+	])
+	assert_array(_configs).is_equal(["R1"])
+
+
+func test_adding_the_same_route_again_is_silent() -> void:
+	var t := _topo()
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	_configs.clear()
+	var r: ConfigResult = t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	assert_bool(r.ok).is_true()
+	assert_bool(r.changed).is_false()
+	assert_array(_configs).is_empty()
+	assert_int((t.sim.get_device("R1") as Router).static_routes.size()).is_equal(1)
+
+
+func test_a_second_next_hop_for_a_prefix_is_a_second_route() -> void:
+	var t := _topo()
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.6")
+	assert_int((t.sim.get_device("R1") as Router).static_routes.size()).is_equal(2)
+
+
+func test_add_static_route_rejections() -> void:
+	var t := _topo()
+	t.set_ip("R1:GigabitEthernet0/0", "10.0.0.1", "255.255.255.252")
+	_assert_fails(t.sim.add_static_route("nope", "172.16.0.0", "255.255.255.0", "10.0.0.2"), ConfigResult.Reason.UNKNOWN_DEVICE)
+	_assert_fails(t.sim.add_static_route("S1", "172.16.0.0", "255.255.255.0", "10.0.0.2"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
+	_assert_fails(t.sim.add_static_route("PC-A", "172.16.0.0", "255.255.255.0", "10.0.0.2"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
+	_assert_fails(t.sim.add_static_route("R1", "172.16.0", "255.255.255.0", "10.0.0.2"), ConfigResult.Reason.INVALID_VALUE)
+	_assert_fails(t.sim.add_static_route("R1", "172.16.0.0", "255.0.255.0", "10.0.0.2"), ConfigResult.Reason.INVALID_VALUE)
+	_assert_fails(t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", ""), ConfigResult.Reason.INVALID_VALUE)
+	_assert_fails(t.sim.add_static_route("R1", "172.16.0.1", "255.255.255.0", "10.0.0.2"), ConfigResult.Reason.INCONSISTENT_MASK)
+	_assert_fails(t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.1"), ConfigResult.Reason.NEXT_HOP_IS_SELF)
+	assert_array((t.sim.get_device("R1") as Router).static_routes).is_empty()
+
+
+func test_remove_static_route_by_next_hop() -> void:
+	var t := _topo()
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.6")
+	_configs.clear()
+	var r: ConfigResult = t.sim.remove_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	assert_bool(r.ok and r.changed).is_true()
+	assert_array((t.sim.get_device("R1") as Router).static_routes).is_equal([
+		{"network": "172.16.0.0", "mask": "255.255.255.0", "next_hop": "10.0.0.6"},
+	])
+	assert_array(_configs).is_equal(["R1"])
+
+
+func test_remove_static_route_without_a_next_hop_drops_every_route_to_the_prefix() -> void:
+	var t := _topo()
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.6")
+	t.sim.add_static_route("R1", "0.0.0.0", "0.0.0.0", "10.0.0.2")
+	_configs.clear()
+	assert_bool(t.sim.remove_static_route("R1", "172.16.0.0", "255.255.255.0").ok).is_true()
+	assert_array((t.sim.get_device("R1") as Router).static_routes).is_equal([
+		{"network": "0.0.0.0", "mask": "0.0.0.0", "next_hop": "10.0.0.2"},
+	])
+	assert_array(_configs).is_equal(["R1"])
+
+
+func test_remove_static_route_rejections() -> void:
+	var t := _topo()
+	t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2")
+	_configs.clear()
+	_assert_fails(t.sim.remove_static_route("S1", "172.16.0.0", "255.255.255.0"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
+	_assert_fails(t.sim.remove_static_route("R1", "172.16.0.0", "255.255.0.0"), ConfigResult.Reason.NO_MATCHING_ROUTE)
+	_assert_fails(t.sim.remove_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.9"), ConfigResult.Reason.NO_MATCHING_ROUTE)
+	_assert_fails(t.sim.remove_static_route("R1", "172.16.0.5", "255.255.255.0"), ConfigResult.Reason.INCONSISTENT_MASK)
+	_assert_fails(t.sim.remove_static_route("R1", "172.16.0.0", "255.255.255.0", "junk"), ConfigResult.Reason.INVALID_VALUE)
+	assert_int((t.sim.get_device("R1") as Router).static_routes.size()).is_equal(1)
+
+
+func test_a_route_loaded_from_a_scenario_matches_by_value() -> void:
+	var t := _topo()
+	(t.sim.get_device("R1") as Router).static_routes.append({"network": "172.16.0.0", "mask": "255.255.255.0", "next_hop": "10.0.0.2"})
+	assert_bool(t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2").changed).is_false()
+	assert_bool(t.sim.remove_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2").ok).is_true()

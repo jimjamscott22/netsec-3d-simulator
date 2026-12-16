@@ -3,7 +3,8 @@ extends RefCounted
 ## The IOS config commands (SPEC §5, references/ios-cli.md): M1's, plus M4's
 ## `enable secret` and `username … secret` (task 4.1) and the SSH setup:
 ## `ip domain-name`, `crypto key generate rsa`, `line vty`, `transport input
-## ssh` and `login local` (task 4.2). Routers and
+## ssh` and `login local` (task 4.2), and the router's `ip route` with
+## `show ip route` (task 4.3). Routers and
 ## switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
@@ -43,6 +44,11 @@ static func build_router_registry() -> CommandRegistry:
 	reg.describe(IFACE, "ip address", "Set the IP address of an interface")
 	reg.describe(IFACE, "encapsulation", "Set encapsulation type for an interface")
 	reg.describe(IFACE, "encapsulation dot1q", "IEEE 802.1Q Virtual LAN")
+	# `no ip route <net> <mask>` drops every route to the prefix, so the
+	# two-argument form is a pattern of its own.
+	_add(reg, G, "ip route <ipv4> <mask>", _h_ip_route, "Establish static routes", true)
+	_add(reg, G, "ip route <ipv4> <mask> <ipv4>", _h_ip_route, "Forwarding router's address", true)
+	_add(reg, PRIV, "show ip route", _h_show_ip_route, "IP routing table", false)
 	return reg
 
 
@@ -208,6 +214,27 @@ static func _h_ip_address(ctx: CliSession, args: Array, negated: bool) -> CliRes
 	return _rejected(ctx.sim().set_ip_address(_port(ctx), IPv4.format(args[0]), IPv4.format(args[1])), word)
 
 
+static func _h_ip_route(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if args.size() < 2 or (not negated and args.size() < 3):
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	var network: String = IPv4.format(args[0])
+	var mask: String = IPv4.format(args[1])
+	var r: ConfigResult
+	if negated:
+		var via: String = IPv4.format(args[2]) if args.size() > 2 else ""
+		r = ctx.sim().remove_static_route(ctx.device_id(), network, mask, via)
+	else:
+		r = ctx.sim().add_static_route(ctx.device_id(), network, mask, IPv4.format(args[2]))
+	match r.reason:
+		ConfigResult.Reason.INCONSISTENT_MASK:
+			return CliResult.failure("%Inconsistent address and mask")
+		ConfigResult.Reason.NEXT_HOP_IS_SELF:
+			return CliResult.failure("%Invalid next hop address (it's this router)")
+		ConfigResult.Reason.NO_MATCHING_ROUTE:
+			return CliResult.failure("%No matching route to delete")
+	return _rejected(r, _first_word(negated))
+
+
 static func _h_encapsulation(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
 	return _rejected(ctx.sim().set_dot1q_vlan(_port(ctx), args[0]), 0)
 
@@ -243,6 +270,10 @@ static func _h_show_running_config(ctx: CliSession, _args: Array, _negated: bool
 
 static func _h_show_ip_interface_brief(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
 	return CliResult.ok_output(CliFormatters.ip_interface_brief(ctx.sim(), ctx.device_id()))
+
+
+static func _h_show_ip_route(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.ip_route(ctx.sim(), ctx.device_id()))
 
 
 static func _h_show_vlan_brief(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:

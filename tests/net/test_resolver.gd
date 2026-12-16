@@ -323,3 +323,12 @@ func test_unknown_source_and_switch_source() -> void:
 	var t := TopoBuilder.stick()
 	_assert_fail(t.sim.ping("nope", "192.168.10.10"), R.NO_IP, "")
 	_assert_fail(t.sim.ping("S1", "192.168.10.10"), R.NO_IP, "")
+
+
+func test_routes_added_through_the_sim_are_used_and_removed() -> void:
+	var t := _two_routers()
+	assert_bool(t.sim.add_static_route("R1", "172.16.0.0", "255.255.255.0", "10.0.0.2").ok).is_true()
+	assert_bool(t.sim.add_static_route("R2", "0.0.0.0", "0.0.0.0", "10.0.0.1").ok).is_true()
+	_assert_ok(t.sim.ping("PC-A", "172.16.0.10"), ["PC-A", "R1", "R2", "PC-C"])
+	assert_bool(t.sim.remove_static_route("R1", "172.16.0.0", "255.255.255.0").ok).is_true()
+	_assert_fail(t.sim.ping("PC-A", "172.16.0.10"), R.NO_ROUTE, "R1")

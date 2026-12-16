@@ -787,8 +787,14 @@ web demo.
     `ip domain-name` plus the `line con 0`/`line vty` blocks in
     `show running-config` (the M1 goldens gained the default line blocks).
     `crypto key generate rsa` doesn't ask for a modulus; it always makes 1024 bits.
-- [ ] **4.3** `ip route` + `show ip route`; static routes in the resolver's
+- [x] **4.3** `ip route` + `show ip route`; static routes in the resolver's
   longest-prefix match.
+  - `NetworkSim.add_static_route`/`remove_static_route`, router-only
+    `ip route` and `no ip route <net> <mask> [<next-hop>]` with the IOS error
+    strings, and `CliFormatters.ip_route` (codes block, gateway of last resort,
+    classful "subnetted" headers, C/L/S/S*, extra next hops as continuation
+    lines). The resolver already did the longest-prefix match (task 1.8), so
+    it gained a test, not code.
 - [ ] **4.4** `ssh -l <user> <ip>` and the `ssh` objective type, with each
   missing precondition reported precisely.
 - [ ] **4.5** A second router model if the mission needs two routed
