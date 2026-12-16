@@ -256,13 +256,17 @@ static func _wrap_ports(names: Array[String]) -> Array[String]:
 # --- show running-config ----------------------------------------------------------
 
 
-## Sections in a fixed order: hostname, enable secret (hashed), VLANs,
-## interfaces, static routes. Users, domain name, vty lines, NAT and ACLs are
-## added with their commands in M4/M5.
+## Sections in a fixed order: hostname, enable secret (hashed), local users
+## (hashed, in the order they were added), VLANs, interfaces, static routes.
+## Domain name, vty lines, NAT and ACLs are added with their commands in M4/M5.
 static func running_config(device: Device) -> String:
 	var body: PackedStringArray = ["!", "hostname " + device.hostname, "!"]
 	if not device.enable_secret.is_empty():
 		body.append_array(["enable secret 5 " + secret_hash(device.enable_secret), "!"])
+	if not device.users.is_empty():
+		for username: String in device.users:
+			body.append("username %s secret 5 %s" % [username, secret_hash(str(device.users[username]))])
+		body.append("!")
 	if device is Switch:
 		body.append_array(_vlan_section(device as Switch))
 	for i in ordered_interfaces(device):

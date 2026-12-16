@@ -263,6 +263,19 @@ UI to open the code editor, which saves through `NetworkSim.write_patch`.
 of: a hostname other than the default, a domain name, an RSA key, a local user,
 vty lines with `transport input ssh` + `login local`, and L3 reachability.
 
+Done so far (task 4.1), on routers and switches, in GLOBAL_CONFIG:
+
+- `enable secret <word>` sets the secret `enable` asks for
+  (`NetworkSim.set_enable_secret`). `no enable secret [<word>]` clears it.
+  In config mode `en` is ambiguous (`end`, `enable`), as on IOS; `ena sec` works.
+- `username <word> secret <word>` adds a local user, or changes an existing
+  user's secret (`NetworkSim.set_user_secret`). `no username <word>` removes one
+  (`NetworkSim.remove_user`); removing a missing user changes nothing.
+  `username`, `username <word>`, `username <word> secret` and `no username`
+  print `% Incomplete command.`
+- Secrets are one word. They are stored as typed, for the sim to check, and only
+  ever shown hashed (`CliFormatters.secret_hash`).
+
 ### M5 — NAT and ACLs (post-v1)
 
 `ip nat inside` / `ip nat outside` (INTERFACE_CONFIG),
@@ -302,8 +315,10 @@ emit `config_changed`.
   prints nothing at defaults; `switchport access vlan` plus `switchport mode
   access` only for a port with a non-default VLAN (so a bare `switchport mode
   access` on a default port doesn't show); `switchport trunk allowed vlan` (when
-  limited) and `switchport mode trunk` for a trunk; `shutdown` when shut. Users,
-  domain name, vty lines, NAT and ACL sections arrive with their M4/M5 commands.
+  limited) and `switchport mode trunk` for a trunk; `shutdown` when shut. Local
+  users follow the enable secret, one `username <name> secret 5 <hash>` line
+  each in the order they were added, then `!` (task 4.1). Domain name, vty
+  lines, NAT and ACL sections arrive with their M4/M5 commands.
 
 ## Ping (M1)
 

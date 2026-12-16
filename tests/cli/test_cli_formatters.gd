@@ -519,6 +519,39 @@ func test_running_config_enable_secret_is_hashed_never_plain() -> void:
 	assert_str(CliFormatters.secret_hash("cisco123")).is_not_equal(CliFormatters.secret_hash("cisco124"))
 
 
+func test_running_config_lists_users_hashed_after_the_enable_secret() -> void:
+	var t := TopoBuilder.stick()
+	t.sim.set_enable_secret("R1", "cisco123")
+	t.sim.set_user_secret("R1", "ops", "two")
+	t.sim.set_user_secret("R1", "admin", "one")
+	var text: String = CliFormatters.running_config(t.sim.get_device("R1"))
+	assert_str(text).not_contains(" two").not_contains(" one\n")
+	assert_array(_lines(text).slice(3, 11)).is_equal([
+		"!",
+		"hostname R1",
+		"!",
+		"enable secret 5 " + CliFormatters.secret_hash("cisco123"),
+		"!",
+		"username ops secret 5 " + CliFormatters.secret_hash("two"),
+		"username admin secret 5 " + CliFormatters.secret_hash("one"),
+		"!",
+	])
+
+
+func test_running_config_switch_golden_with_users() -> void:
+	var t := TopoBuilder.stick()
+	t.sim.set_user_secret("S1", "admin", "x")
+	var rows: PackedStringArray = _lines(CliFormatters.running_config(t.sim.get_device("S1")))
+	assert_array(rows.slice(3, 8)).is_equal([
+		"!", "hostname S1", "!", "username admin secret 5 " + CliFormatters.secret_hash("x"), "!",
+	])
+
+
+func test_running_config_has_no_users_section_without_users() -> void:
+	var t := TopoBuilder.stick()
+	assert_str(CliFormatters.running_config(t.sim.get_device("R1"))).not_contains("username")
+
+
 func test_secret_hash_looks_like_a_type_5_hash() -> void:
 	var h: String = CliFormatters.secret_hash("x")
 	assert_bool(h.begins_with("$1$")).is_true()
