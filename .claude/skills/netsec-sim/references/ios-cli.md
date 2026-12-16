@@ -198,6 +198,11 @@ owns `submit`; each shell supplies its prompt and its error text.
   double-quoted (`curl "http://10.0.10.5/login.php?user=' OR '1'='1"`); unquoted,
   it splits into several words and prints the usage, sending nothing. Any option
   (`-i`) and a missing URL also print the usage.
+- `ssh -l <user> <ip>` (M4, task 4.4) opens an SSH session to a router or
+  switch: the password prompt, then the far end's IOS CLI until `exit` (see
+  the M4 section for the messages). A target that is not a dotted quad prints
+  `ssh: Could not resolve hostname <x>: No such host is known.`; any other
+  form (`ssh admin@10.0.0.1`) prints the usage.
 - `help` lists the commands; `help <command>` explains one (an unknown one gets
   `This command is not supported by the help utility.  Try "x /?".`). `exit`
   returns `ShellAction.CLOSE_SESSION`.
@@ -339,6 +344,40 @@ Task 4.3 adds static routes, on routers only (a switch rejects `ip route` at
   subnets and no connected or local (L) route has the same prefix. Every
   static route is `[1/0]`. The resolver's longest-prefix match (connected wins ties) is what
   `ping` uses; `show ip route` only displays it.
+
+Task 4.4 adds the SSH client, `ssh -l <user> <ipv4>`, in PRIV_EXEC on routers
+and switches and on the PC shell (`ssh -l <user> <ip>`; see below). There is no
+protocol: `NetworkSim.ssh_check(src, ip, user)` walks the preconditions in the
+order a real login meets them and returns an `SshResult` with the first one
+missing (`SshResult.FailReason`): `UNREACHABLE` (the ping fails; `ping` holds
+why), `NOT_SSH_SERVER` (a PC or server owns the address), `DEFAULT_HOSTNAME`,
+`NO_DOMAIN_NAME`, `NO_RSA_KEY`, `NO_SSH_TRANSPORT`, `NO_LOGIN_LOCAL` (vty line
+0, which the first session takes) and `UNKNOWN_USER`. `ssh_login` adds the
+password check (`BAD_PASSWORD`). Neither changes state.
+
+The terminal, like `ping`, never names the reason; it prints what a real client
+would (the `ssh` objective carries the reason, see scenario-schema.md):
+
+| Situation | IOS client | PC client (OpenSSH for Windows) |
+| --- | --- | --- |
+| `UNREACHABLE` | `% Connection timed out; remote host not responding` | `ssh: connect to host <ip> port 22: Connection timed out` |
+| `NOT_SSH_SERVER` … `NO_SSH_TRANSPORT` | `% Connection refused by remote host` | `ssh: connect to host <ip> port 22: Connection refused` |
+| otherwise: password prompt | `Password:` | `<user>@<ip>'s password:` |
+| wrong password (1st, 2nd) | prompt again | `Permission denied, please try again.`, prompt again |
+| 3rd wrong password, `NO_LOGIN_LOCAL`, `UNKNOWN_USER` | `% Authentication failed.` | `<user>@<ip>: Permission denied (password).` |
+| `exit` at the far end's exec level | `[Connection to <ip> closed by foreign host]` | `Connection to <ip> closed.` |
+
+A user the target lacks, or lines without `login local`, still get the password
+prompt, as on a real server; all three tries then fail. The password is masked
+and kept out of the history, like `enable`'s.
+
+After a good password the terminal runs the far end's IOS CLI, nested in the
+session (`CliSession.in_ssh()`): its prompt (`R2>`, user EXEC), `?`, Tab,
+Ctrl+Z and history recall all belong to the far end; the commands typed there
+are kept in this terminal's history. `exit` from its exec level closes the
+connection and returns to the local prompt instead of closing the terminal.
+Over SSH, `enable` on a device without an `enable secret` prints
+`% No password set` and stays in user EXEC, as on IOS.
 
 ### M5 — NAT and ACLs (post-v1)
 

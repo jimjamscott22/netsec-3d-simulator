@@ -6,7 +6,7 @@ const PROMPT: String = "C:\\>"
 const ERR_NOT_RECOGNIZED: String = "'%s' is not recognized as an internal or external command,\noperable program or batch file."
 
 
-func prompt() -> String:
+func _local_prompt() -> String:
 	return PROMPT
 
 
@@ -20,3 +20,23 @@ func _error(line: String, m: CliMatch) -> CliResult:
 	if usage.is_empty() or first_is_bad:
 		return CliResult.failure(ERR_NOT_RECOGNIZED % first)
 	return CliResult.failure(usage)
+
+
+## OpenSSH for Windows' wording.
+func _ssh_text(kind: SshText, ip: String, user: String) -> String:
+	match kind:
+		SshText.TIMED_OUT:
+			return "ssh: connect to host %s port 22: Connection timed out" % ip
+		SshText.REFUSED:
+			return "ssh: connect to host %s port 22: Connection refused" % ip
+		SshText.RETRY:
+			return "Permission denied, please try again."
+		SshText.AUTH_FAILED:
+			return "%s@%s: Permission denied (password)." % [user, ip]
+		SshText.CLOSED:
+			return "Connection to %s closed." % ip
+	return ""
+
+
+func _ssh_password_prompt(user: String, ip: String) -> String:
+	return "%s@%s's password:" % [user, ip]

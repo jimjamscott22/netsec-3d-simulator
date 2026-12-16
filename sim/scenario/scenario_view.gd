@@ -63,7 +63,8 @@ func spare_cables() -> int:
 	return _spare_cables
 
 
-## Each `{reason: PingResult.FailReason, text: String}`, in file order.
+## Each `{reason: String, text: String}`, in file order. `reason` is a
+## PingResult or SshResult fail reason name (ObjectiveEvaluator.hint_reasons()).
 func hints() -> Array:
 	return _hints.duplicate(true)
 

@@ -9,7 +9,7 @@ const LOCKED_DETAIL: String = "locked until the earlier steps pass"
 const ALREADY_FIXED_DETAIL: String = "the code is already fixed, so the exploit can't work: put the old code back to prove the hole first"
 
 var _objectives: Array[Dictionary] = []
-## PingResult.FailReason -> hint text.
+## PingResult or SshResult fail reason name -> hint text.
 var _hints: Dictionary = {}
 ## objective id -> `passed` as of the last call to changes().
 var _last: Dictionary = {}
@@ -19,7 +19,18 @@ func _init(data: Dictionary) -> void:
 	for obj: Dictionary in data["objectives"]:
 		_objectives.append(obj.duplicate(true))
 	for hint: Dictionary in data.get("hints", []):
-		_hints[PingResult.FailReason[hint["reason"]]] = hint["text"]
+		_hints[hint["reason"]] = hint["text"]
+
+
+## The reason names a scenario hint may be keyed on: every ping fail reason and
+## every SSH precondition an `ssh` objective can report.
+static func hint_reasons() -> Array:
+	var out: Array = PingResult.FailReason.keys()
+	out.erase("NONE")
+	for name: String in SshResult.FailReason.keys():
+		if not name in ["NONE", "UNREACHABLE", "BAD_PASSWORD"]:
+			out.append(name)
+	return out
 
 
 ## Every objective's state right now, in file order.
@@ -72,6 +83,9 @@ func _evaluate_one(sim: NetworkSim, obj: Dictionary) -> ObjectiveState:
 		"exploit_test":
 			s.type = ObjectiveState.Type.EXPLOIT_TEST
 			_evaluate_exploit_test(sim, obj, s)
+		"ssh":
+			s.type = ObjectiveState.Type.SSH
+			_evaluate_ssh(sim, obj, s)
 		_:
 			s.type = ObjectiveState.Type.CONFIG
 			s.passed = _config_matches(sim.device_view(obj["device"]), _path_keys(obj["path"]), obj["equals"])
@@ -135,7 +149,7 @@ func _evaluate_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void
 	var r: PingResult = sim.ping(obj["from"], obj["to_ip"])
 	if not r.success:
 		s.fail_reason = r.fail_reason
-		s.hint = _hints.get(r.fail_reason, "")
+		s.hint = _hints.get(PingResult.reason_name(r.fail_reason), "")
 		return
 	var answered_by: String = r.hops.back() if not r.hops.is_empty() else ""
 	var to_device: String = obj.get("to_device", "")
@@ -147,6 +161,45 @@ func _evaluate_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void
 		s.detail = "reached, but not through %s" % via
 		return
 	s.passed = true
+
+
+## Passes while `user` could log in over SSH (the password aside). Otherwise it
+## names the first missing precondition: an unreachable target reports the ping's
+## reason and hint, like a `ping` objective; a missing piece of SSH setup says
+## which piece on which device.
+func _evaluate_ssh(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:
+	var r: SshResult = sim.ssh_check(obj["from"], obj["to_ip"], obj["user"])
+	s.passed = r.ok
+	if r.ok:
+		return
+	s.ssh_reason = r.reason
+	if r.reason == SshResult.FailReason.UNREACHABLE:
+		s.fail_reason = r.ping.fail_reason
+		s.hint = _hints.get(PingResult.reason_name(r.ping.fail_reason), "")
+		s.detail = "%s does not answer" % obj["to_ip"]
+		return
+	s.hint = _hints.get(SshResult.reason_name(r.reason), "")
+	s.detail = ssh_detail(r.reason, r.target_id, obj["user"])
+
+
+## What is missing, by name, for the objective's status line.
+static func ssh_detail(reason: SshResult.FailReason, target: String, user: String) -> String:
+	match reason:
+		SshResult.FailReason.NOT_SSH_SERVER:
+			return "%s answers, but it is not a router or switch" % target
+		SshResult.FailReason.DEFAULT_HOSTNAME:
+			return "%s still has its factory hostname" % target
+		SshResult.FailReason.NO_DOMAIN_NAME:
+			return "%s has no domain name" % target
+		SshResult.FailReason.NO_RSA_KEY:
+			return "%s has no RSA key" % target
+		SshResult.FailReason.NO_SSH_TRANSPORT:
+			return "%s's vty lines don't accept SSH" % target
+		SshResult.FailReason.NO_LOGIN_LOCAL:
+			return "%s's vty lines don't check local users" % target
+		SshResult.FailReason.UNKNOWN_USER:
+			return '%s has no user "%s"' % [target, user]
+	return ""
 
 
 ## An ordered objective is locked while any objective with a lower `order` has
@@ -164,6 +217,7 @@ func _apply_locks(states: Array[ObjectiveState]) -> void:
 				s.locked = true
 				s.passed = false
 				s.fail_reason = PingResult.FailReason.NONE
+				s.ssh_reason = SshResult.FailReason.NONE
 				s.hint = ""
 				s.detail = LOCKED_DETAIL
 				break

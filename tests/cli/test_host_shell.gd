@@ -303,6 +303,7 @@ func test_help_lists_the_commands() -> void:
 		"IPCONFIG       Displays the IP configuration of this computer.",
 		"PING           Tests the connection to another computer.",
 		"CURL           Requests a web page and prints what the server sends back.",
+		"SSH            Opens a secure shell to a router or switch.",
 		"HELP           Provides help information for commands.",
 		"EXIT           Quits the command prompt.",
 	]))

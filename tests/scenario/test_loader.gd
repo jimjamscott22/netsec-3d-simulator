@@ -226,9 +226,9 @@ func test_scenario_view_header_and_hints() -> void:
 	assert_str(view.briefing()).starts_with("Accounting (PC-A) and Sales (PC-B)")
 	assert_int(view.spare_cables()).is_equal(1)
 	assert_array(view.hints()).is_equal([
-		{"reason": PingResult.FailReason.NO_LINK, "text": "PC-B isn't cabled to anything yet."},
-		{"reason": PingResult.FailReason.NO_GATEWAY, "text": "Hosts in different subnets need a router to reach each other."},
-		{"reason": PingResult.FailReason.VLAN_MISMATCH, "text": "Check which VLAN each switch port is in."},
+		{"reason": "NO_LINK", "text": "PC-B isn't cabled to anything yet."},
+		{"reason": "NO_GATEWAY", "text": "Hosts in different subnets need a router to reach each other."},
+		{"reason": "VLAN_MISMATCH", "text": "Check which VLAN each switch port is in."},
 	])
 
 

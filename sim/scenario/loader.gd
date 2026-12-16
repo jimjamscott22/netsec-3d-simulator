@@ -81,7 +81,7 @@ static func build_view(data: Dictionary) -> ScenarioView:
 		})
 	var hints: Array = []
 	for hint: Dictionary in data.get("hints", []):
-		hints.append({"reason": PingResult.FailReason[hint["reason"]], "text": hint["text"]})
+		hints.append({"reason": hint["reason"], "text": hint["text"]})
 	var logs: Array = []
 	for entry: Dictionary in data.get("logs", []):
 		logs.append({"source": entry["source"], "file": entry["file"], "lines": (entry["lines"] as Array).size()})

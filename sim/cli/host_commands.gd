@@ -30,6 +30,7 @@ static func build_registry() -> CommandRegistry:
 	_add(reg, "ipconfig /set <ipv4> <mask> <ipv4>", _h_ipconfig_set, "Set the address, mask and gateway")
 	_add(reg, "ping <word>", _h_ping, "Target IP address")
 	_add(reg, "curl <word>", _h_curl, "URL, such as http://10.0.10.5/login.php?user=bob")
+	_add(reg, "ssh -l <word> <word>", _h_ssh, "Address of the router or switch")
 	_add(reg, "help", _h_help, "List the commands")
 	_add(reg, "help <word>", _h_help_topic, "Command to explain")
 	_add(reg, "exit", _h_exit, "Close the command prompt")
@@ -37,6 +38,8 @@ static func build_registry() -> CommandRegistry:
 	reg.describe(USER, "ipconfig /set", "Set the address, mask and default gateway")
 	reg.describe(USER, "ping", "Send echo requests")
 	reg.describe(USER, "curl", "Request a web page")
+	reg.describe(USER, "ssh", "Open a secure shell to a router or switch")
+	reg.describe(USER, "ssh -l", "User name to log in as")
 	reg.describe(USER, "help", "Show help for commands")
 	return reg
 
@@ -67,6 +70,15 @@ static func _h_ipconfig_set(ctx: CliSession, args: Array, _negated: bool) -> Cli
 
 ## A target that isn't a dotted quad is treated as a name, which nothing
 ## resolves, as on a Windows machine with no DNS.
+## `ssh -l <user> <ip>`: asks for the password, then the terminal runs the
+## router's or switch's CLI until `exit` (CliSession.start_ssh).
+static func _h_ssh(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
+	var target: String = args[1]
+	if not IPv4.is_valid(target):
+		return CliResult.failure("ssh: Could not resolve hostname %s: No such host is known." % target)
+	return ctx.start_ssh(IPv4.format(IPv4.parse(target)), args[0])
+
+
 static func _h_ping(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
 	var target: String = args[0]
 	var addr: int = IPv4.parse(target)
