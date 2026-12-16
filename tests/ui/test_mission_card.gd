@@ -356,3 +356,33 @@ func test_tab_through_the_viewport_reaches_a_link() -> void:
 			break
 	assert_bool(reached).is_true()
 	assert_bool(card.is_open()).is_true()
+
+
+# --- fits the smallest screen -------------------------------------------------------
+
+## The card has no scroll bar of its own, so a long briefing or debrief pushes
+## Continue off a 1280x720 screen (the M4 scripted playtest found this).
+const SMALLEST_SCREEN_HEIGHT: float = 720.0
+
+
+func _card_height(card: MissionCard) -> float:
+	var panel: PanelContainer = card.find_children("*", "PanelContainer", true, false)[0]
+	return panel.get_combined_minimum_size().y
+
+
+func test_every_briefing_and_debrief_fits_a_720p_screen() -> void:
+	for file_name: String in ScenarioRunner.scenario_files():
+		var id: String = ScenarioRunner.file_id(file_name)
+		assert_bool(Sim.load_scenario_id(id).ok).override_failure_message(id).is_true()
+		var card: MissionCard = _card()
+		card.show_briefing()
+		await await_idle_frame()
+		assert_float(_card_height(card)).override_failure_message(
+			"%s briefing is %d px tall" % [id, _card_height(card)]).is_less_equal(SMALLEST_SCREEN_HEIGHT)
+		card.close()
+		var data: Dictionary = ScenarioRunner.read(ScenarioRunner.SCENARIO_DIR + "/" + file_name)
+		assert_array(ScenarioRunner.apply_solution(Sim._net, data)).override_failure_message(id).is_empty()
+		assert_bool(card.show_debrief()).override_failure_message(id).is_true()
+		await await_idle_frame()
+		assert_float(_card_height(card)).override_failure_message(
+			"%s debrief is %d px tall" % [id, _card_height(card)]).is_less_equal(SMALLEST_SCREEN_HEIGHT)

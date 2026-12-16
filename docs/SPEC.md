@@ -369,8 +369,9 @@ returns errors with JSON paths before any state is built.
 | 2 | `m2_log_triage` | Who Knocked? | Reading auth/web logs, spotting brute force, incident reporting | Logs, log viewer, report form, threat map |
 | 3 | `m3_web_patch` | Patch Tuesday | SQL injection and reflected XSS, and how to fix them | Server files, code editor, simulated HTTP |
 
-After v1: `m4_remote_access` (SSH + static routes) and `m5_nat_acl`
-(static NAT + ACLs). Their CLI commands are already listed in `ios-cli.md`.
+After v1: `m4_remote_access` ("Remote Hands": static routes between two
+routers, then SSH to the far one; task 4.5) and `m5_nat_acl` (static NAT +
+ACLs). Their CLI commands are already listed in `ios-cli.md`.
 
 ### 7.2 Mission flow
 

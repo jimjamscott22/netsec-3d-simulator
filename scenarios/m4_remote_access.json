@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "m4_remote_access",
+  "sequence": 4,
+  "title": "Remote Hands",
+  "briefing": "We opened a branch office. Its router (R2) is racked and cabled to HQ's router (R1) over the 10.0.0.0/30 link, and the branch PC (PC-B) sits behind it on 172.16.20.0/24. HQ (PC-A) still can't reach the branch.\n\n1. Make PC-A reach PC-B. R1 and R2 only know the networks they're plugged into.\n2. From now on we manage the branch router over SSH, not the console. Name R2 BRANCH and set it up so the user netadmin (secret Br4nch-2026) can SSH from PC-A to 172.16.20.1.",
+  "devices": [
+    { "id": "R1", "type": "router", "model": "router_2port", "hostname": "HQ", "rack": "rack_a", "slot": 1,
+      "config": { "interfaces": {
+        "Gi0/0": { "admin_up": true, "ip": "192.168.10.1", "mask": "255.255.255.0" },
+        "Gi0/1": { "admin_up": true, "ip": "10.0.0.1", "mask": "255.255.255.252" } } } },
+    { "id": "S1", "type": "switch", "model": "switch_24", "hostname": "HQ-SW", "rack": "rack_a", "slot": 3, "config": {} },
+    { "id": "R2", "type": "router", "model": "router_2port", "hostname": "Router", "rack": "rack_b", "slot": 1,
+      "config": { "interfaces": {
+        "Gi0/0": { "admin_up": true, "ip": "10.0.0.2", "mask": "255.255.255.252" },
+        "Gi0/1": { "admin_up": true, "ip": "172.16.20.1", "mask": "255.255.255.0" } } } },
+    { "id": "PC-A", "type": "host", "model": "pc", "hostname": "PC-A", "desk": "desk_1",
+      "config": { "ip": "192.168.10.10", "mask": "255.255.255.0", "gateway": "192.168.10.1", "locked": true } },
+    { "id": "PC-B", "type": "host", "model": "pc", "hostname": "PC-B", "desk": "desk_2",
+      "config": { "ip": "172.16.20.10", "mask": "255.255.255.0", "gateway": "172.16.20.1", "locked": true } }
+  ],
+  "links": [
+    { "a": "R1:Gi0/0", "b": "S1:Gi0/1", "locked": true },
+    { "a": "S1:Fa0/1", "b": "PC-A:Eth0", "locked": true },
+    { "a": "R1:Gi0/1", "b": "R2:Gi0/0", "locked": true },
+    { "a": "R2:Gi0/1", "b": "PC-B:Eth0", "locked": true }
+  ],
+  "spare_cables": 0,
+  "objectives": [
+    { "id": "ping_branch", "type": "ping", "from": "PC-A", "to_ip": "172.16.20.10", "to_device": "PC-B", "via": "R2",
+      "description": "PC-A can ping PC-B through R1 and R2" },
+    { "id": "r2_name", "type": "config", "device": "R2", "path": "hostname", "equals": "BRANCH",
+      "description": "R2 is named BRANCH" },
+    { "id": "ssh_branch", "type": "ssh", "from": "PC-A", "to_ip": "172.16.20.1", "user": "netadmin",
+      "description": "netadmin can SSH from PC-A to BRANCH" }
+  ],
+  "hints": [
+    { "reason": "NO_ROUTE", "text": "A router only forwards to networks it knows. R1 needs a route to 172.16.20.0/24 through R2 (10.0.0.2), and the reply needs a way back: R2 needs a route to 192.168.10.0/24 through R1 (10.0.0.1). Check show ip route on each." },
+    { "reason": "DEFAULT_HOSTNAME", "text": "SSH keys are named after the router: give R2 its real hostname first." },
+    { "reason": "NO_DOMAIN_NAME", "text": "The RSA key's name is hostname.domain, so R2 needs ip domain-name before crypto key generate rsa." },
+    { "reason": "NO_RSA_KEY", "text": "SSH needs a key pair: crypto key generate rsa on R2." },
+    { "reason": "NO_SSH_TRANSPORT", "text": "R2's vty lines don't accept SSH yet: line vty 0 4, then transport input ssh." },
+    { "reason": "NO_LOGIN_LOCAL", "text": "The vty lines should check R2's own user list: login local under line vty 0 4." },
+    { "reason": "UNKNOWN_USER", "text": "R2 has no user called netadmin: username netadmin secret <password>." }
+  ],
+  "debrief": "Routers only forward to networks they know. R1 knew its own two networks but not the branch LAN, so each router needed a static route to the far side. Traffic needs a path both ways: without R2's route back, PC-B's replies had nowhere to go.\n\nSSH on a Cisco router needs a few pieces: a hostname and a domain name (the RSA key is named after them), the key itself, a local user, and vty lines that accept SSH and check that user list. Unlike telnet, SSH encrypts the session, so the password never crosses the network in clear text.\n\nA real admin would type:\n  R1: ip route 172.16.20.0 255.255.255.0 10.0.0.2\n  R2: hostname BRANCH / ip domain-name corp.local / crypto key generate rsa\n  R2: username netadmin secret Br4nch-2026\n  R2: ip route 192.168.10.0 255.255.255.0 10.0.0.1\n  R2: line vty 0 4 / transport input ssh / login local\n\nThen check with show ip route, and from PC-A: ssh -l netadmin 172.16.20.1.",
+  "solution": [
+    { "device": "R1", "commands": [
+      "enable", "configure terminal",
+      "ip route 172.16.20.0 255.255.255.0 10.0.0.2", "end" ] },
+    { "device": "R2", "commands": [
+      "enable", "configure terminal",
+      "hostname BRANCH", "ip domain-name corp.local", "crypto key generate rsa",
+      "username netadmin secret Br4nch-2026",
+      "ip route 192.168.10.0 255.255.255.0 10.0.0.1",
+      "line vty 0 4", "transport input ssh", "login local", "end" ] }
+  ]
+}
