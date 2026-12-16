@@ -336,8 +336,8 @@ Task 4.3 adds static routes, on routers only (a switch rejects `ip route` at
 
   C and L routes come only from interfaces that have an address and are up/up.
   A static route shows only when its next hop is inside one of those connected
-  subnets and no connected route has the same prefix. Every static route is
-  `[1/0]`. The resolver's longest-prefix match (connected wins ties) is what
+  subnets and no connected or local (L) route has the same prefix. Every
+  static route is `[1/0]`. The resolver's longest-prefix match (connected wins ties) is what
   `ping` uses; `show ip route` only displays it.
 
 ### M5 — NAT and ACLs (post-v1)

@@ -226,7 +226,7 @@ const ROUTE_COL_SUBNET: int = 9
 ## IOS 15 `show ip route`. Connected (C) and local (L) routes come from
 ## interfaces that have an address and are up/up. A static route (S, or S* for
 ## the default route) is shown when its next hop is inside one of those
-## connected subnets and no connected route has the same prefix. Routes are
+## connected subnets and no connected or local route has the same prefix. Routes are
 ## sorted by address, then prefix length, and grouped under their classful
 ## network the way IOS does ("is subnetted" / "is variably subnetted").
 static func ip_route(sim: NetworkSim, device_id: String) -> String:
@@ -278,6 +278,7 @@ static func ip_route(sim: NetworkSim, device_id: String) -> String:
 static func _route_table(sim: NetworkSim, router: Router) -> Array[Dictionary]:
 	var routes: Array[Dictionary] = []
 	var connected: Array[Dictionary] = []  # {net, mask}
+	var local_ips: Array[int] = []
 	for i: Interface in ordered_interfaces(router):
 		if not i.has_address() or not sim.is_oper_up(i.port()):
 			continue
@@ -285,6 +286,7 @@ static func _route_table(sim: NetworkSim, router: Router) -> Array[Dictionary]:
 		var mask: int = IPv4.parse_mask(i.mask)
 		var prefix: int = IPv4.mask_to_prefix(mask)
 		connected.append({"net": IPv4.network(ip, mask), "mask": mask})
+		local_ips.append(ip)
 		if prefix < 32:
 			routes.append({"addr": IPv4.network(ip, mask), "prefix": prefix, "code": "C", "iface": i.full_name})
 		routes.append({"addr": ip, "prefix": 32, "code": "L", "iface": i.full_name})
@@ -296,7 +298,9 @@ static func _route_table(sim: NetworkSim, router: Router) -> Array[Dictionary]:
 		if net == IPv4.INVALID or mask == IPv4.INVALID or via == IPv4.INVALID:
 			continue
 		var reachable: bool = false
-		var shadowed: bool = false
+		# A local /32 beats a static to the router's own address, as the
+		# resolver treats that address as the router's own.
+		var shadowed: bool = IPv4.mask_to_prefix(mask) == 32 and local_ips.has(net)
 		for c: Dictionary in connected:
 			reachable = reachable or IPv4.same_subnet(c["net"], via, c["mask"])
 			shadowed = shadowed or (c["net"] == net and c["mask"] == mask)

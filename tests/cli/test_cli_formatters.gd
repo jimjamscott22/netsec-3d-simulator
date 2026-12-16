@@ -403,6 +403,19 @@ func test_ip_route_hides_statics_with_an_unreachable_next_hop_or_a_connected_pre
 		assert_bool(line.begins_with("S")).override_failure_message(line).is_false()
 
 
+func test_ip_route_hides_a_static_to_the_routers_own_address() -> void:
+	var t := _routed()
+	t.sim.add_static_route("R1", "10.0.0.1", "255.255.255.255", "10.0.0.2")
+	var body: PackedStringArray = _route_body(CliFormatters.ip_route(t.sim, "R1"))
+	assert_array(Array(body.slice(0, 3))).is_equal([
+		"      10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks",
+		"C        10.0.0.0/30 is directly connected, GigabitEthernet0/1",
+		"L        10.0.0.1/32 is directly connected, GigabitEthernet0/1",
+	])
+	for line: String in body:
+		assert_bool(line.begins_with("S")).override_failure_message(line).is_false()
+
+
 func test_ip_route_is_empty_for_a_switch_or_an_unknown_device() -> void:
 	var t := _routed()
 	assert_str(CliFormatters.ip_route(t.sim, "S1")).is_empty()
