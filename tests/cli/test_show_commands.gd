@@ -156,7 +156,10 @@ func test_show_running_config_after_cli_changes() -> void:
 	_all(_r, ["configure terminal", "hostname EDGE", "interface g0/1", "ip address 10.0.0.1 255.255.255.252", "no shutdown", "end"])
 	var rows: PackedStringArray = _r.submit("show running-config").output.split("\n")
 	assert_str(rows[4]).is_equal("hostname EDGE")
-	assert_array(rows.slice(-4)).is_equal(["interface GigabitEthernet0/1", " ip address 10.0.0.1 255.255.255.252", "!", "end"])
+	assert_array(rows.slice(-8)).is_equal([
+		"interface GigabitEthernet0/1", " ip address 10.0.0.1 255.255.255.252", "!",
+		"line con 0", "line vty 0 4", "line vty 5 15", "!", "end",
+	])
 	assert_str(_r.prompt()).is_equal("EDGE#")
 
 

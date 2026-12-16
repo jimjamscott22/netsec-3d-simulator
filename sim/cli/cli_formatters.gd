@@ -257,8 +257,9 @@ static func _wrap_ports(names: Array[String]) -> Array[String]:
 
 
 ## Sections in a fixed order: hostname, enable secret (hashed), local users
-## (hashed, in the order they were added), VLANs, interfaces, static routes.
-## Domain name, vty lines, NAT and ACLs are added with their commands in M4/M5.
+## (hashed, in the order they were added), domain name, VLANs, interfaces,
+## static routes, then the lines (`line con 0` and the vty lines), as on IOS.
+## NAT and ACLs are added with their commands in M5.
 static func running_config(device: Device) -> String:
 	var body: PackedStringArray = ["!", "hostname " + device.hostname, "!"]
 	if not device.enable_secret.is_empty():
@@ -267,6 +268,8 @@ static func running_config(device: Device) -> String:
 		for username: String in device.users:
 			body.append("username %s secret 5 %s" % [username, secret_hash(str(device.users[username]))])
 		body.append("!")
+	if not device.domain_name.is_empty():
+		body.append_array(["ip domain-name " + device.domain_name, "!"])
 	if device is Switch:
 		body.append_array(_vlan_section(device as Switch))
 	for i in ordered_interfaces(device):
@@ -275,6 +278,7 @@ static func running_config(device: Device) -> String:
 		body.append("!")
 	if device is Router:
 		body.append_array(_route_section(device as Router))
+	body.append_array(_line_section(device))
 	body.append("end")
 	var text: String = "\n".join(body)
 	return "Building configuration...\n\nCurrent configuration : %d bytes\n%s" % [text.to_utf8_buffer().size(), text]
@@ -285,6 +289,39 @@ static func running_config(device: Device) -> String:
 static func secret_hash(secret: String) -> String:
 	var digest: String = secret.md5_text()
 	return "$1$%s$%s" % [digest.substr(0, 4), digest.substr(4, 22)]
+
+
+## `line con 0`, then the vty lines in runs of identical settings. IOS keeps
+## 0-4 and 5-15 as separate blocks even when they match, so runs never cross 4/5.
+static func _line_section(device: Device) -> PackedStringArray:
+	var out := PackedStringArray()
+	if device.vty_lines.is_empty():
+		return out
+	out.append("line con 0")
+	var first: int = 0
+	for n in range(1, device.vty_lines.size() + 1):
+		var ends: bool = n == device.vty_lines.size() or n == 5 or not device.vty_lines[n].same_as(device.vty_lines[first])
+		if not ends:
+			continue
+		out.append("line vty %d %d" % [first, n - 1] if n - 1 > first else "line vty %d" % first)
+		var line: VtyLine = device.vty_lines[first]
+		if line.login_local:
+			out.append(" login local")
+		if line.transport_ssh:
+			out.append(" transport input ssh")
+		first = n
+	out.append("!")
+	return out
+
+
+## What `crypto key generate rsa` prints. The modulus is fixed (no prompt).
+static func rsa_key_output(device: Device) -> String:
+	return "\n".join(PackedStringArray([
+		"The name for the keys will be: %s.%s" % [device.hostname, device.domain_name],
+		"% The key modulus size is 1024 bits",
+		"% Generating 1024 bit RSA keys, keys will be non-exportable...",
+		"[OK]",
+	]))
 
 
 static func _vlan_section(sw: Switch) -> PackedStringArray:

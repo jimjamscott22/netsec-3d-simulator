@@ -118,6 +118,75 @@ func test_remove_user() -> void:
 	_assert_fails(t.sim.remove_user("PC-A", "admin"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
 
 
+# --- SSH setup: domain name, RSA key, vty lines (task 4.2) ------------------------
+
+
+func test_routers_and_switches_have_sixteen_default_vty_lines_and_hosts_none() -> void:
+	var t := _topo()
+	for id: String in ["R1", "S1"]:
+		var lines: Array[VtyLine] = t.sim.get_device(id).vty_lines
+		assert_int(lines.size()).is_equal(16)
+		for line: VtyLine in lines:
+			assert_bool(line.transport_ssh or line.login_local).is_false()
+	assert_array(t.sim.get_device("PC-A").vty_lines).is_empty()
+
+
+func test_set_domain_name_and_clear_it() -> void:
+	var t := _topo()
+	assert_bool(t.sim.set_domain_name("R1", "lab.local").changed).is_true()
+	assert_str(t.sim.get_device("R1").domain_name).is_equal("lab.local")
+	assert_bool(t.sim.set_domain_name("R1", "lab.local").changed).is_false()
+	assert_bool(t.sim.set_domain_name("R1", "").changed).is_true()
+	assert_array(_configs).is_equal(["R1", "R1"])
+	_configs.clear()
+	_assert_fails(t.sim.set_domain_name("PC-A", "x"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
+	_assert_fails(t.sim.set_domain_name("R1", "a b"), ConfigResult.Reason.INVALID_VALUE)
+
+
+func test_rsa_key_needs_a_hostname_of_its_own_then_a_domain_name() -> void:
+	var t := _topo()
+	t.sim.set_hostname("R1", "Router")
+	t.sim.set_hostname("S1", "Switch")
+	_configs.clear()
+	_assert_fails(t.sim.generate_rsa_key("R1"), ConfigResult.Reason.DEFAULT_HOSTNAME)
+	_assert_fails(t.sim.generate_rsa_key("S1"), ConfigResult.Reason.DEFAULT_HOSTNAME)
+	t.sim.set_hostname("R1", "EDGE")
+	_configs.clear()
+	_assert_fails(t.sim.generate_rsa_key("R1"), ConfigResult.Reason.NO_DOMAIN_NAME)
+	t.sim.set_domain_name("R1", "lab.local")
+	_configs.clear()
+	var r: ConfigResult = t.sim.generate_rsa_key("R1")
+	assert_bool(r.ok and r.changed).is_true()
+	assert_bool(t.sim.get_device("R1").has_rsa_key).is_true()
+	assert_array(_configs).is_equal(["R1"])
+	assert_bool(t.sim.generate_rsa_key("R1").changed).is_false()
+	assert_int(_configs.size()).is_equal(1)
+	_configs.clear()
+	_assert_fails(t.sim.generate_rsa_key("PC-A"), ConfigResult.Reason.WRONG_DEVICE_TYPE)
+
+
+func test_set_vty_option_changes_only_the_range() -> void:
+	var t := _topo()
+	var r: ConfigResult = t.sim.set_vty_option("R1", 0, 4, VtyLine.Option.TRANSPORT_SSH, true)
+	assert_bool(r.ok and r.changed).is_true()
+	var lines: Array[VtyLine] = t.sim.get_device("R1").vty_lines
+	for n in 16:
+		assert_bool(lines[n].transport_ssh).override_failure_message("line %d" % n).is_equal(n <= 4)
+		assert_bool(lines[n].login_local).is_false()
+	assert_bool(t.sim.set_vty_option("R1", 0, 4, VtyLine.Option.TRANSPORT_SSH, true).changed).is_false()
+	assert_bool(t.sim.set_vty_option("R1", 3, 3, VtyLine.Option.TRANSPORT_SSH, false).changed).is_true()
+	assert_bool(lines[3].transport_ssh).is_false()
+	assert_array(_configs).is_equal(["R1", "R1"])
+
+
+func test_set_vty_option_rejections() -> void:
+	var t := _topo()
+	_assert_fails(t.sim.set_vty_option("PC-A", 0, 4, VtyLine.Option.LOGIN_LOCAL, true), ConfigResult.Reason.WRONG_DEVICE_TYPE)
+	_assert_fails(t.sim.set_vty_option("nope", 0, 4, VtyLine.Option.LOGIN_LOCAL, true), ConfigResult.Reason.UNKNOWN_DEVICE)
+	for bad: Vector2i in [Vector2i(-1, 2), Vector2i(4, 3), Vector2i(0, 16)]:
+		_assert_fails(t.sim.set_vty_option("R1", bad.x, bad.y, VtyLine.Option.LOGIN_LOCAL, true), ConfigResult.Reason.INVALID_VALUE)
+
+
 # --- shutdown ---------------------------------------------------------------
 
 

@@ -8,8 +8,17 @@ var acls: Dictionary = {}
 var ip_routing: bool = true
 
 
+func _init(p_id: String) -> void:
+	super(p_id)
+	make_vty_lines()
+
+
 func kind() -> Kind:
 	return Kind.ROUTER
+
+
+func factory_hostname() -> String:
+	return "Router"
 
 
 ## Returns null if the name is not a subinterface, the parent is missing, or

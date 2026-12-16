@@ -780,8 +780,13 @@ web demo.
     `enable secret`, `username … secret` and `no` forms on routers and switches,
     and hashed `username` lines in `show running-config`. The scenario `users`
     key stays an M4 placeholder until the mission needs it (4.4/4.5).
-- [ ] **4.2** `ip domain-name`, `crypto key generate rsa`, `line vty 0 4`,
+- [x] **4.2** `ip domain-name`, `crypto key generate rsa`, `line vty 0 4`,
   `transport input ssh`, `login local`.
+  - `NetworkSim.set_domain_name`/`generate_rsa_key`/`set_vty_option`, `VtyLine`
+    (16 per router and switch), the commands and `no` forms, and
+    `ip domain-name` plus the `line con 0`/`line vty` blocks in
+    `show running-config` (the M1 goldens gained the default line blocks).
+    `crypto key generate rsa` doesn't ask for a modulus; it always makes 1024 bits.
 - [ ] **4.3** `ip route` + `show ip route`; static routes in the resolver's
   longest-prefix match.
 - [ ] **4.4** `ssh -l <user> <ip>` and the `ssh` objective type, with each

@@ -367,7 +367,7 @@ func test_running_config_router_golden() -> void:
 	assert_str(CliFormatters.running_config(t.sim.get_device("R1"))).is_equal(_g([
 		"Building configuration...",
 		"",
-		"Current configuration : 315 bytes",
+		"Current configuration : 355 bytes",
 		"!",
 		"hostname R1",
 		"!",
@@ -385,6 +385,10 @@ func test_running_config_router_golden() -> void:
 		"interface GigabitEthernet0/1",
 		" no ip address",
 		" shutdown",
+		"!",
+		"line con 0",
+		"line vty 0 4",
+		"line vty 5 15",
 		"!",
 		"end",
 	]))
@@ -418,6 +422,10 @@ func test_running_config_router_after_config_changes() -> void:
 		"interface GigabitEthernet0/1",
 		" ip address 10.0.0.1 255.255.255.252",
 		"!",
+		"line con 0",
+		"line vty 0 4",
+		"line vty 5 15",
+		"!",
 		"end",
 	])
 
@@ -425,11 +433,15 @@ func test_running_config_router_after_config_changes() -> void:
 func test_running_config_subinterface_without_a_tag_prints_no_encapsulation() -> void:
 	var t := TopoBuilder.stick()
 	t.sim.create_subinterface("R1", "g0/1.5")
-	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(-6)).is_equal([
+	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(-10)).is_equal([
 		" shutdown",
 		"!",
 		"interface GigabitEthernet0/1.5",
 		" no ip address",
+		"!",
+		"line con 0",
+		"line vty 0 4",
+		"line vty 5 15",
 		"!",
 		"end",
 	])
@@ -457,13 +469,17 @@ func test_running_config_switch_head_and_tail() -> void:
 		" switchport mode access",
 		"!",
 	])
-	assert_array(rows.slice(-8)).is_equal([
+	assert_array(rows.slice(-12)).is_equal([
 		"interface FastEthernet0/24",
 		"!",
 		"interface GigabitEthernet0/1",
 		" switchport mode trunk",
 		"!",
 		"interface GigabitEthernet0/2",
+		"!",
+		"line con 0",
+		"line vty 0 4",
+		"line vty 5 15",
 		"!",
 		"end",
 	])
@@ -499,9 +515,13 @@ func test_running_config_trunk_allowed_list() -> void:
 func test_running_config_static_routes() -> void:
 	var t := TopoBuilder.stick()
 	(t.sim.get_device("R1") as Router).static_routes.append({"network": "10.9.0.0", "mask": "255.255.0.0", "next_hop": "192.168.10.2"})
-	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(-4)).is_equal([
+	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(-8)).is_equal([
 		"!",
 		"ip route 10.9.0.0 255.255.0.0 192.168.10.2",
+		"!",
+		"line con 0",
+		"line vty 0 4",
+		"line vty 5 15",
 		"!",
 		"end",
 	])
@@ -550,6 +570,46 @@ func test_running_config_switch_golden_with_users() -> void:
 func test_running_config_has_no_users_section_without_users() -> void:
 	var t := TopoBuilder.stick()
 	assert_str(CliFormatters.running_config(t.sim.get_device("R1"))).not_contains("username")
+
+
+func test_running_config_domain_name_follows_the_users() -> void:
+	var t := TopoBuilder.stick()
+	t.sim.set_user_secret("R1", "admin", "x")
+	t.sim.set_domain_name("R1", "lab.local")
+	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(6, 10)).is_equal([
+		"username admin secret 5 " + CliFormatters.secret_hash("x"), "!", "ip domain-name lab.local", "!",
+	])
+
+
+func test_running_config_vty_lines_in_runs_of_matching_settings() -> void:
+	var t := TopoBuilder.stick()
+	t.sim.set_vty_option("R1", 0, 15, VtyLine.Option.LOGIN_LOCAL, true)
+	t.sim.set_vty_option("R1", 0, 2, VtyLine.Option.TRANSPORT_SSH, true)
+	t.sim.set_vty_option("R1", 4, 4, VtyLine.Option.TRANSPORT_SSH, true)
+	assert_array(_lines(CliFormatters.running_config(t.sim.get_device("R1"))).slice(-13)).is_equal([
+		"line con 0",
+		"line vty 0 2",
+		" login local",
+		" transport input ssh",
+		"line vty 3",
+		" login local",
+		"line vty 4",
+		" login local",
+		" transport input ssh",
+		# Lines 5 to 15 match each other but never join 0-4's block, as on IOS.
+		"line vty 5 15",
+		" login local",
+		"!",
+		"end",
+	])
+
+
+func test_running_config_never_shows_the_rsa_key() -> void:
+	var t := TopoBuilder.stick()
+	t.sim.set_hostname("R1", "EDGE")
+	t.sim.set_domain_name("R1", "lab.local")
+	t.sim.generate_rsa_key("R1")
+	assert_str(CliFormatters.running_config(t.sim.get_device("R1"))).not_contains("crypto").not_contains("rsa")
 
 
 func test_secret_hash_looks_like_a_type_5_hash() -> void:

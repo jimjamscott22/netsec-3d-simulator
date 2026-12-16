@@ -656,6 +656,56 @@ func remove_user(device_id: String, username: String) -> ConfigResult:
 	return ConfigResult.success(true)
 
 
+## `ip domain-name <name>`; an empty `name` is `no ip domain-name`.
+func set_domain_name(device_id: String, name: String) -> ConfigResult:
+	var d: Device = _ios_device(device_id)
+	if d == null:
+		return _ios_device_failure(device_id)
+	if name.contains(" "):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if d.domain_name == name:
+		return ConfigResult.success(false)
+	d.domain_name = name
+	_emit_config_changed(d.id)
+	return ConfigResult.success(true)
+
+
+## `crypto key generate rsa`. As on IOS, the key is named
+## `<hostname>.<domain>`, so the device needs a hostname of its own and a domain
+## name first. Generating again keeps the key (changed = false).
+func generate_rsa_key(device_id: String) -> ConfigResult:
+	var d: Device = _ios_device(device_id)
+	if d == null:
+		return _ios_device_failure(device_id)
+	if d.hostname == d.factory_hostname():
+		return ConfigResult.failure(ConfigResult.Reason.DEFAULT_HOSTNAME)
+	if d.domain_name.is_empty():
+		return ConfigResult.failure(ConfigResult.Reason.NO_DOMAIN_NAME)
+	if d.has_rsa_key:
+		return ConfigResult.success(false)
+	d.has_rsa_key = true
+	_emit_config_changed(d.id)
+	return ConfigResult.success(true)
+
+
+## `transport input ssh` and `login local` under `line vty <first> <last>`
+## (and their `no` forms, with `on` false).
+func set_vty_option(device_id: String, first: int, last: int, option: VtyLine.Option, on: bool) -> ConfigResult:
+	var d: Device = _ios_device(device_id)
+	if d == null:
+		return _ios_device_failure(device_id)
+	if first < 0 or last < first or last >= d.vty_lines.size():
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	var changed: bool = false
+	for n in range(first, last + 1):
+		if d.vty_lines[n].get_option(option) != on:
+			d.vty_lines[n].set_option(option, on)
+			changed = true
+	if changed:
+		_emit_config_changed(d.id)
+	return ConfigResult.success(changed)
+
+
 ## The router or switch `device_id` names, or null (see _ios_device_failure).
 func _ios_device(device_id: String) -> Device:
 	var d: Device = get_device(device_id)

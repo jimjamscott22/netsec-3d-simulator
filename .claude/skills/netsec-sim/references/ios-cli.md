@@ -17,7 +17,7 @@ enum CliMode { USER_EXEC, PRIV_EXEC, GLOBAL_CONFIG, INTERFACE_CONFIG, VLAN_CONFI
 | GLOBAL_CONFIG | `R1(config)#` | `configure terminal` | `exit` / `end` → PRIV_EXEC |
 | INTERFACE_CONFIG | `R1(config-if)#` (`R1(config-subif)#` for a subinterface) | `interface <name>` | `exit` → GLOBAL_CONFIG, `end` → PRIV_EXEC |
 | VLAN_CONFIG | `S1(config-vlan)#` | `vlan <id>` (switches only) | same as above |
-| LINE_CONFIG | `R1(config-line)#` | `line vty 0 4`, `line console 0` | same as above |
+| LINE_CONFIG | `R1(config-line)#` | `line vty <first> <last>` (`line console 0` is not implemented) | same as above |
 
 - The prompt uses the device's **current** hostname, so it updates immediately after `hostname`.
 - `end` from any config mode goes to PRIV_EXEC. Ctrl+Z in the terminal UI maps to `end`.
@@ -276,6 +276,32 @@ Done so far (task 4.1), on routers and switches, in GLOBAL_CONFIG:
 - Secrets are one word. They are stored as typed, for the sim to check, and only
   ever shown hashed (`CliFormatters.secret_hash`).
 
+Task 4.2 adds the rest of the SSH setup, on routers and switches:
+
+- `ip domain-name <word>` (GLOBAL_CONFIG, `NetworkSim.set_domain_name`);
+  `no ip domain-name` clears it. Because switches now have an `ip` keyword, a
+  switch port's `ip address` is rejected at `address`, as on a Catalyst.
+- `crypto key generate rsa` (`NetworkSim.generate_rsa_key`) needs a hostname
+  other than the factory one (`Router`/`Switch`) and a domain name, checked in
+  that order, printing `% Please define a hostname other than Router.` or
+  `% Please define a domain-name first.` On success it prints, without asking
+  for a modulus:
+
+  ```
+  The name for the keys will be: R1.lab.local
+  % The key modulus size is 1024 bits
+  % Generating 1024 bit RSA keys, keys will be non-exportable...
+  [OK]
+  ```
+
+  Running it again prints the same and keeps the key. The key never appears in
+  `show running-config`.
+- `line vty <first> <last>` enters LINE_CONFIG for lines 0-15
+  (`context_line()` is `vty <first> <last>`). There, `transport input ssh` and
+  `login local`, and their `no` forms, set those lines
+  (`NetworkSim.set_vty_option`, `VtyLine.Option`). Every router and switch has
+  16 vty lines.
+
 ### M5 — NAT and ACLs (post-v1)
 
 `ip nat inside` / `ip nat outside` (INTERFACE_CONFIG),
@@ -317,8 +343,13 @@ emit `config_changed`.
   access` on a default port doesn't show); `switchport trunk allowed vlan` (when
   limited) and `switchport mode trunk` for a trunk; `shutdown` when shut. Local
   users follow the enable secret, one `username <name> secret 5 <hash>` line
-  each in the order they were added, then `!` (task 4.1). Domain name, vty
-  lines, NAT and ACL sections arrive with their M4/M5 commands.
+  each in the order they were added, then `!` (task 4.1), then
+  `ip domain-name <name>` and `!` when set. Before `end`, every router and
+  switch prints `line con 0` and its vty lines in runs of identical settings
+  (`line vty 0 4`, or `line vty 3` for one line), each followed by ` login local`
+  and ` transport input ssh` when set, then `!`. A run never crosses from line 4
+  to 5, so the default is `line vty 0 4` and `line vty 5 15` (task 4.2). NAT
+  and ACL sections arrive with their M5 commands.
 
 ## Ping (M1)
 

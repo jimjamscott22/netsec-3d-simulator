@@ -12,6 +12,10 @@ enum Reason {
 	INVALID_VALUE,
 	## The scenario locked this host's addressing.
 	LOCKED,
+	## `crypto key generate rsa` on a device still named "Router" or "Switch".
+	DEFAULT_HOSTNAME,
+	## `crypto key generate rsa` before `ip domain-name`.
+	NO_DOMAIN_NAME,
 }
 
 var ok: bool = false

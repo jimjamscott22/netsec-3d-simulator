@@ -96,7 +96,10 @@ Settings on the main menu) is done.
 Every R1 task left needs the owner (Pages, Firefox/Windows, hardware fps,
 playtests, the v1.0.0 tag), so work moved on to M4: `enable secret` and
 `username … secret` (`NetworkSim.set_enable_secret`, `set_user_secret`,
-`remove_user`, task 4.1) are done.
+`remove_user`, task 4.1) are done, as is the rest of the SSH setup
+(`ip domain-name`, `crypto key generate rsa`, `line vty`, `transport input ssh`,
+`login local`; `VtyLine`, `NetworkSim.set_domain_name`, `generate_rsa_key`,
+`set_vty_option`, task 4.2).
 
 ## Source of truth (read before working)
 
