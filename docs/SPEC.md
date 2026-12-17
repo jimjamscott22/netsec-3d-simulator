@@ -369,8 +369,9 @@ returns errors with JSON paths before any state is built.
 | 2 | `m2_log_triage` | Who Knocked? | Reading auth/web logs, spotting brute force, incident reporting | Logs, log viewer, report form, threat map |
 | 3 | `m3_web_patch` | Patch Tuesday | SQL injection and reflected XSS, and how to fix them | Server files, code editor, simulated HTTP |
 
-After v1: `m4_remote_access` (SSH + static routes) and `m5_nat_acl`
-(static NAT + ACLs). Their CLI commands are already listed in `ios-cli.md`.
+After v1: `m4_remote_access` ("Remote Hands": static routes between two
+routers, then SSH to the far one; task 4.5) and `m5_nat_acl` (static NAT +
+ACLs). Their CLI commands are already listed in `ios-cli.md`.
 
 ### 7.2 Mission flow
 
@@ -403,7 +404,7 @@ After v1: `m4_remote_access` (SSH + static routes) and `m5_nat_acl`
 | `vuln_patched` | `device`, `vuln` | The vuln's patch region matches one of its `accept` patterns (SPEC §7.5) | M3 |
 | `exploit_test` | `from`, `device`, `vuln`, `expect` (`vulnerable` \| `patched`) | Matches log entries with this `from`, `device` (the server that answered) and `vuln`. `vulnerable`: one such entry got the vulnerable response. `patched`: the vuln is patched now, and the latest such entry got the patched response **and** has the vuln's current `patch_rev` (so evidence from before the latest save doesn't count) | M3 |
 | `no_ping` | `from`, `to_ip`, `expect_reason` | Ping fails with exactly that reason | M5 |
-| `ssh` | `from`, `to_ip`, `user` | SSH preconditions + L3 reachability (`NetworkSim.ssh_check`); a failure names the missing precondition in `ssh_reason` and `detail` | M4 |
+| `ssh` | `from`, `to_ip`, `user`, optional `to_device` | SSH preconditions + L3 reachability (`NetworkSim.ssh_check`); a failure names the missing precondition in `ssh_reason` and `detail` | M4 |
 
 **Teaching missions check the intended config, not just the outcome.**
 Each round of review found another way to make a lone `ping` objective pass

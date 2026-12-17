@@ -31,6 +31,12 @@ const RETRY_BUTTON: String = "Retry"
 const MENU_BUTTON: String = "Main menu"
 const FAILED_NOTE: String = "You ran out of attempts, so this ticket cannot be resolved. Here is what the answers were and where the evidence was."
 const REPORT_HEIGHT: float = 220.0
+## The report block gives up height, down to this, so the whole card (and its
+## Continue button) fits on a 1280x720 screen, the smallest the game supports.
+const MIN_REPORT_HEIGHT: float = 100.0
+const SCREEN_HEIGHT: float = 720.0
+## Room kept free above and below the card.
+const SCREEN_MARGIN: float = 8.0
 ## How the debrief names a vuln `kind`; an unknown kind is shown as it is.
 const KIND_NAMES: Dictionary[String, String] = {
 	"sqli": "SQL injection",
@@ -58,6 +64,7 @@ var _heading: Label
 var _results: Label
 var _body: Label
 var _report_scroll: ScrollContainer
+var _panel: PanelContainer
 var _report: Label
 var _links: HFlowContainer
 var _code_font: SystemFont
@@ -322,6 +329,27 @@ func button_text() -> String:
 # --- internals ------------------------------------------------------------------
 
 
+## Shrinks the report block when the card would be taller than the screen.
+## Measured once on opening, then again from `resized` once the link row has
+## wrapped to its real width.
+func _fit_report() -> void:
+	_report_scroll.custom_minimum_size.y = REPORT_HEIGHT
+	_shrink_report(_panel.get_combined_minimum_size().y)
+
+
+func _on_panel_resized() -> void:
+	_shrink_report(_panel.size.y)
+
+
+func _shrink_report(card_height: float) -> void:
+	if _report_scroll == null or not _report_scroll.visible:
+		return
+	var overflow: float = card_height - (SCREEN_HEIGHT - 2.0 * SCREEN_MARGIN)
+	if overflow > 0.0:
+		var height: float = _report_scroll.custom_minimum_size.y
+		_report_scroll.custom_minimum_size.y = maxf(MIN_REPORT_HEIGHT, height - overflow)
+
+
 func _set_report(text: String) -> void:
 	_report.text = text
 	_report_scroll.visible = not text.is_empty()
@@ -366,6 +394,7 @@ func _choose(retry: bool) -> void:
 
 func _open(kind_: Kind) -> void:
 	_kind = kind_
+	_fit_report()
 	show()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_button.grab_focus.call_deferred()
@@ -385,7 +414,9 @@ func _build() -> void:
 	shade.add_child(center)
 
 	var panel := PanelContainer.new()
+	_panel = panel
 	panel.custom_minimum_size.x = WIDTH
+	panel.resized.connect(_on_panel_resized)
 	var style := StyleBoxFlat.new()
 	style.bg_color = PAPER
 	style.set_content_margin_all(24.0)

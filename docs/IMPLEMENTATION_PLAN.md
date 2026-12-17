@@ -807,6 +807,20 @@ web demo.
     `ScenarioView.hints()` now gives reason names.
 - [ ] **4.5** A second router model if the mission needs two routed
   segments; scenario + smoke test + playtest.
+  - No new model: R2 is a second `router_2port` in rack B, with PC-B cabled
+    straight to it. `scenarios/m4_remote_access.json` ("Remote Hands"): static
+    routes both ways between 192.168.10.0/24 and 172.16.20.0/24 over a /30,
+    then SSH to R2 as BRANCH for netadmin. Objectives `ping` (`to_device` PC-B,
+    `via` R2), `config` (R2's hostname) and `ssh`; hints for `NO_ROUTE` and
+    each SSH reason. Hosts and cables are locked and there are no spare cables;
+    shortcut tests in `tests/scenario/test_m4_remote_access.gd`.
+  - Checklist `docs/playtest/m4_remote_access.md` and a first scripted run
+    (`docs/playtest/results/m4_remote_access/PLAYTEST.md`). It fixed the HUD
+    repeating the SSH address and the mission card running off a 720p screen
+    (M3's debrief too): the card now shrinks its report block to fit, checked
+    for every mission by `test_every_briefing_and_debrief_fits_a_720p_screen`.
+  - Stays unticked until a human does the new-player run and the lowest-spec
+    performance check, like 1.33, 2.12 and 3.10.
 
 ## M5 — NAT and ACLs (post-v1)
 
@@ -846,6 +860,12 @@ Ideas that are out of scope until a milestone pulls them in:
   pulled, a route removed); IOS would drop it once the TCP session times out.
   Sessions also don't take vty lines, so more than five at once still work
   (found in task 4.4).
+- `show` commands in user EXEC: IOS allows `show ip interface brief`,
+  `show ip route` and others at `R2>`, but here `show` needs privileged mode,
+  so over SSH to a router with no enable secret no `show` works (found in the
+  M4 playtest).
+- The main menu fits four missions at 1280×720; a fifth row would push Quit off
+  the screen, so the mission list will need to scroll (found in the M4 playtest).
 - `no vlan <id>`, `no hostname`, `no interface <subif>` and other `no` forms
   not needed by `m1_vlan_ping`.
 - More missions: DHCP starvation, ARP spoofing, firewall rules, phishing.

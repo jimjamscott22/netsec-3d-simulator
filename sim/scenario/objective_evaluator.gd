@@ -163,12 +163,19 @@ func _evaluate_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void
 	s.passed = true
 
 
-## Passes while `user` could log in over SSH (the password aside). Otherwise it
+## Passes while `user` could log in over SSH (the password aside), on
+## `to_device` when the objective names one. Otherwise it
 ## names the first missing precondition: an unreachable target reports the ping's
 ## reason and hint, like a `ping` objective; a missing piece of SSH setup says
 ## which piece on which device.
 func _evaluate_ssh(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:
 	var r: SshResult = sim.ssh_check(obj["from"], obj["to_ip"], obj["user"])
+	# With `to_device`, only that device's SSH counts: another device answering
+	# for `to_ip` (a /32 on the near router, say) is named, not judged.
+	var to_device: String = obj.get("to_device", "")
+	if not to_device.is_empty() and not r.target_id.is_empty() and r.target_id != to_device:
+		s.detail = "reached, but %s answered, not %s" % [r.target_id, to_device]
+		return
 	s.passed = r.ok
 	if r.ok:
 		return

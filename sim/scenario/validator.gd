@@ -43,7 +43,7 @@ const OBJECTIVE_PARAMS: Dictionary = {
 	"report": ["field", "equals"],
 	"vuln_patched": ["device", "vuln"],
 	"exploit_test": ["from", "device", "vuln", "expect"],
-	"ssh": ["from", "to_ip", "user"],
+	"ssh": ["from", "to_ip", "user", "to_device"],
 }
 const FUTURE_OBJECTIVES: Dictionary = {"no_ping": "M5"}
 const EXPLOIT_EXPECTS: Array[String] = ["vulnerable", "patched"]
@@ -1220,6 +1220,9 @@ func _check_ssh_objective(obj: Dictionary, path: String) -> void:
 		var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.IPV4, obj["to_ip"])
 		if not bad.is_empty():
 			_err(_key(path, "to_ip"), "must " + bad)
+	var to_device: String = _device_ref(obj, "to_device", path, false)
+	if not to_device.is_empty() and not _devices[to_device]["type"] in ["router", "switch"]:
+		_err(_key(path, "to_device"), "must be a router or switch: only they run SSH")
 	if _need(obj, "user", path):
 		var bad_user: String = ScenarioFields.check_value(ScenarioFields.Kind.NAME, obj["user"])
 		if not bad_user.is_empty():

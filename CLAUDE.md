@@ -104,6 +104,12 @@ playtests, the v1.0.0 tag), so work moved on to M4: `enable secret` and
 `CliFormatters.ip_route`, task 4.3), and the SSH client with the `ssh`
 objective (`SshResult`, `NetworkSim.ssh_check`/`ssh_login`, `ssh -l` on IOS and
 the PC shell with the far end's CLI nested in the terminal, task 4.4).
+The M4 mission (`scenarios/m4_remote_access.json`, "Remote Hands": a second
+`router_2port` in rack B, static routes both ways, SSH to R2 as BRANCH) and its
+playtest checklist (`docs/playtest/m4_remote_access.md`) with a first scripted
+run are done (task 4.5); like 3.10 it stays unticked until a human does the
+new-player run and the lowest-spec performance check. The mission card now
+shrinks its report block so every card fits a 1280×720 screen.
 
 ## Source of truth (read before working)
 

@@ -43,6 +43,7 @@ worst average fps of the room views, and the worst p99 frame time.
 | m1_vlan_ping | | | | |
 | m2_log_triage | | | | |
 | m3_web_patch | | | | |
+| m4_remote_access | | | | |
 
 ## Change made in this pass
 
@@ -60,6 +61,23 @@ no visible difference. With software rendering at 1280×720:
 
 Most of a session is spent in these screens, so on a weak GPU this saves the
 most power and heat.
+
+## M4 (December 16, 2026)
+
+`m4_remote_access` (task 4.5) adds a second router in rack B and a second PC,
+so its whole-room views are the heaviest yet: 174 draw calls and 13,300
+triangles, still far inside the budget. Its heaviest screen is the terminal,
+already measured under M1, so it has room views only. Same machine as below,
+1280×720:
+
+| Mission | View | Avg ms | Avg fps | p99 ms | Draw calls | Triangles | Objects | Video MB | RAM MB |
+|---|---|---|---|---|---|---|---|---|---|
+| m4_remote_access | spawn, racks | 24.5 | 41 | 28.2 | 98 | 5742 | 232 | 56 | 514 |
+| m4_remote_access | spawn, desks | 22.8 | 44 | 27.5 | 50 | 3320 | 184 | 56 | 514 |
+| m4_remote_access | spawn, east | 26.3 | 38 | 30.9 | 69 | 7586 | 203 | 56 | 514 |
+| m4_remote_access | east wall, whole room | 29.9 | 34 | 37.1 | 174 | 13300 | 308 | 56 | 514 |
+| m4_remote_access | west wall, whole room | 28.0 | 36 | 32.6 | 174 | 13300 | 308 | 56 | 514 |
+| m4_remote_access | at rack A | 22.7 | 44 | 26.1 | 13 | 1010 | 147 | 56 | 514 |
 
 ## Software-renderer baseline
 
