@@ -836,7 +836,8 @@ web demo.
     `show access-lists`; ACL lines in `show running-config`;
     `DeviceView.acls()` and each interface's `acl_in`/`acl_out`.
   - The resolver checks the inbound list on arrival and the outbound list
-    after the route lookup (a router's own packets skip its outbound lists);
+    after the route lookup and once L2 delivery would succeed, so link and VLAN
+    faults are reported first (a router's own packets skip its outbound lists);
     the reply is now sourced from the pinged address, so a router answering
     for another of its interfaces is filtered by that address.
   - No scenario `acls` config yet: `m5_nat_acl` (5.5) adds it if a mission

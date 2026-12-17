@@ -230,6 +230,20 @@ func test_a_link_fault_is_reported_before_the_acl() -> void:
 	_assert_fail(t.sim.ping("PC-A", "192.168.20.10"), R.ADMIN_DOWN, "PC-A")
 
 
+func test_a_vlan_fault_past_the_router_is_reported_before_its_outbound_acl() -> void:
+	# The trunk no longer carries VLAN 20, so the frame out of .20 can't reach
+	# PC-B. That fault comes before the deny-all outbound list in the hint order.
+	var t := TopoBuilder.stick()
+	var allowed: Array[int] = [10]
+	t.trunk("S1:GigabitEthernet0/1", allowed)
+	_acl(t, 1, false, "0.0.0.0", "255.255.255.255")
+	_group(t, SUB20, OUT, 1)
+	_assert_fail(t.sim.ping("PC-A", "192.168.20.10"), R.VLAN_MISMATCH, "R1")
+	# With the trunk fixed, the list is what stops it.
+	t.trunk("S1:GigabitEthernet0/1")
+	_assert_fail(t.sim.ping("PC-A", "192.168.20.10"), R.ACL_DENIED, "R1")
+
+
 func test_device_view_shows_lists_and_access_groups() -> void:
 	var t := TopoBuilder.stick()
 	_acl(t, 5, false, "192.168.10.0", "0.0.0.255")

@@ -49,7 +49,8 @@ static func ping(net: NetworkSim, src_id: String, dst_ip: String) -> PingResult:
 ## `src` is the packet's source address for ACL checks; -1 means the start's
 ## own egress address. A router runs the pipeline of SPEC §6 on each packet it
 ## forwards: inbound ACL on arrival, route lookup, outbound ACL. Its own
-## packets skip its outbound ACL, as on IOS.
+## packets skip its outbound ACL, as on IOS. The outbound list is checked after
+## the L2 delivery succeeds, so link and VLAN faults are reported first.
 static func _walk(net: NetworkSim, start: Device, dst: int, src: int = -1) -> Walk:
 	var w := Walk.new()
 	w.hops.append(start.id)
@@ -93,11 +94,13 @@ static func _walk(net: NetworkSim, start: Device, dst: int, src: int = -1) -> Wa
 			var l1: PingResult.FailReason = _egress_l1(net, egress)
 			if l1 != _NONE:
 				return w.failed(l1, cur.id)
-			if not first and not _acl_permits(cur as Router, egress.acl_out, _packet_src(w, src)):
-				return w.failed(PingResult.FailReason.ACL_DENIED, cur.id)
 		var delivery: Dictionary = _deliver(net, cur, egress, next_hop)
 		if delivery["reason"] != _NONE:
 			return w.failed(delivery["reason"], cur.id)
+		# The outbound list is checked once the frame could get through, so an
+		# L1 or VLAN fault on the way is reported first (SPEC §6.2, hint order).
+		if cur is Router and not first and not _acl_permits(cur as Router, egress.acl_out, _packet_src(w, src)):
+			return w.failed(PingResult.FailReason.ACL_DENIED, cur.id)
 		var ingress: Interface = delivery["owner"]
 		cur = net.get_device(ingress.device_id)
 		w.hops.append(cur.id)
