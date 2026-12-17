@@ -57,6 +57,15 @@ func test_vlan_id_range() -> void:
 		assert_bool(CliArg.parse(CliArg.Type.VLAN_ID, _w(bad)).ok).is_false()
 
 
+func test_standard_acl_number_range() -> void:
+	assert_int(CliArg.arity(CliArg.Type.ACL_STD)).is_equal(1)
+	assert_str(CliArg.placeholder(CliArg.Type.ACL_STD)).is_equal("<1-99>")
+	assert_int(CliArg.parse(CliArg.Type.ACL_STD, _w("1")).value).is_equal(1)
+	assert_int(CliArg.parse(CliArg.Type.ACL_STD, _w("99")).value).is_equal(99)
+	for bad: String in ["0", "100", "199", "-1", "ten", "01"]:
+		assert_bool(CliArg.parse(CliArg.Type.ACL_STD, _w(bad)).ok).override_failure_message(bad).is_false()
+
+
 func test_word_keeps_case() -> void:
 	var r: CliArgResult = CliArg.parse(CliArg.Type.WORD, _w("Core-SW1"))
 	assert_bool(r.ok).is_true()

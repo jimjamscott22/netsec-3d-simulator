@@ -225,3 +225,65 @@ func test_tab_completes_show_keywords() -> void:
 	assert_str(_r.complete("show ip int")).is_equal("show ip interface ")
 	assert_str(_s.complete("show vl")).is_equal("show vlan ")
 	assert_str(_r.complete("show vl")).is_equal("show vl")
+
+
+# --- show access-lists and ACLs in the running config (task 5.1) --------------------
+
+
+func _acls() -> void:
+	_all(_r, [
+		"configure terminal",
+		"access-list 10 deny 192.168.10.0 0.0.0.255",
+		"access-list 10 permit any",
+		"access-list 2 permit host 192.168.20.10",
+		"interface g0/0.10", "ip access-group 10 in",
+		"interface g0/0.20", "ip access-group 2 out", "ip access-group 10 in",
+		"end",
+	])
+
+
+func test_show_access_lists_golden() -> void:
+	_acls()
+	for line: String in ["show access-lists", "sh access-l", "sh acc"]:
+		var res: CliResult = _r.submit(line)
+		assert_bool(res.ok).override_failure_message(line).is_true()
+		assert_str(res.output).override_failure_message(line).is_equal("\n".join(PackedStringArray([
+			"Standard IP access list 2",
+			"    10 permit 192.168.20.10",
+			"Standard IP access list 10",
+			"    10 deny   192.168.10.0, wildcard bits 0.0.0.255",
+			"    20 permit any",
+		])))
+
+
+func test_show_access_lists_with_none_is_empty() -> void:
+	var res: CliResult = _r.submit("show access-lists")
+	assert_bool(res.ok).is_true()
+	assert_str(res.output).is_empty()
+
+
+func test_running_config_lists_acls_and_access_groups() -> void:
+	_acls()
+	var run: String = CliFormatters.running_config(_t.sim.get_device("R1"))
+	assert_str(run).contains("\n".join(PackedStringArray([
+		"interface GigabitEthernet0/0.10",
+		" encapsulation dot1Q 10",
+		" ip address 192.168.10.1 255.255.255.0",
+		" ip access-group 10 in",
+		"!",
+		"interface GigabitEthernet0/0.20",
+		" encapsulation dot1Q 20",
+		" ip address 192.168.20.1 255.255.255.0",
+		" ip access-group 10 in",
+		" ip access-group 2 out",
+		"!",
+		"interface GigabitEthernet0/1",
+		" no ip address",
+		" shutdown",
+		"!",
+		"access-list 2 permit 192.168.20.10",
+		"access-list 10 deny   192.168.10.0 0.0.0.255",
+		"access-list 10 permit any",
+		"!",
+		"line con 0",
+	])))

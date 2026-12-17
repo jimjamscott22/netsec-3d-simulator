@@ -11,6 +11,7 @@ var _gateway: String = ""
 var _locked: bool = false
 var _vlans: Dictionary = {}
 var _static_routes: Array = []
+var _acls: Dictionary = {}
 var _services: Array[Dictionary] = []
 
 
@@ -34,6 +35,8 @@ func _init(d: Device, oper: Dictionary[String, bool]) -> void:
 			"trunk_allowed": i.trunk_allowed.duplicate(),
 			"parent": i.parent,
 			"dot1q_vlan": i.dot1q_vlan,
+			"acl_in": i.acl_in,
+			"acl_out": i.acl_out,
 		}
 	if d is Host:
 		_gateway = (d as Host).gateway
@@ -51,6 +54,12 @@ func _init(d: Device, oper: Dictionary[String, bool]) -> void:
 		_vlans = (d as Switch).vlans.duplicate()
 	if d is Router:
 		_static_routes = (d as Router).static_routes.duplicate(true)
+		var acls: Dictionary = (d as Router).acls
+		for number: int in acls:
+			var entries: Array[Dictionary] = []
+			for e: AclEntry in acls[number]:
+				entries.append({"permit": e.permit, "address": e.address, "wildcard": e.wildcard})
+			_acls[number] = entries
 
 
 func hostname() -> String:
@@ -87,6 +96,12 @@ func vlans() -> Dictionary:
 
 func static_routes() -> Array:
 	return _static_routes.duplicate(true)
+
+
+## A router's standard ACLs: list number -> entries in order, each
+## `{permit: bool, address: String, wildcard: String}`. Empty for other devices.
+func acls() -> Dictionary:
+	return _acls.duplicate(true)
 
 
 ## A server's services, each `{id: String, port: int, root: String}`, in

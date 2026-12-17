@@ -110,6 +110,10 @@ playtest checklist (`docs/playtest/m4_remote_access.md`) with a first scripted
 run are done (task 4.5); like 3.10 it stays unticked until a human does the
 new-player run and the lowest-spec performance check. The mission card now
 shrinks its report block so every card fits a 1280×720 screen.
+M5 is under way: standard ACLs (`AclEntry`, `access-list`, `ip access-group`,
+`show access-lists`; `NetworkSim.add_acl_entry`/`remove_acl`/
+`set_access_group`, `ACL_DENIED` in the resolver's router pipeline, task 5.1)
+are done.
 
 ## Source of truth (read before working)
 

@@ -30,6 +30,7 @@ const ARG_TYPES: Dictionary = {
 	"<vlan-id>": CliArg.Type.VLAN_ID,
 	"<word>": CliArg.Type.WORD,
 	"<line-range>": CliArg.Type.LINE_RANGE,
+	"<acl-std>": CliArg.Type.ACL_STD,
 }
 
 enum _Hit { NONE, ONE, AMBIGUOUS }

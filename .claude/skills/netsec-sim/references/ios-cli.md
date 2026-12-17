@@ -387,6 +387,54 @@ Over SSH, `enable` on a device without an `enable secret` prints
 `ip access-group <1-99> {in|out}`, `show ip nat translations`,
 `show access-lists`.
 
+**Standard ACLs (task 5.1, routers only; a switch rejects them at the first
+word with the `^` marker).**
+
+- `access-list <1-99> {permit|deny} any`, `... host <ipv4>`, `... <ipv4>` (a
+  host) and `... <ipv4> <wildcard>` (GLOBAL_CONFIG,
+  `NetworkSim.add_acl_entry`). Entries append to the list in the order typed;
+  an entry the list already has changes nothing. The address is stored with
+  its wildcard bits cleared (`permit 172.16.4.9 0.0.255.255` reads back as
+  `172.16.0.0`). Any dotted quad is a wildcard, contiguous or not. A number
+  outside 1-99 is rejected at the number, a bad address at the address;
+  `access-list 10`, `access-list 10 permit` and `... host` are
+  `% Incomplete command.`
+- `no access-list <n>` deletes the whole list (`NetworkSim.remove_acl`). As on
+  IOS, `no access-list <n> permit ...` deletes the whole list too, not one
+  entry. Deleting a list that doesn't exist is silent. Interfaces keep their
+  `ip access-group`.
+- `ip access-group <1-99> {in|out}` (INTERFACE_CONFIG, physical interfaces and
+  subinterfaces; `NetworkSim.set_access_group`): one list per direction, a new
+  one replaces the old. The list need not exist; until it does it permits
+  everything. `no ip access-group <n> {in|out}` clears that direction whatever
+  the number.
+- `show access-lists` (PRIV_EXEC, `CliFormatters.access_lists`): each list,
+  lowest number first, with sequence numbers 10, 20, ...; nothing at all when
+  there are no lists. Match counts are not shown.
+
+  ```
+  Standard IP access list 10
+      10 deny   192.168.10.0, wildcard bits 0.0.0.255
+      20 permit 192.168.20.10
+      30 permit any
+  ```
+
+- In `show running-config`, ` ip access-group <n> in` then `... out` follow an
+  interface's `ip address` line, and the lists follow the static routes, one
+  `access-list <n> <entry>` line each (`deny` padded to `deny  `, as IOS
+  prints it: `access-list 10 deny   192.168.10.0 0.0.0.255`,
+  `access-list 10 permit any`, `access-list 2 permit 192.168.20.10`), then `!`.
+
+Filtering (`Resolver`): a router checks the inbound list of the interface a
+packet arrives on (also for packets to the router itself), then routes, then
+checks the outbound list of the egress interface; its own packets skip its
+outbound lists. Standard lists match the source address only; the first
+matching entry decides and a list with entries ends in an implicit deny. A
+list on a physical port doesn't filter its subinterfaces. The reply runs the
+same checks, sourced from the address that was pinged. A drop fails the ping
+with `ACL_DENIED` at that router; an L1 or VLAN fault on the way is reported
+first.
+
 ## Show commands (M1)
 
 `show running-config`, `show ip interface brief` (routers and switches) and
@@ -425,8 +473,9 @@ emit `config_changed`.
   switch prints `line con 0` and its vty lines in runs of identical settings
   (`line vty 0 4`, or `line vty 3` for one line), each followed by ` login local`
   and ` transport input ssh` when set, then `!`. A run never crosses from line 4
-  to 5, so the default is `line vty 0 4` and `line vty 5 15` (task 4.2). NAT
-  and ACL sections arrive with their M5 commands.
+  to 5, so the default is `line vty 0 4` and `line vty 5 15` (task 4.2). ACLs
+  and `ip access-group` are described under M5 below (task 5.1); the NAT
+  section arrives with its commands.
 
 ## Ping (M1)
 
