@@ -21,6 +21,8 @@ var dot1q_vlan: int = 0
 ## `ip access-group <n> in|out` (routers); 0 when no list is applied.
 var acl_in: int = 0
 var acl_out: int = 0
+## `ip nat inside|outside` (routers, task 5.2).
+var nat_role: NatRule.Role = NatRule.Role.NONE
 
 
 func _init(p_device_id: String, p_name: String, p_admin_up: bool) -> void:

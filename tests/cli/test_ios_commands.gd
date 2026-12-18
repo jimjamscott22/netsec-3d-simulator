@@ -835,3 +835,111 @@ func test_an_acl_typed_at_the_cli_blocks_the_ping() -> void:
 	assert_str(PingResult.reason_name(r.fail_reason)).is_equal("ACL_DENIED")
 	_all(_r, ["no ip access-group 1 out"])
 	assert_bool(_t.sim.ping("PC-A", "192.168.20.10").success).is_true()
+
+
+# --- static NAT (task 5.2) --------------------------------------------------------
+
+
+func _nat_texts() -> Array:
+	return _router().nat_rules.map(func(r: NatRule) -> String: return r.config_text())
+
+
+func test_ip_nat_inside_source_static_and_abbreviations() -> void:
+	_config(_r, [
+		"ip nat inside source static 192.168.10.10 203.0.113.10",
+		"ip nat in so st 192.168.10.11 203.0.113.11",
+		"ip nat inside source static 192.168.10.10 203.0.113.10",
+	])
+	assert_array(_nat_texts()).is_equal([
+		"ip nat inside source static 192.168.10.10 203.0.113.10",
+		"ip nat inside source static 192.168.10.11 203.0.113.11",
+	])
+	assert_int(_configs).is_equal(2)
+
+
+func test_ip_nat_static_errors() -> void:
+	_config(_r, ["ip nat inside source static 192.168.10.10 203.0.113.10"])
+	var res: CliResult = _r.submit("ip nat inside source static 192.168.10.10 203.0.113.99")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal("% 192.168.10.10 already mapped (192.168.10.10 -> 203.0.113.10)")
+	res = _r.submit("ip nat inside source static 192.168.10.99 203.0.113.10")
+	assert_str(res.output).is_equal("% similar static entry (192.168.10.10 -> 203.0.113.10) already exists")
+	for line: String in ["ip nat inside source static", "ip nat inside source static 192.168.10.12", "ip nat inside source", "ip nat"]:
+		res = _r.submit(line)
+		assert_bool(res.ok).override_failure_message(line).is_false()
+		assert_str(res.output).override_failure_message(line).is_equal(INCOMPLETE)
+	res = _r.submit("ip nat inside source static 192.168.10 203.0.113.12")
+	assert_str(res.output).is_equal(_caret(_r, "ip nat inside source static ".length()))
+	assert_str(_r.submit("ip nat outside source static 1.1.1.1 2.2.2.2").output).is_equal(_caret(_r, "ip nat ".length()))
+	assert_int(_router().nat_rules.size()).is_equal(1)
+	assert_int(_configs).is_equal(1)
+
+
+func test_no_ip_nat_inside_source_static() -> void:
+	_config(_r, ["ip nat inside source static 192.168.10.10 203.0.113.10"])
+	var res: CliResult = _r.submit("no ip nat inside source static 192.168.10.10 203.0.113.11")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal("% Translation not found")
+	_all(_r, ["no ip nat in so st 192.168.10.10 203.0.113.10"])
+	assert_bool(_router().nat_rules.is_empty()).is_true()
+	assert_str(_r.submit("no ip nat inside source static").output).is_equal(INCOMPLETE)
+
+
+func test_ip_nat_inside_and_outside_on_interfaces() -> void:
+	_config(_r, ["interface g0/0", "ip nat inside", "exit", "interface g0/1", "ip nat out", "exit", "interface g0/0.10", "ip n i"])
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/0").nat_role).is_equal(NatRule.Role.INSIDE)
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/1").nat_role).is_equal(NatRule.Role.OUTSIDE)
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/0.10").nat_role).is_equal(NatRule.Role.INSIDE)
+	# `no ip nat outside` on an inside port leaves it alone; the matching `no` clears it.
+	_all(_r, ["no ip nat outside"])
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/0.10").nat_role).is_equal(NatRule.Role.INSIDE)
+	_all(_r, ["no ip nat inside"])
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/0.10").nat_role).is_equal(NatRule.Role.NONE)
+	# A new role replaces the old one.
+	_all(_r, ["interface g0/0", "ip nat outside"])
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/0").nat_role).is_equal(NatRule.Role.OUTSIDE)
+	# Five role changes, plus creating the subinterface.
+	assert_int(_configs).is_equal(6)
+	assert_str(_r.submit("ip nat").output).is_equal(INCOMPLETE)
+	assert_str(_r.submit("ip nat sideways").output).is_equal(_caret(_r, "ip nat ".length()))
+
+
+func test_nat_is_router_only() -> void:
+	_config(_s, [])
+	assert_str(_s.submit("ip nat inside source static 1.1.1.1 2.2.2.2").output).is_equal(_caret(_s, "ip ".length()))
+	_all(_s, ["interface fa0/1"])
+	assert_bool(_s.submit("ip nat inside").ok).is_false()
+	_all(_s, ["end"])
+	assert_bool(_s.submit("show ip nat translations").ok).is_false()
+
+
+func test_help_for_nat() -> void:
+	_config(_r)
+	assert_str(_r.help("ip ")).contains("nat").contains("NAT configuration commands")
+	assert_str(_r.help("ip nat ")).contains("inside").contains("Inside address translation")
+	assert_str(_r.help("ip nat inside source ")).contains("static").contains("Specify static local->global mapping")
+	assert_str(_r.help("ip nat inside source static ")).contains("A.B.C.D").contains("Inside local IP address")
+	assert_str(_r.help("ip nat inside source static 192.168.10.10 ")).contains("Inside global IP address")
+	_all(_r, ["interface g0/0"])
+	assert_str(_r.help("ip nat ")).contains("inside").contains("outside").contains("Outside interface for address translation")
+	_all(_r, ["end"])
+	assert_str(_r.help("show ip ")).contains("nat")
+	assert_str(_r.help("show ip nat ")).contains("translations").contains("Translation entries")
+
+
+func test_nat_typed_at_the_cli_lets_the_outside_answer() -> void:
+	_t.add("pc", "EXT")
+	_t.cable("EXT:Ethernet0", "R1:GigabitEthernet0/1")
+	_t.set_host("EXT", "203.0.113.50", "255.255.255.0")
+	_t.set_host("PC-A", "192.168.10.10", "255.255.255.0", "192.168.10.1")
+	_config(_r, [
+		"interface g0/0", "no shutdown", "ip address 192.168.10.1 255.255.255.0",
+		"interface g0/1", "no shutdown", "ip address 203.0.113.1 255.255.255.0",
+	])
+	assert_bool(_t.sim.ping("PC-A", "203.0.113.50").success).is_false()
+	_all(_r, [
+		"interface g0/0", "ip nat inside", "interface g0/1", "ip nat outside", "exit",
+		"ip nat inside source static 192.168.10.10 203.0.113.10",
+	])
+	assert_bool(_t.sim.ping("PC-A", "203.0.113.50").success).is_true()
+	assert_bool(_t.sim.ping("EXT", "203.0.113.10").success).is_true()

@@ -22,6 +22,14 @@ enum Reason {
 	NEXT_HOP_IS_SELF,
 	## `no ip route` that matches no configured route.
 	NO_MATCHING_ROUTE,
+	## `ip nat inside source static` whose inside local address is already
+	## mapped to another global address.
+	NAT_LOCAL_IN_USE,
+	## `ip nat inside source static` whose inside global address is already
+	## used by another mapping.
+	NAT_GLOBAL_IN_USE,
+	## `no ip nat inside source static` that matches no mapping.
+	NO_MATCHING_NAT,
 }
 
 var ok: bool = false

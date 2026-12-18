@@ -3,6 +3,7 @@ extends Device
 
 ## Each entry is {network: String, mask: String, next_hop: String}.
 var static_routes: Array[Dictionary] = []
+## `ip nat inside source static` mappings (NatRule), in the order entered.
 var nat_rules: Array = []
 ## Standard ACL number (1-99) -> Array of AclEntry, in the order entered.
 var acls: Dictionary = {}

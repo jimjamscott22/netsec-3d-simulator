@@ -5,7 +5,8 @@ extends RefCounted
 ## `ip domain-name`, `crypto key generate rsa`, `line vty`, `transport input
 ## ssh` and `login local` (task 4.2), and the router's `ip route` with
 ## `show ip route` (task 4.3), and the `ssh -l` client (task 4.4), and standard
-## ACLs with `ip access-group` and `show access-lists` (task 5.1). Routers and
+## ACLs with `ip access-group` and `show access-lists` (task 5.1), and static
+## NAT with `show ip nat translations` (task 5.2). Routers and
 ## switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
@@ -51,6 +52,7 @@ static func build_router_registry() -> CommandRegistry:
 	_add(reg, G, "ip route <ipv4> <mask> <ipv4>", _h_ip_route, "Forwarding router's address", true)
 	_add(reg, PRIV, "show ip route", _h_show_ip_route, "IP routing table", false)
 	_register_acls(reg)
+	_register_nat(reg)
 	return reg
 
 
@@ -74,6 +76,22 @@ static func _register_acls(reg: CommandRegistry) -> void:
 	reg.describe(IFACE, "ip access-group", "Specify access control for packets")
 	reg.describe(IFACE, "ip access-group <acl-std>", "IP standard access list")
 	_add(reg, PRIV, "show access-lists", _h_show_access_lists, "List access lists", false)
+
+
+## Static NAT (task 5.2): the interface roles, the one-to-one mapping and
+## `show ip nat translations`.
+static func _register_nat(reg: CommandRegistry) -> void:
+	_add(reg, IFACE, "ip nat inside", _h_nat_inside, "Inside interface for address translation", true)
+	_add(reg, IFACE, "ip nat outside", _h_nat_outside, "Outside interface for address translation", true)
+	reg.describe(IFACE, "ip nat", "NAT interface commands")
+	_add(reg, G, "ip nat inside source static <ipv4> <ipv4>", _h_nat_static, "Inside global IP address", true)
+	reg.describe(G, "ip nat", "NAT configuration commands")
+	reg.describe(G, "ip nat inside", "Inside address translation")
+	reg.describe(G, "ip nat inside source", "Source address translation")
+	reg.describe(G, "ip nat inside source static", "Specify static local->global mapping")
+	reg.describe(G, "ip nat inside source static <ipv4>", "Inside local IP address")
+	_add(reg, PRIV, "show ip nat translations", _h_show_nat_translations, "Translation entries", false)
+	reg.describe(PRIV, "show ip nat", "IP NAT information")
 
 
 static func build_switch_registry() -> CommandRegistry:
@@ -310,6 +328,51 @@ static func _access_group(ctx: CliSession, args: Array, negated: bool, direction
 
 static func _h_show_access_lists(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
 	return CliResult.ok_output(CliFormatters.access_lists(ctx.sim().get_device(ctx.device_id()) as Router))
+
+
+static func _h_nat_inside(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
+	return _nat_role(ctx, negated, NatRule.Role.INSIDE)
+
+
+static func _h_nat_outside(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
+	return _nat_role(ctx, negated, NatRule.Role.OUTSIDE)
+
+
+## `no ip nat inside` clears the role only if it is inside (likewise outside).
+static func _nat_role(ctx: CliSession, negated: bool, role: NatRule.Role) -> CliResult:
+	var port: String = _port(ctx)
+	if negated:
+		var iface: Interface = ctx.sim().interface_at(port)
+		if iface == null or iface.nat_role != role:
+			return CliResult.ok_output("")
+		return _rejected(ctx.sim().set_nat_role(port, NatRule.Role.NONE), 1)
+	return _rejected(ctx.sim().set_nat_role(port, role), 0)
+
+
+static func _h_nat_static(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if args.size() < 2:
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	var local: String = IPv4.format(args[0])
+	var global: String = IPv4.format(args[1])
+	var router: Router = ctx.sim().get_device(ctx.device_id()) as Router
+	if negated:
+		var removed: ConfigResult = ctx.sim().remove_static_nat(ctx.device_id(), local, global)
+		if removed.reason == ConfigResult.Reason.NO_MATCHING_NAT:
+			return CliResult.failure("% Translation not found")
+		return _rejected(removed, 1)
+	var r: ConfigResult = ctx.sim().add_static_nat(ctx.device_id(), local, global)
+	match r.reason:
+		ConfigResult.Reason.NAT_LOCAL_IN_USE:
+			var held: NatRule = NatRule.by_local(router.nat_rules, args[0])
+			return CliResult.failure("% " + local + " already mapped (" + held.inside_local + " -> " + held.inside_global + ")")
+		ConfigResult.Reason.NAT_GLOBAL_IN_USE:
+			var taken: NatRule = NatRule.by_global(router.nat_rules, args[1])
+			return CliResult.failure("% similar static entry (" + taken.inside_local + " -> " + taken.inside_global + ") already exists")
+	return _rejected(r, 0)
+
+
+static func _h_show_nat_translations(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.nat_translations(ctx.sim().get_device(ctx.device_id()) as Router))
 
 
 static func _h_encapsulation(ctx: CliSession, args: Array, _negated: bool) -> CliResult:

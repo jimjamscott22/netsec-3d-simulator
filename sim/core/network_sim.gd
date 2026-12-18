@@ -857,6 +857,59 @@ func set_access_group(port: String, direction: AclEntry.Direction, number: int) 
 	return ConfigResult.success(true)
 
 
+## `ip nat inside source static <local> <global>` (task 5.2, routers only).
+## One-to-one: a local address already mapped elsewhere is `NAT_LOCAL_IN_USE`,
+## a global address another mapping uses is `NAT_GLOBAL_IN_USE`. Adding a
+## mapping that exists changes nothing. Mappings keep the order they were added.
+func add_static_nat(device_id: String, inside_local: String, inside_global: String) -> ConfigResult:
+	var r: Router = _router(device_id)
+	if r == null:
+		return _ios_device_failure(device_id)
+	var rule: NatRule = NatRule.make(inside_local, inside_global)
+	if rule == null:
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	for existing: NatRule in r.nat_rules:
+		if existing.same_as(rule):
+			return ConfigResult.success(false)
+	if NatRule.by_local(r.nat_rules, rule.local_addr()) != null:
+		return ConfigResult.failure(ConfigResult.Reason.NAT_LOCAL_IN_USE)
+	if NatRule.by_global(r.nat_rules, rule.global_addr()) != null:
+		return ConfigResult.failure(ConfigResult.Reason.NAT_GLOBAL_IN_USE)
+	r.nat_rules.append(rule)
+	_emit_config_changed(r.id)
+	return ConfigResult.success(true)
+
+
+## `no ip nat inside source static <local> <global>`: removes that exact
+## mapping, or `NO_MATCHING_NAT`.
+func remove_static_nat(device_id: String, inside_local: String, inside_global: String) -> ConfigResult:
+	var r: Router = _router(device_id)
+	if r == null:
+		return _ios_device_failure(device_id)
+	var rule: NatRule = NatRule.make(inside_local, inside_global)
+	if rule == null:
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	for n in r.nat_rules.size():
+		if (r.nat_rules[n] as NatRule).same_as(rule):
+			r.nat_rules.remove_at(n)
+			_emit_config_changed(r.id)
+			return ConfigResult.success(true)
+	return ConfigResult.failure(ConfigResult.Reason.NO_MATCHING_NAT)
+
+
+## `ip nat inside` / `ip nat outside` on a router interface or subinterface
+## (task 5.2); `NatRule.Role.NONE` is the `no` form. A new role replaces the old.
+func set_nat_role(port: String, role: NatRule.Role) -> ConfigResult:
+	var i: Interface = _router_interface(port)
+	if i == null:
+		return _router_interface_failure(port)
+	if i.nat_role == role:
+		return ConfigResult.success(false)
+	i.nat_role = role
+	_emit_config_changed(i.device_id)
+	return ConfigResult.success(true)
+
+
 ## A route as numbers, so "10.0.0.0" written two ways still compares equal.
 static func _route_key(entry: Dictionary) -> Array[int]:
 	return [IPv4.parse(entry.get("network", "")), IPv4.parse_mask(entry.get("mask", "")), IPv4.parse(entry.get("next_hop", ""))]

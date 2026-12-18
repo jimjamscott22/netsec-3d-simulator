@@ -842,8 +842,25 @@ web demo.
     for another of its interfaces is filtered by that address.
   - No scenario `acls` config yet: `m5_nat_acl` (5.5) adds it if a mission
     starts with lists in place.
-- [ ] **5.2** `ip nat inside|outside`, `ip nat inside source static`;
+- [x] **5.2** `ip nat inside|outside`, `ip nat inside source static`;
   NAT order of operations; `show ip nat translations`.
+  - `NatRule` (`sim/devices/nat_rule.gd`, with `NatRule.Role`),
+    `Router.nat_rules`, `Interface.nat_role`,
+    `NetworkSim.add_static_nat`/`remove_static_nat`/`set_nat_role` (one-to-one:
+    `NAT_LOCAL_IN_USE`, `NAT_GLOBAL_IN_USE`, `NO_MATCHING_NAT`), the
+    commands with IOS's messages, `show ip nat translations`, NAT lines in
+    `show running-config`, `DeviceView.nat_rules()` and each interface's
+    `nat_role`.
+  - The resolver tracks the packet's source and destination: outside→inside
+    rewrites the destination after the inbound ACL and before routing,
+    inside→outside rewrites the source after routing and before the outbound
+    ACL. The router answers for a global address in an outside interface's
+    subnet; its own pings are not translated and there is no hairpinning. The
+    reply goes to the source the far end saw, so both round trips work
+    (`tests/net/test_nat.gd`, with a mutation check that the ACL/NAT order is
+    pinned).
+  - No scenario `nat` config yet, as with ACLs: 5.5 adds it if the mission
+    starts with mappings in place.
 - [ ] **5.3** `no_ping` objective type with required `expect_reason`;
   validator enforces pairing with a `ping` objective.
 - [ ] **5.4** Static-NAT round-trip connectivity test.

@@ -12,6 +12,7 @@ var _locked: bool = false
 var _vlans: Dictionary = {}
 var _static_routes: Array = []
 var _acls: Dictionary = {}
+var _nat_rules: Array[Dictionary] = []
 var _services: Array[Dictionary] = []
 
 
@@ -37,6 +38,7 @@ func _init(d: Device, oper: Dictionary[String, bool]) -> void:
 			"dot1q_vlan": i.dot1q_vlan,
 			"acl_in": i.acl_in,
 			"acl_out": i.acl_out,
+			"nat_role": i.nat_role,
 		}
 	if d is Host:
 		_gateway = (d as Host).gateway
@@ -60,6 +62,8 @@ func _init(d: Device, oper: Dictionary[String, bool]) -> void:
 			for e: AclEntry in acls[number]:
 				entries.append({"permit": e.permit, "address": e.address, "wildcard": e.wildcard})
 			_acls[number] = entries
+		for rule: NatRule in (d as Router).nat_rules:
+			_nat_rules.append({"inside_local": rule.inside_local, "inside_global": rule.inside_global})
 
 
 func hostname() -> String:
@@ -102,6 +106,15 @@ func static_routes() -> Array:
 ## `{permit: bool, address: String, wildcard: String}`. Empty for other devices.
 func acls() -> Dictionary:
 	return _acls.duplicate(true)
+
+
+## A router's static NAT mappings in order, each
+## `{inside_local: String, inside_global: String}`. Empty for other devices.
+func nat_rules() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for rule in _nat_rules:
+		out.append(rule.duplicate())
+	return out
 
 
 ## A server's services, each `{id: String, port: int, root: String}`, in
