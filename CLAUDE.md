@@ -118,7 +118,8 @@ are done, as is static NAT (`NatRule`, `ip nat inside|outside`,
 `NetworkSim.add_static_nat`/`remove_static_nat`/`set_nat_role`, NAT's place in
 the resolver's router pipeline, task 5.2), and the `no_ping` objective
 (`ObjectiveState.Type.NO_PING`, a required `expect_reason` and a paired `ping`
-objective, task 5.3).
+objective, task 5.3), and the static-NAT round-trip test across a provider
+router (`tests/net/test_nat_round_trip.gd`, task 5.4).
 
 ## Source of truth (read before working)
 
