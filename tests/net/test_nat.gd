@@ -240,3 +240,15 @@ func test_the_router_does_not_translate_its_own_pings() -> void:
 	_assert_ok(t.sim.ping("R1", "203.0.113.50"))
 	# An inside host pinging its own global address is not hairpinned back in.
 	_assert_fail(t.sim.ping("PC-A", "203.0.113.10"), R.HOST_UNREACHABLE, "R1")
+
+
+func test_a_reply_from_an_untranslated_address_does_not_count() -> void:
+	# Outside role and mapping, but the LAN port is not `ip nat inside`: the
+	# request is translated in, but PC-A's reply leaves with its private source,
+	# so EXT gets an answer from an address it never pinged and drops it.
+	var t := _topo()
+	assert_bool(t.sim.add_static_nat("R1", "192.168.10.10", "203.0.113.10").ok).is_true()
+	assert_bool(t.sim.set_nat_role(WAN, OUTSIDE).ok).is_true()
+	_assert_fail(t.sim.ping("EXT", "203.0.113.10"), R.HOST_UNREACHABLE, "EXT")
+	assert_bool(t.sim.set_nat_role(LAN, INSIDE).ok).is_true()
+	_assert_ok(t.sim.ping("EXT", "203.0.113.10"))

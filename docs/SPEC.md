@@ -331,6 +331,9 @@ Exact semantics:
    source address. The reply is addressed to the source the destination saw
    and sent from the address the packet was for, both after any NAT (M5), so
    a statically translated host's reply goes back to its global address.
+   The sender accepts the reply only from the address it pinged, sent to its
+   own address; any other reply (a half-configured NAT) is `HOST_UNREACHABLE`
+   at the sender.
 5. **Switch VLAN rules:** a switch drops frames in a VLAN missing from its
    `vlans`, on ingress or egress. An access port accepts only untagged
    frames. A trunk accepts tagged frames in its allowed list and treats

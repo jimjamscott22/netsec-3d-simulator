@@ -48,6 +48,11 @@ static func ping(net: NetworkSim, src_id: String, dst_ip: String) -> PingResult:
 	var reply: Walk = _walk(net, forward.arrived, forward.final_src, forward.final_dst)
 	if not reply.ok:
 		return PingResult.fail(reply.reason, reply.at, forward.hops)
+	# The sender only accepts a reply from the address it pinged, sent to its own
+	# address. A half-configured NAT can deliver one from another address (the
+	# inside host's untranslated source), which the sender drops.
+	if reply.final_src != dst or reply.final_dst != forward.src_ip:
+		return PingResult.fail(PingResult.FailReason.HOST_UNREACHABLE, src_id, forward.hops)
 	return PingResult.ok(forward.hops)
 
 

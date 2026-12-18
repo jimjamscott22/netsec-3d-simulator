@@ -478,7 +478,9 @@ address that lies in an outside interface's subnet. The router's own pings are
 not translated, and an inside host pinging its own global address is not
 hairpinned. The reply goes back to the source the far end saw and runs the
 same steps, so an inside host can ping the outside and the outside can reach
-the inside host at its global address.
+the inside host at its global address. A reply from another address than the one pinged
+(say, the outside port marked but not the inside one, so the reply leaves
+untranslated) is dropped by the sender: `HOST_UNREACHABLE` at the sender.
 
 ## Show commands (M1)
 
