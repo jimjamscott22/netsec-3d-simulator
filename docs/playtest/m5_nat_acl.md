@@ -16,7 +16,8 @@ run should not open it.
       has not completed M4, mission 5 reads Locked and its Start button is
       disabled. All five rows, Settings, Credits and Quit fit at 1280×720.
 - [ ] After completing mission 4, mission 5 reads Not started and starts.
-- [ ] The briefing card is readable, names R1 (EDGE), the provider router, PC-A,
+- [ ] The briefing card is readable, names R1 (EDGE), the provider router (and
+      that we don't have its enable secret), PC-A,
       PC-B, WEB, the public address 203.0.113.10, and closes with a clear key.
 - [ ] HUD shows 3 objectives. At the start the guest line reads "(unreachable
       for another reason)": the guest is already cut off, by the provider
@@ -64,10 +65,11 @@ run should not open it.
       PC-A off).
 - [ ] Denying the whole 192.168.10.0/24 cuts PC-A off and fails the ping
       objectives.
-- [ ] ISP's console is open too. A route back for 192.168.10.0/24 on ISP lets
-      PC-A out but WEB still can't reach 203.0.113.10, so it does not stand in
-      for NAT. An access list on ISP reads "blocked, but not at R1" and does
-      not tick the guest objective.
+- [ ] ISP's console opens, but `enable` there asks for a secret the briefing
+      says we don't have; after three wrong tries it says `% Bad secrets` and
+      stays at `ISP>`. Nothing on ISP (a route back, NAT, an access list) can
+      stand in for the work on R1. Should a block on ISP ever be possible, the
+      guest objective's `at` makes it read "blocked, but not at R1".
 - [ ] Claiming 203.0.113.10 as a /32 on an R1 subinterface does not tick
       "WEB reaches PC-A": the objective needs PC-A to answer.
 - [ ] PC-A, PC-B and WEB are locked: their addresses can't be changed.

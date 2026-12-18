@@ -20,6 +20,9 @@ const ACL_IN: Array[String] = [
 # --- helpers ----------------------------------------------------------------
 
 
+const ISP_SECRET: String = "Upstr3am-Only-4417"
+
+
 func _data() -> Dictionary:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 	assert_bool(parsed is Dictionary).override_failure_message("scenario did not parse").is_true()
@@ -34,7 +37,12 @@ func _sim() -> NetworkSim:
 
 func _config(sim: NetworkSim, device: String, lines: Array[String]) -> void:
 	var session: CliSession = sim.open_session(device)
-	for line: String in (["enable", "configure terminal"] as Array[String]) + lines:
+	var start: Array[String] = ["enable", "configure terminal"]
+	if device == "ISP":
+		# The player doesn't know it; these tests use it to show that what
+		# they could not type anyway would not count either.
+		start = ["enable", ISP_SECRET, "configure terminal"]
+	for line: String in start + lines:
 		var r: CliResult = session.submit(line)
 		assert_bool(r.ok).override_failure_message("%s: '%s' -> %s" % [device, line, r.output]).is_true()
 
@@ -178,8 +186,9 @@ func test_mapping_the_guest_too_still_needs_the_acl() -> void:
 
 
 func test_an_acl_on_the_provider_router_does_not_count() -> void:
-	# ISP's console is open too, but the ticket asks for the block on R1: the
-	# objective's `at` is R1.
+	# Out of the player's reach (ISP keeps its enable secret), but should a
+	# block on ISP ever be possible, it would not count: the objective's `at`
+	# is R1.
 	var sim := _sim()
 	_config(sim, "R1", NAT)
 	_config(sim, "ISP", ["access-list 10 deny host 192.168.10.50", "access-list 10 permit any", "interface g0/0", "ip access-group 10 in"])
@@ -187,3 +196,36 @@ func test_an_acl_on_the_provider_router_does_not_count() -> void:
 	assert_bool(_state(sim, "guest_blocked").passed).is_false()
 	assert_str(_state(sim, "guest_blocked").detail).is_equal("blocked, but not at R1")
 	assert_bool(_mission_done(sim)).is_false()
+
+
+func test_nat_on_the_provider_router_is_out_of_reach() -> void:
+	# A route back plus the static mapping on ISP would carry both pings
+	# through R1 with no NAT on R1. The player can't type it: ISP keeps its
+	# enable secret, so every line after "enable" goes nowhere.
+	var sim := _sim()
+	var session: CliSession = sim.open_session("ISP")
+	for line: String in ["enable", "cisco", "class", "Upstream", "configure terminal",
+			"ip route 192.168.10.0 255.255.255.0 203.0.113.1", "interface g0/0", "ip nat inside",
+			"interface g0/1", "ip nat outside", "exit", "ip nat inside source static 192.168.10.10 203.0.113.10"]:
+		session.submit(line)
+	assert_str(session.prompt()).is_equal("ISP>")
+	assert_array(sim.device_view("ISP").nat_rules()).is_empty()
+	_config(sim, "R1", ACL_IN)
+	assert_bool(_state(sim, "staff_out").passed).is_false()
+	assert_bool(_state(sim, "staff_in").passed).is_false()
+	assert_bool(_mission_done(sim)).is_false()
+
+
+func test_the_provider_router_cannot_be_configured() -> void:
+	# ISP's console opens, but without its enable secret the player can't
+	# leave user mode, so nothing on ISP can stand in for the work on R1.
+	var sim := _sim()
+	var session: CliSession = sim.open_session("ISP")
+	assert_str(session.submit("enable").output).is_equal("")
+	assert_str(session.prompt()).is_equal("Password:")
+	session.submit("cisco")
+	session.submit("class")
+	var r: CliResult = session.submit("Upstream")
+	assert_str(r.output).contains("% Bad secrets")
+	assert_str(session.prompt()).is_equal("ISP>")
+	assert_bool(session.submit("configure terminal").ok).is_false()

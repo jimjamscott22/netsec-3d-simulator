@@ -893,9 +893,11 @@ web demo.
     `ACL_DENIED`. Hosts and cables are locked; no spare cables. No scenario
     `acls`/`nat` start config was needed. Shortcut tests in
     `tests/scenario/test_m5_nat_acl.gd`.
-  - `no_ping` gained an optional `at` (the device where the drop must happen):
-    ISP's console is open, and an ACL there would otherwise have passed the
-    guest objective. Its detail for a failure of another kind now reads
+  - ISP starts with an enable secret the player doesn't have: with it open, NAT
+    and a route back on ISP passed every objective with no NAT on R1 (found in
+    code review). As a second guard, `no_ping` gained an optional `at` (the
+    device where the drop must happen), so an ACL on ISP would not pass the
+    guest objective either. Its detail for a failure of another kind now reads
     "unreachable for another reason" (it read "for the wrong reason", which
     blamed the player at the mission's start). The debrief was cut to fit 720p.
   - Checklist `docs/playtest/m5_nat_acl.md` and a first scripted run
