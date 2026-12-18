@@ -861,8 +861,17 @@ web demo.
     pinned).
   - No scenario `nat` config yet, as with ACLs: 5.5 adds it if the mission
     starts with mappings in place.
-- [ ] **5.3** `no_ping` objective type with required `expect_reason`;
+- [x] **5.3** `no_ping` objective type with required `expect_reason`;
   validator enforces pairing with a `ping` objective.
+  - `ObjectiveState.Type.NO_PING`: passes only while the ping fails with
+    exactly `expect_reason`. A ping that gets through reads "still reachable";
+    a failure for another reason (a pulled cable, a shut port) reports that
+    reason and its hint, so breaking the network never passes it.
+  - The validator checks `expect_reason` against the `FailReason` names and
+    requires a `ping` objective that shares the `no_ping`'s `from` or `to_ip`.
+    `FUTURE_OBJECTIVES` is now empty.
+  - Tests: `tests/scenario/test_validator_m5.gd`,
+    `tests/scenario/test_objectives_m5.gd`.
 - [ ] **5.4** Static-NAT round-trip connectivity test.
 - [ ] **5.5** Scenario + smoke test + playtest. Optional: add an "ACL-block
   the attacker" bonus objective to M2.

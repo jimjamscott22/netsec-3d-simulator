@@ -44,8 +44,10 @@ const OBJECTIVE_PARAMS: Dictionary = {
 	"vuln_patched": ["device", "vuln"],
 	"exploit_test": ["from", "device", "vuln", "expect"],
 	"ssh": ["from", "to_ip", "user", "to_device"],
+	"no_ping": ["from", "to_ip", "expect_reason"],
 }
-const FUTURE_OBJECTIVES: Dictionary = {"no_ping": "M5"}
+## Objective types a later milestone brings, with that milestone (none now).
+const FUTURE_OBJECTIVES: Dictionary = {}
 const EXPLOIT_EXPECTS: Array[String] = ["vulnerable", "patched"]
 const LOG_KEYS: Array[String] = ["source", "file", "lines"]
 const LOG_LINE_KEYS: Array[String] = ["t", "text", "src_ip", "geo"]
@@ -1127,6 +1129,7 @@ func _check_objectives(d: Dictionary) -> void:
 	var ids: Dictionary = {}
 	for i in list.size():
 		_check_objective(list[i], "objectives[%d]" % i, ids)
+	_check_no_ping_pairing(list)
 
 
 func _check_objective(entry: Variant, path: String, ids: Dictionary) -> void:
@@ -1163,6 +1166,8 @@ func _check_objective(entry: Variant, path: String, ids: Dictionary) -> void:
 			_check_exploit_test_objective(obj, path)
 		"ssh":
 			_check_ssh_objective(obj, path)
+		"no_ping":
+			_check_no_ping_objective(obj, path)
 		_:
 			_check_config_objective(obj, path)
 
@@ -1209,6 +1214,46 @@ func _check_ping_objective(obj: Dictionary, path: String) -> void:
 	var via: String = _device_ref(obj, "via", path, false)
 	if not via.is_empty() and not _devices[via]["type"].is_empty() and _devices[via]["type"] != "router":
 		_err(_key(path, "via"), "must be a router (only routers forward packets)")
+
+
+## `from` sends (not a switch), `to_ip` is an address, and `expect_reason` names
+## the ping failure the mission teaches (M5): a bare "ping fails" would pass by
+## unplugging a cable.
+func _check_no_ping_objective(obj: Dictionary, path: String) -> void:
+	var from: String = _device_ref(obj, "from", path, true)
+	if not from.is_empty() and _devices[from]["type"] == "switch":
+		_err(_key(path, "from"), "a switch has no address to ping from")
+	if _need(obj, "to_ip", path):
+		var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.IPV4, obj["to_ip"])
+		if not bad.is_empty():
+			_err(_key(path, "to_ip"), "must " + bad)
+	if _need(obj, "expect_reason", path):
+		var reasons: Array = PingResult.FailReason.keys()
+		reasons.erase("NONE")
+		var v: Variant = obj["expect_reason"]
+		if not v is String or not reasons.has(v):
+			_err(_key(path, "expect_reason"), "must be one of " + ", ".join(PackedStringArray(reasons)))
+
+
+## Each `no_ping` needs a `ping` objective that must keep working and shares its
+## `from` or its `to_ip`, so cutting the network wholesale doesn't pass it.
+func _check_no_ping_pairing(list: Array) -> void:
+	var froms: Dictionary = {}
+	var targets: Dictionary = {}
+	for entry: Variant in list:
+		if entry is Dictionary and str(entry.get("type", "")) == "ping":
+			froms[str(entry.get("from", ""))] = true
+			targets[str(entry.get("to_ip", ""))] = true
+	for i in list.size():
+		var entry: Variant = list[i]
+		if not entry is Dictionary or str(entry.get("type", "")) != "no_ping":
+			continue
+		# A missing `from` or `to_ip` is already reported; pairing waits for both.
+		if not entry.has("from") or not entry.has("to_ip"):
+			continue
+		if froms.has(str(entry["from"])) or targets.has(str(entry["to_ip"])):
+			continue
+		_err("objectives[%d]" % i, 'a no_ping needs a ping objective with the same "from" or "to_ip" that must keep working')
 
 
 ## `from` sends (not a switch), `to_ip` is an address, `user` one word (M4).
