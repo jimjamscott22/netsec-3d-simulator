@@ -872,7 +872,15 @@ web demo.
     `FUTURE_OBJECTIVES` is now empty.
   - Tests: `tests/scenario/test_validator_m5.gd`,
     `tests/scenario/test_objectives_m5.gd`.
-- [ ] **5.4** Static-NAT round-trip connectivity test.
+- [x] **5.4** Static-NAT round-trip connectivity test.
+  - `tests/net/test_nat_round_trip.gd`: PC-A behind R1 (NAT), a provider
+    router ISP with no route back to 192.168.10.0/24, and SRV behind ISP.
+    Without NAT the reply dies at ISP (`NO_ROUTE`); with a static mapping
+    PC-A reaches SRV and SRV reaches PC-A at its global address, both on an
+    outside subnet (R1 answers for it) and as a block ISP routes to R1. The
+    private address stays unreachable from outside, and an ACL at the
+    provider edge sees only the global address. Single-router cases are in
+    `tests/net/test_nat.gd` (task 5.2).
 - [ ] **5.5** Scenario + smoke test + playtest. Optional: add an "ACL-block
   the attacker" bonus objective to M2.
 
