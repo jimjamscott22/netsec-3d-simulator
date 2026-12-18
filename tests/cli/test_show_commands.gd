@@ -287,3 +287,67 @@ func test_running_config_lists_acls_and_access_groups() -> void:
 		"!",
 		"line con 0",
 	])))
+
+
+# --- show ip nat translations and NAT in the running config (task 5.2) -----------
+
+
+func _nat() -> void:
+	_all(_r, [
+		"configure terminal",
+		"ip nat inside source static 192.168.10.10 203.0.113.10",
+		"ip nat inside source static 192.168.20.10 203.0.113.20",
+		"ip route 0.0.0.0 0.0.0.0 203.0.113.254",
+		"access-list 1 permit any",
+		"interface g0/0.10", "ip nat inside", "ip access-group 1 in",
+		"interface g0/1", "ip address 203.0.113.1 255.255.255.0", "ip nat outside",
+		"end",
+	])
+
+
+func test_show_ip_nat_translations_golden() -> void:
+	_nat()
+	for line: String in ["show ip nat translations", "sh ip nat tr", "sh ip n t"]:
+		var res: CliResult = _r.submit(line)
+		assert_bool(res.ok).override_failure_message(line).is_true()
+		assert_str(res.output).override_failure_message(line).is_equal("\n".join(PackedStringArray([
+			"Pro Inside global      Inside local       Outside local      Outside global",
+			"--- 203.0.113.10       192.168.10.10      ---                ---",
+			"--- 203.0.113.20       192.168.20.10      ---                ---",
+		])))
+
+
+func test_show_ip_nat_translations_with_none_is_empty() -> void:
+	var res: CliResult = _r.submit("show ip nat translations")
+	assert_bool(res.ok).is_true()
+	assert_str(res.output).is_empty()
+
+
+func test_running_config_lists_nat_between_routes_and_acls() -> void:
+	_nat()
+	var run: String = CliFormatters.running_config(_t.sim.get_device("R1"))
+	assert_str(run).contains("\n".join(PackedStringArray([
+		"interface GigabitEthernet0/0.10",
+		" encapsulation dot1Q 10",
+		" ip address 192.168.10.1 255.255.255.0",
+		" ip access-group 1 in",
+		" ip nat inside",
+		"!",
+		"interface GigabitEthernet0/0.20",
+		" encapsulation dot1Q 20",
+		" ip address 192.168.20.1 255.255.255.0",
+		"!",
+		"interface GigabitEthernet0/1",
+		" ip address 203.0.113.1 255.255.255.0",
+		" ip nat outside",
+		" shutdown",
+		"!",
+		"ip route 0.0.0.0 0.0.0.0 203.0.113.254",
+		"!",
+		"ip nat inside source static 192.168.10.10 203.0.113.10",
+		"ip nat inside source static 192.168.20.10 203.0.113.20",
+		"!",
+		"access-list 1 permit any",
+		"!",
+		"line con 0",
+	])))

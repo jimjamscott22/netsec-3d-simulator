@@ -435,6 +435,53 @@ same checks, sourced from the address that was pinged. A drop fails the ping
 with `ACL_DENIED` at that router; an L1 or VLAN fault on the way is reported
 first.
 
+**Static NAT (task 5.2, routers only; a switch rejects the commands with the
+`^` marker).**
+
+- `ip nat inside` / `ip nat outside` (INTERFACE_CONFIG, physical interfaces
+  and subinterfaces; `NetworkSim.set_nat_role`): an interface has one role, so
+  a new one replaces the old. `no ip nat inside` clears the role only if it is
+  inside (likewise outside); otherwise it is silent.
+- `ip nat inside source static <local> <global>` (GLOBAL_CONFIG,
+  `NetworkSim.add_static_nat`): a one-to-one mapping. Repeating a mapping
+  changes nothing. A local address that is already mapped prints
+  `% 192.168.10.10 already mapped (192.168.10.10 -> 203.0.113.10)`; a global
+  address another mapping uses prints
+  `% similar static entry (192.168.10.10 -> 203.0.113.10) already exists`.
+  Missing addresses are `% Incomplete command.`; `ip nat outside source` and
+  other NAT forms are not supported (`^` at the word).
+- `no ip nat inside source static <local> <global>` removes that exact
+  mapping (`NetworkSim.remove_static_nat`), or prints `% Translation not found`.
+- `show ip nat translations` (PRIV_EXEC, `CliFormatters.nat_translations`):
+  one line per static mapping, in the order entered, with `---` for the
+  protocol and outside columns (static entries are always listed; there is no
+  per-flow state). Nothing at all when there are no mappings.
+
+  ```
+  Pro Inside global      Inside local       Outside local      Outside global
+  --- 203.0.113.10       192.168.10.10      ---                ---
+  ```
+
+- In `show running-config`, ` ip nat inside` or ` ip nat outside` follows an
+  interface's `ip access-group` lines, and the mappings follow the static
+  routes (before the ACLs), one `ip nat inside source static <local> <global>`
+  line each, then `!`.
+
+Translation (`Resolver`, the router pipeline of SPEC §6.2): a packet arriving
+on an `ip nat outside` interface for a mapping's global address has its
+destination changed to the local address *before* the route lookup; a packet
+that came in on an `ip nat inside` interface and leaves on an `ip nat outside`
+one has its local source changed to the global address *after* the route
+lookup, so the outbound ACL sees the global address and the inbound ACL on the
+inside sees the local one. As on IOS, the router answers (ARP) for a global
+address that lies in an outside interface's subnet. The router's own pings are
+not translated, and an inside host pinging its own global address is not
+hairpinned. The reply goes back to the source the far end saw and runs the
+same steps, so an inside host can ping the outside and the outside can reach
+the inside host at its global address. A reply from another address than the one pinged
+(say, the outside port marked but not the inside one, so the reply leaves
+untranslated) is dropped by the sender: `HOST_UNREACHABLE` at the sender.
+
 ## Show commands (M1)
 
 `show running-config`, `show ip interface brief` (routers and switches) and
@@ -473,9 +520,9 @@ emit `config_changed`.
   switch prints `line con 0` and its vty lines in runs of identical settings
   (`line vty 0 4`, or `line vty 3` for one line), each followed by ` login local`
   and ` transport input ssh` when set, then `!`. A run never crosses from line 4
-  to 5, so the default is `line vty 0 4` and `line vty 5 15` (task 4.2). ACLs
-  and `ip access-group` are described under M5 below (task 5.1); the NAT
-  section arrives with its commands.
+  to 5, so the default is `line vty 0 4` and `line vty 5 15` (task 4.2). ACLs,
+  `ip access-group`, NAT and `ip nat inside|outside` are described under M5
+  below (tasks 5.1 and 5.2).
 
 ## Ping (M1)
 

@@ -33,6 +33,9 @@ const WIN_PING_COUNT: int = 4
 const WIN_PING_BYTES: int = 32
 const WIN_PING_TTL: int = 128
 
+## Column width of `show ip nat translations`.
+const NAT_COLUMN: int = 19
+
 ## Windows-style shell. Each entry: summary for `help`, then usage lines.
 const HOST_COMMAND_HELP: Dictionary = {
 	"ipconfig": ["Displays the IP configuration of this computer.", ["ipconfig", "ipconfig /set <ip> <mask> <gateway>"]],
@@ -412,8 +415,8 @@ static func _wrap_ports(names: Array[String]) -> Array[String]:
 
 ## Sections in a fixed order: hostname, enable secret (hashed), local users
 ## (hashed, in the order they were added), domain name, VLANs, interfaces,
-## static routes, then the lines (`line con 0` and the vty lines), as on IOS.
-## ACLs come after the static routes (task 5.1); NAT arrives with its commands.
+## static routes, static NAT (task 5.2), ACLs (task 5.1), then the lines
+## (`line con 0` and the vty lines), as on IOS.
 static func running_config(device: Device) -> String:
 	var body: PackedStringArray = ["!", "hostname " + device.hostname, "!"]
 	if not device.enable_secret.is_empty():
@@ -432,6 +435,7 @@ static func running_config(device: Device) -> String:
 		body.append("!")
 	if device is Router:
 		body.append_array(_route_section(device as Router))
+		body.append_array(_nat_section(device as Router))
 		body.append_array(_acl_section(device as Router))
 	body.append_array(_line_section(device))
 	body.append("end")
@@ -503,6 +507,10 @@ static func _interface_lines(device: Device, i: Interface) -> PackedStringArray:
 			out.append(" ip access-group %d in" % i.acl_in)
 		if i.acl_out != 0:
 			out.append(" ip access-group %d out" % i.acl_out)
+		if i.nat_role == NatRule.Role.INSIDE:
+			out.append(" ip nat inside")
+		elif i.nat_role == NatRule.Role.OUTSIDE:
+			out.append(" ip nat outside")
 	elif i.mode == Interface.Mode.TRUNK:
 		if not i.trunk_allowed_all:
 			var allowed: Array[int] = i.trunk_allowed.duplicate()
@@ -517,6 +525,30 @@ static func _interface_lines(device: Device, i: Interface) -> PackedStringArray:
 	if not i.admin_up:
 		out.append(" shutdown")
 	return out
+
+
+## `ip nat inside source static` lines in the order entered, then `!`.
+static func _nat_section(router: Router) -> PackedStringArray:
+	var out := PackedStringArray()
+	for rule: NatRule in router.nat_rules:
+		out.append(rule.config_text())
+	if not out.is_empty():
+		out.append("!")
+	return out
+
+
+## `show ip nat translations` (task 5.2): one line per static mapping, in the
+## order entered. Static entries are always listed; with no outside party the
+## outside columns read `---`, as IOS shows them. Empty with no mappings.
+static func nat_translations(router: Router) -> String:
+	if router == null or router.nat_rules.is_empty():
+		return ""
+	var out: PackedStringArray = [
+		"Pro " + "Inside global".rpad(NAT_COLUMN) + "Inside local".rpad(NAT_COLUMN) + "Outside local".rpad(NAT_COLUMN) + "Outside global"
+	]
+	for rule: NatRule in router.nat_rules:
+		out.append("--- " + rule.inside_global.rpad(NAT_COLUMN) + rule.inside_local.rpad(NAT_COLUMN) + "---".rpad(NAT_COLUMN) + "---")
+	return "\n".join(out)
 
 
 ## `access-list <n> <entry>` lines, lowest list first, then `!`.

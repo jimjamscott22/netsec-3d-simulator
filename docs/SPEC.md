@@ -138,6 +138,7 @@ These are hard rules. CI fails if any are broken.
 | `set_hostname`, `set_admin_up`, `set_ip_address`, `clear_ip_address`, `create_subinterface`, `set_dot1q_vlan`, `create_vlan`, `set_vlan_name`, `set_switchport_mode`, `set_access_vlan`, `set_host_network` (PC `ipconfig /set`; refused with `LOCKED` on a `locked` host) | `ConfigResult` (`ok`, `changed`, `reason`). The IOS CLI's only way to change a device. Each emits `config_changed` once per real change, `set_admin_up` also `interface_state_changed` for every oper flip | M1 |
 | `set_enable_secret(device_id, secret)` (`""` clears it), `set_user_secret(device_id, username, secret)`, `remove_user(device_id, username)`, `set_domain_name(device_id, name)` (`""` clears it), `generate_rsa_key(device_id)` (`DEFAULT_HOSTNAME` while the hostname is `Router`/`Switch`, then `NO_DOMAIN_NAME`), `set_vty_option(device_id, first, last, option: VtyLine.Option, on)`, `add_static_route(device_id, network, mask, next_hop)` (`INCONSISTENT_MASK`, `NEXT_HOP_IS_SELF`; routers only), `remove_static_route(device_id, network, mask, next_hop = "")` (`""` removes every route to the prefix; `NO_MATCHING_ROUTE`) | `ConfigResult`, as above. Routers and switches only (`WRONG_DEVICE_TYPE` on a host); one-word values (`INVALID_VALUE` otherwise) | M4 |
 | `add_acl_entry(device_id, number, permit, address, wildcard)` (appends to standard list 1-99; repeats change nothing), `remove_acl(device_id, number)` (the whole list), `set_access_group(port, direction: AclEntry.Direction, number)` (`0` clears that direction) | `ConfigResult`; routers and router interfaces only (`WRONG_DEVICE_TYPE` otherwise), `INVALID_VALUE` for a number outside 1-99 or a bad address | M5 |
+| `add_static_nat(device_id, inside_local, inside_global)` (one-to-one; repeats change nothing), `remove_static_nat(device_id, inside_local, inside_global)` (that exact mapping), `set_nat_role(port, role: NatRule.Role)` (`NONE` clears it) | `ConfigResult`; routers and router interfaces only (`WRONG_DEVICE_TYPE` otherwise), `INVALID_VALUE` for a bad address, `NAT_LOCAL_IN_USE` / `NAT_GLOBAL_IN_USE` for a clashing mapping, `NO_MATCHING_NAT` when removing one that does not exist | M5 |
 | `connect_link(a: String, b: String)` | `LinkResult` (`ok`, `reason`); uses one spare cable | M1 |
 | `spare_cables()` | `int` (spare cables left) | M1 |
 | `disconnect_link(port: String)` | `LinkResult` | M1 |
@@ -327,7 +328,12 @@ Exact semantics:
    same walk toward the original source IP. A reply failure returns
    `success = false` with the reply's reason and `fail_at`; `hops` stays the
    forward path. A router source uses the IP of its egress interface as the
-   source address.
+   source address. The reply is addressed to the source the destination saw
+   and sent from the address the packet was for, both after any NAT (M5), so
+   a statically translated host's reply goes back to its global address.
+   The sender accepts the reply only from the address it pinged, sent to its
+   own address; any other reply (a half-configured NAT) is `HOST_UNREACHABLE`
+   at the sender.
 5. **Switch VLAN rules:** a switch drops frames in a VLAN missing from its
    `vlans`, on ingress or egress. An access port accepts only untagged
    frames. A trunk accepts tagged frames in its allowed list and treats

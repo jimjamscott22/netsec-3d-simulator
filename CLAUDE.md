@@ -113,7 +113,10 @@ shrinks its report block so every card fits a 1280×720 screen.
 M5 is under way: standard ACLs (`AclEntry`, `access-list`, `ip access-group`,
 `show access-lists`; `NetworkSim.add_acl_entry`/`remove_acl`/
 `set_access_group`, `ACL_DENIED` in the resolver's router pipeline, task 5.1)
-are done.
+are done, as is static NAT (`NatRule`, `ip nat inside|outside`,
+`ip nat inside source static`, `show ip nat translations`;
+`NetworkSim.add_static_nat`/`remove_static_nat`/`set_nat_role`, NAT's place in
+the resolver's router pipeline, task 5.2).
 
 ## Source of truth (read before working)
 
