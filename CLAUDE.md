@@ -119,7 +119,13 @@ are done, as is static NAT (`NatRule`, `ip nat inside|outside`,
 the resolver's router pipeline, task 5.2), and the `no_ping` objective
 (`ObjectiveState.Type.NO_PING`, a required `expect_reason` and a paired `ping`
 objective, task 5.3), and the static-NAT round-trip test across a provider
-router (`tests/net/test_nat_round_trip.gd`, task 5.4).
+router (`tests/net/test_nat_round_trip.gd`, task 5.4). The M5 mission
+(`scenarios/m5_nat_acl.json`, "Front Door": static NAT for the staff PC to a
+provider's web server, then a standard ACL on R1 to block the guest PC; the
+`no_ping` objective's optional `at` makes the drop count only on R1) and its
+playtest checklist (`docs/playtest/m5_nat_acl.md`) with a first scripted run
+are done (task 5.5); like 4.5 it stays unticked until a human does the
+new-player run and the lowest-spec performance check.
 
 ## Source of truth (read before working)
 

@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "m5_nat_acl",
+  "sequence": 5,
+  "title": "Front Door",
+  "briefing": "Our office finally has an internet line. R1 (EDGE) is cabled to the provider's router (ISP) on 203.0.113.0/24, and its default route already points at the provider. The provider gave us one public address for the staff PC: 203.0.113.10.\n\n1. Staff PC-A (192.168.10.10) must reach the partner web server WEB at 198.51.100.10. The provider won't route our private 192.168.10.0/24 back to us.\n2. WEB must be able to reach PC-A at its public address, 203.0.113.10.\n3. The guest kiosk PC-B (192.168.10.50) must not get out to the internet. Block it with an access list on R1, without cutting off PC-A.",
+  "devices": [
+    { "id": "R1", "type": "router", "model": "router_2port", "hostname": "EDGE", "rack": "rack_a", "slot": 1,
+      "config": {
+        "interfaces": {
+          "Gi0/0": { "admin_up": true, "ip": "192.168.10.1", "mask": "255.255.255.0" },
+          "Gi0/1": { "admin_up": true, "ip": "203.0.113.1", "mask": "255.255.255.0" } },
+        "routes": [ { "network": "0.0.0.0", "mask": "0.0.0.0", "next_hop": "203.0.113.254" } ] } },
+    { "id": "S1", "type": "switch", "model": "switch_24", "hostname": "OFFICE-SW", "rack": "rack_a", "slot": 3, "config": {} },
+    { "id": "ISP", "type": "router", "model": "router_2port", "hostname": "ISP", "rack": "rack_b", "slot": 1,
+      "config": { "interfaces": {
+        "Gi0/0": { "admin_up": true, "ip": "203.0.113.254", "mask": "255.255.255.0" },
+        "Gi0/1": { "admin_up": true, "ip": "198.51.100.1", "mask": "255.255.255.0" } } } },
+    { "id": "WEB", "type": "server", "model": "server", "hostname": "web", "rack": "rack_b", "slot": 3,
+      "config": { "ip": "198.51.100.10", "mask": "255.255.255.0", "gateway": "198.51.100.1", "locked": true } },
+    { "id": "PC-A", "type": "host", "model": "pc", "hostname": "PC-A", "desk": "desk_1",
+      "config": { "ip": "192.168.10.10", "mask": "255.255.255.0", "gateway": "192.168.10.1", "locked": true } },
+    { "id": "PC-B", "type": "host", "model": "pc", "hostname": "GUEST", "desk": "desk_2",
+      "config": { "ip": "192.168.10.50", "mask": "255.255.255.0", "gateway": "192.168.10.1", "locked": true } }
+  ],
+  "links": [
+    { "a": "R1:Gi0/0", "b": "S1:Gi0/1", "locked": true },
+    { "a": "S1:Fa0/1", "b": "PC-A:Eth0", "locked": true },
+    { "a": "S1:Fa0/2", "b": "PC-B:Eth0", "locked": true },
+    { "a": "R1:Gi0/1", "b": "ISP:Gi0/0", "locked": true },
+    { "a": "ISP:Gi0/1", "b": "WEB:Eth0", "locked": true }
+  ],
+  "spare_cables": 0,
+  "objectives": [
+    { "id": "staff_out", "type": "ping", "from": "PC-A", "to_ip": "198.51.100.10", "to_device": "WEB", "via": "R1",
+      "description": "PC-A can ping WEB through R1" },
+    { "id": "staff_in", "type": "ping", "from": "WEB", "to_ip": "203.0.113.10", "to_device": "PC-A", "via": "R1",
+      "description": "WEB can reach PC-A at 203.0.113.10" },
+    { "id": "guest_blocked", "type": "no_ping", "from": "PC-B", "to_ip": "198.51.100.10", "expect_reason": "ACL_DENIED", "at": "R1",
+      "description": "An access list stops the guest kiosk reaching WEB" }
+  ],
+  "hints": [
+    { "reason": "NO_ROUTE", "text": "The echo reaches WEB, but the reply is addressed to 192.168.10.10 and the provider has no route to private addresses. R1 must translate PC-A to its public address: ip nat inside on Gi0/0, ip nat outside on Gi0/1, then ip nat inside source static 192.168.10.10 203.0.113.10." },
+    { "reason": "HOST_UNREACHABLE", "text": "Nothing answers for 203.0.113.10 yet. With a static mapping and Gi0/1 set as ip nat outside, R1 answers for that address and passes the traffic to PC-A." },
+    { "reason": "ACL_DENIED", "text": "An access list is dropping this. A standard list ends with an invisible deny any, so add permit any after the deny. On Gi0/1 outbound it sees PC-A's public address, not 192.168.10.10." }
+  ],
+  "debrief": "Private addresses like 192.168.10.0/24 are not routed on the internet, so the provider dropped PC-A's replies. Static NAT gives PC-A a public address: going out, R1 rewrites the source 192.168.10.10 to 203.0.113.10, and coming in it rewrites the destination back, between the interfaces marked ip nat inside and ip nat outside.\n\nA standard access list matches the source only, top to bottom, and ends in an implicit deny. Inbound on Gi0/0 it sees the guest's real address.\n\nA real admin would type, on R1:\n  interface Gi0/0 / ip nat inside\n  interface Gi0/1 / ip nat outside\n  ip nat inside source static 192.168.10.10 203.0.113.10\n  access-list 10 deny host 192.168.10.50\n  access-list 10 permit any\n  interface Gi0/0 / ip access-group 10 in\n\nCheck with show ip nat translations and show access-lists.",
+  "solution": [
+    { "device": "R1", "commands": [
+      "enable", "configure terminal",
+      "interface g0/0", "ip nat inside",
+      "interface g0/1", "ip nat outside", "exit",
+      "ip nat inside source static 192.168.10.10 203.0.113.10",
+      "access-list 10 deny host 192.168.10.50",
+      "access-list 10 permit any",
+      "interface g0/0", "ip access-group 10 in", "end" ] }
+  ]
+}

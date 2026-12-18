@@ -883,6 +883,26 @@ web demo.
     `tests/net/test_nat.gd` (task 5.2).
 - [ ] **5.5** Scenario + smoke test + playtest. Optional: add an "ACL-block
   the attacker" bonus objective to M2.
+  - `scenarios/m5_nat_acl.json` ("Front Door"): R1 (EDGE) and S1 in rack A,
+    the provider router ISP and WEB (198.51.100.10) in rack B, staff PC-A and
+    guest PC-B on the desks. ISP has no route to 192.168.10.0/24, so PC-A needs
+    the static mapping to 203.0.113.10 and the inside/outside roles; then a
+    standard ACL on R1 blocks PC-B. Objectives: `ping` PC-A to WEB and WEB to
+    203.0.113.10 (`to_device` PC-A, `via` R1), and `no_ping` PC-B to WEB
+    (`ACL_DENIED`, `at` R1). Hints for `NO_ROUTE`, `HOST_UNREACHABLE` and
+    `ACL_DENIED`. Hosts and cables are locked; no spare cables. No scenario
+    `acls`/`nat` start config was needed. Shortcut tests in
+    `tests/scenario/test_m5_nat_acl.gd`.
+  - `no_ping` gained an optional `at` (the device where the drop must happen):
+    ISP's console is open, and an ACL there would otherwise have passed the
+    guest objective. Its detail for a failure of another kind now reads
+    "unreachable for another reason" (it read "for the wrong reason", which
+    blamed the player at the mission's start). The debrief was cut to fit 720p.
+  - Checklist `docs/playtest/m5_nat_acl.md` and a first scripted run
+    (`docs/playtest/results/m5_nat_acl/PLAYTEST.md`); M5 room views in
+    `docs/perf.md` and `tools/perf/perf_run.gd`.
+  - Stays unticked until a human does the new-player run and the lowest-spec
+    performance check, like 4.5. The optional M2 bonus objective is not done.
 
 ---
 
@@ -921,6 +941,13 @@ Ideas that are out of scope until a milestone pulls them in:
 - `no vlan <id>`, `no hostname`, `no interface <subif>` and other `no` forms
   not needed by `m1_vlan_ping`.
 - More missions: DHCP starvation, ARP spoofing, firewall rules, phishing.
+- Mission select scrolling: with five missions the menu fits 1280×720 with
+  about 30 px to spare; a sixth row would push Quit off the screen, so the
+  mission list needs a `ScrollContainer` (or a smaller row) before M6.
+- PC `ping` blocked by an ACL prints "Request timed out." Windows shows
+  "Reply from <router>: Destination net unreachable." when the router sends
+  ICMP administratively-prohibited; the core would need to say which device
+  dropped it in the PC's output (it already has `PingResult.fail_at`).
 - ARP-style first ping (`.!!!!` on the first IOS ping to a new target). It is
   cosmetic, but the success-rate line would then need to read 80 percent, so
   the terminal would have to rewrite core output. Left out of task 1.28.
