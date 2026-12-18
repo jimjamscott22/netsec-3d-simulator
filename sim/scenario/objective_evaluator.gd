@@ -86,6 +86,9 @@ func _evaluate_one(sim: NetworkSim, obj: Dictionary) -> ObjectiveState:
 		"ssh":
 			s.type = ObjectiveState.Type.SSH
 			_evaluate_ssh(sim, obj, s)
+		"no_ping":
+			s.type = ObjectiveState.Type.NO_PING
+			_evaluate_no_ping(sim, obj, s)
 		_:
 			s.type = ObjectiveState.Type.CONFIG
 			s.passed = _config_matches(sim.device_view(obj["device"]), _path_keys(obj["path"]), obj["equals"])
@@ -161,6 +164,24 @@ func _evaluate_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void
 		s.detail = "reached, but not through %s" % via
 		return
 	s.passed = true
+
+
+## Passes while the ping fails with exactly `expect_reason` (M5). A ping that
+## still gets through says so; one that fails another way reports that reason
+## and its hint, so a pulled cable or a shut port points at itself instead of
+## passing.
+func _evaluate_no_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:
+	var r: PingResult = sim.ping(obj["from"], obj["to_ip"])
+	if r.success:
+		s.detail = "still reachable"
+		return
+	var name: String = PingResult.reason_name(r.fail_reason)
+	if name == str(obj["expect_reason"]):
+		s.passed = true
+		return
+	s.fail_reason = r.fail_reason
+	s.hint = _hints.get(name, "")
+	s.detail = "unreachable, but for the wrong reason"
 
 
 ## Passes while `user` could log in over SSH (the password aside), on

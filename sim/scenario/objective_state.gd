@@ -5,7 +5,7 @@ extends RefCounted
 ## changing one has no effect on the sim or on later calls. It carries no
 ## `equals` value or any other answer.
 
-enum Type { PING, CONFIG, REPORT, VULN_PATCHED, EXPLOIT_TEST, SSH }
+enum Type { PING, CONFIG, REPORT, VULN_PATCHED, EXPLOIT_TEST, SSH, NO_PING }
 
 var id: String
 var type: Type = Type.PING
@@ -20,7 +20,8 @@ var passed: bool = false
 ## Stays true until the scenario is reloaded, even while the objective is locked.
 var failed: bool = false
 ## `ping` objectives, and `ssh` ones whose target doesn't answer: why the ping
-## failed, else NONE.
+## failed, else NONE. `no_ping` objectives: the reason the ping fails when it is
+## not the expected one, else NONE.
 var fail_reason: PingResult.FailReason = PingResult.FailReason.NONE
 ## `ssh` objectives only: the first missing SSH precondition, else NONE.
 ## UNREACHABLE comes with `fail_reason`.

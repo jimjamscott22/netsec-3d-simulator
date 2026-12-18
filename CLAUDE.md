@@ -116,7 +116,9 @@ M5 is under way: standard ACLs (`AclEntry`, `access-list`, `ip access-group`,
 are done, as is static NAT (`NatRule`, `ip nat inside|outside`,
 `ip nat inside source static`, `show ip nat translations`;
 `NetworkSim.add_static_nat`/`remove_static_nat`/`set_nat_role`, NAT's place in
-the resolver's router pipeline, task 5.2).
+the resolver's router pipeline, task 5.2), and the `no_ping` objective
+(`ObjectiveState.Type.NO_PING`, a required `expect_reason` and a paired `ping`
+objective, task 5.3).
 
 ## Source of truth (read before working)
 

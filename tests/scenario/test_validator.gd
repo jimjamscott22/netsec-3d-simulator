@@ -564,12 +564,10 @@ func test_objective_type() -> void:
 	assert_array(_with(["objectives", 0, "type"], 5)).is_equal(["objectives[0].type: must be a string"])
 
 
-func test_later_milestone_objective_types_say_when_they_arrive() -> void:
-	var due: Dictionary = {"no_ping": "M5"}
-	for type: String in due:
-		assert_array(_with(["objectives", 0, "type"], type)).override_failure_message(type).is_equal(
-			['objectives[0].type: "%s" is not supported yet (arrives in %s)' % [type, due[type]]]
-		)
+func test_every_planned_objective_type_has_arrived() -> void:
+	# no_ping (M5) was the last type waiting on a later milestone.
+	assert_bool(ScenarioValidator.FUTURE_OBJECTIVES.is_empty()).is_true()
+	assert_array(_with(["objectives", 0, "type"], "traceroute")).is_equal(["objectives[0].type: unknown objective type"])
 
 
 # --- ping objectives -----------------------------------------------------------

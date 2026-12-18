@@ -13,8 +13,8 @@ against the file name.
 Keys and objective types that belong to a later milestone are rejected with
 `is not supported yet (arrives in M<n>)` until that milestone adds their rules:
 router/switch
-`users`/`domain_name`/`lines` (M4) and `no_ping` objectives (M5). Any other
-unknown key is an error, which catches typos.
+`users`/`domain_name`/`lines` (M4). (`no_ping` objectives arrived in M5, task
+5.3.) Any other unknown key is an error, which catches typos.
 
 ## Loading
 
@@ -199,7 +199,7 @@ type's params. All objective types are pure predicates over sim state.
 | `type` | Params | Passes when |
 | --- | --- | --- |
 | `ping` | `from`, `to_ip`, `to_device` (optional), `via` (optional) | `NetworkSim.ping(from, to_ip).success`; if `to_device` is set, it is the last entry in `hops`; if `via` is set, that device is in `hops` |
-| `no_ping` | `from`, `to_ip`, `expect_reason` (required) | ping fails **with exactly that `fail_reason`**, e.g. `ACL_DENIED` |
+| `no_ping` | `from`, `to_ip`, `expect_reason` (required) | ping fails **with exactly that `fail_reason`**, e.g. `ACL_DENIED` (M5). `expect_reason` is a `FailReason` name other than `NONE`; `from` must not be a switch. While the ping gets through, the detail is "still reachable"; while it fails for another reason, the objective reports that reason and its hint, with detail "unreachable, but for the wrong reason". The validator requires a `ping` objective with the same `from` or the same `to_ip` |
 | `ssh` | `from`, `to_ip`, `user`, optional `to_device` | `NetworkSim.ssh_check(from, to_ip, user).ok`: the address answers a ping from `from`, and the router or switch that owns it has a non-factory hostname, a domain name, an RSA key, vty line 0 with `transport input ssh` and `login local`, and the user (M4). `from` must not be a switch; `user` is one word. No password is checked. With `to_device` (a router or switch), the device that answers must be that one, or the objective fails with detail "reached, but X answered, not Y" (so a /32 for `to_ip` on another router is not a way round) |
 | `report` | `field`, `equals` | the player has filed the right answer for report field `field` (M2). `equals` must suit the field's kind: an IPv4 address, exactly one of a `choice`'s `options`, or non-empty text. At most one per field |
 | `config` | `device`, `path`, `equals` | a config value matches. `path` is a key (`"hostname"`) or an array of keys, with interface names normalized (`["interfaces", "Gi0/1", "mode"]`). An object `equals` matches when every key in it matches |
@@ -210,8 +210,9 @@ type's params. All objective types are pure predicates over sim state.
 would pass if the player unplugged a cable, shut a port or deleted a route.
 So `no_ping` always names the failure the mission is teaching, and the
 validator rejects a `no_ping` without `expect_reason`. A `no_ping` objective
-should also be paired with a `ping` objective that has to keep working
-(e.g. block Sales → Server while Accounting → Server still succeeds), so
+must also be paired with a `ping` objective that has to keep working and
+shares its `from` or its `to_ip` (e.g. block Sales → Server while
+Accounting → Server still succeeds); the validator rejects one without, so
 breaking the network wholesale fails the mission.
 
 Objective `id`s are snake_case and unique. `ping`: `from` must be a device that
