@@ -4,7 +4,8 @@ extends RefCounted
 ## `enable secret` and `username … secret` (task 4.1) and the SSH setup:
 ## `ip domain-name`, `crypto key generate rsa`, `line vty`, `transport input
 ## ssh` and `login local` (task 4.2), and the router's `ip route` with
-## `show ip route` (task 4.3), and the `ssh -l` client (task 4.4). Routers and
+## `show ip route` (task 4.3), and the `ssh -l` client (task 4.4), and standard
+## ACLs with `ip access-group` and `show access-lists` (task 5.1). Routers and
 ## switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
@@ -49,7 +50,30 @@ static func build_router_registry() -> CommandRegistry:
 	_add(reg, G, "ip route <ipv4> <mask>", _h_ip_route, "Establish static routes", true)
 	_add(reg, G, "ip route <ipv4> <mask> <ipv4>", _h_ip_route, "Forwarding router's address", true)
 	_add(reg, PRIV, "show ip route", _h_show_ip_route, "IP routing table", false)
+	_register_acls(reg)
 	return reg
+
+
+## Standard ACLs (task 5.1). Every `access-list` form is negatable because IOS
+## deletes the whole list on `no access-list <n> ...`, whatever follows the number.
+static func _register_acls(reg: CommandRegistry) -> void:
+	_add(reg, G, "access-list <acl-std>", _h_access_list, "IP standard access list", true)
+	reg.describe(G, "access-list", "Add an access list entry")
+	for action: String in ["permit", "deny"]:
+		var handler: Callable = _h_acl_permit if action == "permit" else _h_acl_deny
+		var base: String = "access-list <acl-std> " + action
+		_add(reg, G, base + " any", handler, "Any source host", true)
+		_add(reg, G, base + " host <ipv4>", handler, "Host address", true)
+		_add(reg, G, base + " <ipv4>", handler, "Address to match", true)
+		_add(reg, G, base + " <ipv4> <ipv4>", handler, "Wildcard bits", true)
+		reg.describe(G, base + " host", "A single host address")
+	reg.describe(G, "access-list <acl-std> permit", "Specify packets to forward")
+	reg.describe(G, "access-list <acl-std> deny", "Specify packets to reject")
+	_add(reg, IFACE, "ip access-group <acl-std> in", _h_access_group_in, "inbound packets", true)
+	_add(reg, IFACE, "ip access-group <acl-std> out", _h_access_group_out, "outbound packets", true)
+	reg.describe(IFACE, "ip access-group", "Specify access control for packets")
+	reg.describe(IFACE, "ip access-group <acl-std>", "IP standard access list")
+	_add(reg, PRIV, "show access-lists", _h_show_access_lists, "List access lists", false)
 
 
 static func build_switch_registry() -> CommandRegistry:
@@ -236,6 +260,56 @@ static func _h_ip_route(ctx: CliSession, args: Array, negated: bool) -> CliResul
 		ConfigResult.Reason.NO_MATCHING_ROUTE:
 			return CliResult.failure("%No matching route to delete")
 	return _rejected(r, _first_word(negated))
+
+
+## `access-list <n>` alone is incomplete; `no access-list <n>` deletes the list.
+static func _h_access_list(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if not negated or args.is_empty():
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	return _rejected(ctx.sim().remove_acl(ctx.device_id(), args[0]), 1)
+
+
+static func _h_acl_permit(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	return _acl_entry(ctx, args, negated, true)
+
+
+static func _h_acl_deny(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	return _acl_entry(ctx, args, negated, false)
+
+
+## args: [n] for `any`, [n, addr] for a host (with or without `host`), or
+## [n, addr, wildcard].
+static func _acl_entry(ctx: CliSession, args: Array, negated: bool, permit: bool) -> CliResult:
+	if args.is_empty():
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	if negated:
+		return _rejected(ctx.sim().remove_acl(ctx.device_id(), args[0]), 1)
+	var address: String = "0.0.0.0"
+	var wildcard: String = AclEntry.ANY_WILDCARD
+	if args.size() >= 2:
+		address = IPv4.format(args[1])
+		wildcard = IPv4.format(args[2]) if args.size() >= 3 else AclEntry.HOST_WILDCARD
+	return _rejected(ctx.sim().add_acl_entry(ctx.device_id(), args[0], permit, address, wildcard), 0)
+
+
+static func _h_access_group_in(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	return _access_group(ctx, args, negated, AclEntry.Direction.IN)
+
+
+static func _h_access_group_out(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	return _access_group(ctx, args, negated, AclEntry.Direction.OUT)
+
+
+## `no ip access-group <n> in|out` clears that direction whatever the number.
+static func _access_group(ctx: CliSession, args: Array, negated: bool, direction: AclEntry.Direction) -> CliResult:
+	if args.is_empty():
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	var number: int = 0 if negated else int(args[0])
+	return _rejected(ctx.sim().set_access_group(_port(ctx), direction, number), _first_word(negated))
+
+
+static func _h_show_access_lists(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.access_lists(ctx.sim().get_device(ctx.device_id()) as Router))
 
 
 static func _h_encapsulation(ctx: CliSession, args: Array, _negated: bool) -> CliResult:

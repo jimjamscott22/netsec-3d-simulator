@@ -3,7 +3,7 @@ extends RefCounted
 ## Typed command arguments. A type consumes `arity` words; `parse` validates
 ## them at parse time and returns the parsed value.
 
-enum Type { INTERFACE, IPV4, MASK, VLAN_ID, WORD, LINE_RANGE }
+enum Type { INTERFACE, IPV4, MASK, VLAN_ID, WORD, LINE_RANGE, ACL_STD }
 
 const VLAN_MIN: int = 1
 const VLAN_MAX: int = 4094
@@ -26,6 +26,8 @@ static func placeholder(type: Type) -> String:
 			return "<%d-%d>" % [VLAN_MIN, VLAN_MAX]
 		Type.LINE_RANGE:
 			return "<%d-%d> <%d-%d>" % [LINE_MIN, LINE_MAX, LINE_MIN, LINE_MAX]
+		Type.ACL_STD:
+			return "<%d-%d>" % [AclEntry.STD_MIN, AclEntry.STD_MAX]
 		_:
 			return "WORD"
 
@@ -48,6 +50,9 @@ static func parse(type: Type, words: PackedStringArray) -> CliArgResult:
 			return CliArgResult.success(vlan) if vlan != -1 else CliArgResult.failure()
 		Type.WORD:
 			return CliArgResult.success(words[0]) if not words[0].is_empty() else CliArgResult.failure()
+		Type.ACL_STD:
+			var n: int = _parse_number(words[0], AclEntry.STD_MIN, AclEntry.STD_MAX)
+			return CliArgResult.success(n) if n != -1 else CliArgResult.failure()
 		Type.LINE_RANGE:
 			var first: int = _parse_number(words[0], LINE_MIN, LINE_MAX)
 			var last: int = _parse_number(words[1], LINE_MIN, LINE_MAX)

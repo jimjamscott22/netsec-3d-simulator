@@ -413,7 +413,7 @@ static func _wrap_ports(names: Array[String]) -> Array[String]:
 ## Sections in a fixed order: hostname, enable secret (hashed), local users
 ## (hashed, in the order they were added), domain name, VLANs, interfaces,
 ## static routes, then the lines (`line con 0` and the vty lines), as on IOS.
-## NAT and ACLs are added with their commands in M5.
+## ACLs come after the static routes (task 5.1); NAT arrives with its commands.
 static func running_config(device: Device) -> String:
 	var body: PackedStringArray = ["!", "hostname " + device.hostname, "!"]
 	if not device.enable_secret.is_empty():
@@ -432,6 +432,7 @@ static func running_config(device: Device) -> String:
 		body.append("!")
 	if device is Router:
 		body.append_array(_route_section(device as Router))
+		body.append_array(_acl_section(device as Router))
 	body.append_array(_line_section(device))
 	body.append("end")
 	var text: String = "\n".join(body)
@@ -498,6 +499,10 @@ static func _interface_lines(device: Device, i: Interface) -> PackedStringArray:
 		if i.is_sub() and i.dot1q_vlan > 0:
 			out.append(" encapsulation dot1Q %d" % i.dot1q_vlan)
 		out.append(" ip address %s %s" % [i.ip, i.mask] if i.has_address() else " no ip address")
+		if i.acl_in != 0:
+			out.append(" ip access-group %d in" % i.acl_in)
+		if i.acl_out != 0:
+			out.append(" ip access-group %d out" % i.acl_out)
 	elif i.mode == Interface.Mode.TRUNK:
 		if not i.trunk_allowed_all:
 			var allowed: Array[int] = i.trunk_allowed.duplicate()
@@ -512,6 +517,48 @@ static func _interface_lines(device: Device, i: Interface) -> PackedStringArray:
 	if not i.admin_up:
 		out.append(" shutdown")
 	return out
+
+
+## `access-list <n> <entry>` lines, lowest list first, then `!`.
+static func _acl_section(router: Router) -> PackedStringArray:
+	var out := PackedStringArray()
+	for number: int in _acl_numbers(router):
+		for e: AclEntry in router.acls[number]:
+			out.append("access-list %d %s" % [number, e.config_text()])
+	if not out.is_empty():
+		out.append("!")
+	return out
+
+
+static func _acl_numbers(router: Router) -> Array:
+	var numbers: Array = router.acls.keys()
+	numbers.sort()
+	return numbers
+
+
+## `show access-lists` (task 5.1): each list, lowest number first, with IOS's
+## sequence numbers (10, 20, ...). Match counts are left out: they would need
+## the pure core to count pings, and IOS shows none until a list has matched.
+static func access_lists(router: Router) -> String:
+	var out := PackedStringArray()
+	if router == null:
+		return ""
+	for number: int in _acl_numbers(router):
+		out.append("Standard IP access list %d" % number)
+		var seq: int = 10
+		for e: AclEntry in router.acls[number]:
+			out.append("    %d %s" % [seq, _acl_show_text(e)])
+			seq += 10
+	return "\n".join(out)
+
+
+static func _acl_show_text(e: AclEntry) -> String:
+	var action: String = "permit" if e.permit else "deny  "
+	if e.is_any():
+		return action + " any"
+	if e.is_host():
+		return action + " " + e.address
+	return "%s %s, wildcard bits %s" % [action, e.address, e.wildcard]
 
 
 static func _route_section(router: Router) -> PackedStringArray:

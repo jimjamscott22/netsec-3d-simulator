@@ -826,8 +826,22 @@ web demo.
 
 `m5_nat_acl`. Commands from `ios-cli.md` (NAT and ACLs).
 
-- [ ] **5.1** Standard ACLs + `ip access-group in|out`; `ACL_DENIED` in the
+- [x] **5.1** Standard ACLs + `ip access-group in|out`; `ACL_DENIED` in the
   router pipeline; `show access-lists`.
+  - `AclEntry` (`sim/devices/acl_entry.gd`), `Router.acls`,
+    `Interface.acl_in`/`acl_out`, `NetworkSim.add_acl_entry`/`remove_acl`/
+    `set_access_group`, the `<acl-std>` argument type, and `access-list`
+    (`any`, `host`, a bare address or address plus wildcard), `no access-list`
+    (the whole list, as on IOS), `ip access-group <n> in|out` and
+    `show access-lists`; ACL lines in `show running-config`;
+    `DeviceView.acls()` and each interface's `acl_in`/`acl_out`.
+  - The resolver checks the inbound list on arrival and the outbound list
+    after the route lookup and once L2 delivery would succeed, so link and VLAN
+    faults are reported first (a router's own packets skip its outbound lists);
+    the reply is now sourced from the pinged address, so a router answering
+    for another of its interfaces is filtered by that address.
+  - No scenario `acls` config yet: `m5_nat_acl` (5.5) adds it if a mission
+    starts with lists in place.
 - [ ] **5.2** `ip nat inside|outside`, `ip nat inside source static`;
   NAT order of operations; `show ip nat translations`.
 - [ ] **5.3** `no_ping` objective type with required `expect_reason`;
@@ -866,6 +880,10 @@ Ideas that are out of scope until a milestone pulls them in:
   M4 playtest).
 - The main menu fits four missions at 1280×720; a fifth row would push Quit off
   the screen, so the mission list will need to scroll (found in the M4 playtest).
+- ACL extras left out of task 5.1: match counts in `show access-lists`
+  (`(5 matches)`; the core would have to count pings), named and extended
+  ACLs, `remark`, sequence-numbered edits, and IOS's warning when an entry is
+  already covered by an earlier one.
 - `no vlan <id>`, `no hostname`, `no interface <subif>` and other `no` forms
   not needed by `m1_vlan_ping`.
 - More missions: DHCP starvation, ARP spoofing, firewall rules, phishing.

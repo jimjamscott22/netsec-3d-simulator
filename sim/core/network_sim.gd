@@ -799,6 +799,64 @@ func remove_static_route(device_id: String, network: String, mask: String, next_
 	return ConfigResult.success(true)
 
 
+## `access-list <n> {permit|deny} <address> <wildcard>` (task 5.1): appends an
+## entry to standard ACL `number` (1-99), creating the list. The address is
+## stored with its wildcard bits cleared. An entry the list already has changes
+## nothing.
+func add_acl_entry(device_id: String, number: int, permit: bool, address: String, wildcard: String) -> ConfigResult:
+	var r: Router = _router(device_id)
+	if r == null:
+		return _ios_device_failure(device_id)
+	var entry: AclEntry = AclEntry.make(permit, address, wildcard)
+	if entry == null or not AclEntry.is_standard_number(number):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	var entries: Array = r.acls.get(number, [])
+	for existing: AclEntry in entries:
+		if existing.same_as(entry):
+			return ConfigResult.success(false)
+	entries.append(entry)
+	r.acls[number] = entries
+	_emit_config_changed(r.id)
+	return ConfigResult.success(true)
+
+
+## `no access-list <n>`: deletes the whole list, as IOS does even when the
+## command names one entry. Interfaces keep their `ip access-group`, which then
+## filters nothing. Deleting a list that doesn't exist changes nothing.
+func remove_acl(device_id: String, number: int) -> ConfigResult:
+	var r: Router = _router(device_id)
+	if r == null:
+		return _ios_device_failure(device_id)
+	if not AclEntry.is_standard_number(number):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if not r.acls.has(number):
+		return ConfigResult.success(false)
+	r.acls.erase(number)
+	_emit_config_changed(r.id)
+	return ConfigResult.success(true)
+
+
+## `ip access-group <n> in|out` on a router interface or subinterface; a
+## `number` of 0 is `no ip access-group`. One list per direction: a new one
+## replaces the old. The list need not exist yet (until it does, it permits
+## everything).
+func set_access_group(port: String, direction: AclEntry.Direction, number: int) -> ConfigResult:
+	var i: Interface = _router_interface(port)
+	if i == null:
+		return _router_interface_failure(port)
+	if number != 0 and not AclEntry.is_standard_number(number):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	var current: int = i.acl_in if direction == AclEntry.Direction.IN else i.acl_out
+	if current == number:
+		return ConfigResult.success(false)
+	if direction == AclEntry.Direction.IN:
+		i.acl_in = number
+	else:
+		i.acl_out = number
+	_emit_config_changed(i.device_id)
+	return ConfigResult.success(true)
+
+
 ## A route as numbers, so "10.0.0.0" written two ways still compares equal.
 static func _route_key(entry: Dictionary) -> Array[int]:
 	return [IPv4.parse(entry.get("network", "")), IPv4.parse_mask(entry.get("mask", "")), IPv4.parse(entry.get("next_hop", ""))]

@@ -18,6 +18,9 @@ var trunk_allowed_all: bool = true
 var trunk_allowed: Array[int] = []
 var parent: String = ""
 var dot1q_vlan: int = 0
+## `ip access-group <n> in|out` (routers); 0 when no list is applied.
+var acl_in: int = 0
+var acl_out: int = 0
 
 
 func _init(p_device_id: String, p_name: String, p_admin_up: bool) -> void:

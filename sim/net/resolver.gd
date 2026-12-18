@@ -38,13 +38,20 @@ static func ping(net: NetworkSim, src_id: String, dst_ip: String) -> PingResult:
 	var forward: Walk = _walk(net, src, dst)
 	if not forward.ok:
 		return PingResult.fail(forward.reason, forward.at, forward.hops)
-	var reply: Walk = _walk(net, forward.arrived, forward.src_ip)
+	# The reply comes from the address that was pinged, which matters to ACLs
+	# when a router answers for one of its other interfaces.
+	var reply: Walk = _walk(net, forward.arrived, forward.src_ip, dst)
 	if not reply.ok:
 		return PingResult.fail(reply.reason, reply.at, forward.hops)
 	return PingResult.ok(forward.hops)
 
 
-static func _walk(net: NetworkSim, start: Device, dst: int) -> Walk:
+## `src` is the packet's source address for ACL checks; -1 means the start's
+## own egress address. A router runs the pipeline of SPEC §6 on each packet it
+## forwards: inbound ACL on arrival, route lookup, outbound ACL. Its own
+## packets skip its outbound ACL, as on IOS. The outbound list is checked after
+## the L2 delivery succeeds, so link and VLAN faults are reported first.
+static func _walk(net: NetworkSim, start: Device, dst: int, src: int = -1) -> Walk:
 	var w := Walk.new()
 	w.hops.append(start.id)
 	var cur: Device = start
@@ -90,10 +97,29 @@ static func _walk(net: NetworkSim, start: Device, dst: int) -> Walk:
 		var delivery: Dictionary = _deliver(net, cur, egress, next_hop)
 		if delivery["reason"] != _NONE:
 			return w.failed(delivery["reason"], cur.id)
-		cur = net.get_device((delivery["owner"] as Interface).device_id)
+		# The outbound list is checked once the frame could get through, so an
+		# L1 or VLAN fault on the way is reported first (SPEC §6.2, hint order).
+		if cur is Router and not first and not _acl_permits(cur as Router, egress.acl_out, _packet_src(w, src)):
+			return w.failed(PingResult.FailReason.ACL_DENIED, cur.id)
+		var ingress: Interface = delivery["owner"]
+		cur = net.get_device(ingress.device_id)
 		w.hops.append(cur.id)
 		first = false
+		if cur is Router and not _acl_permits(cur as Router, ingress.acl_in, _packet_src(w, src)):
+			return w.failed(PingResult.FailReason.ACL_DENIED, cur.id)
 	return w
+
+
+static func _packet_src(w: Walk, src: int) -> int:
+	return src if src >= 0 else w.src_ip
+
+
+## Whether ACL `number` on `router` lets a packet from `src` through. No list
+## applied (0), or an applied list that doesn't exist, permits everything.
+static func _acl_permits(router: Router, number: int, src: int) -> bool:
+	if number == 0:
+		return true
+	return AclEntry.permits(router.acls.get(number, []), src)
 
 
 ## The sender's own egress link: NO_LINK without a cable, ADMIN_DOWN if cabled

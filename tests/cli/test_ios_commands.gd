@@ -721,3 +721,117 @@ func test_ip_route_help() -> void:
 	_config(_s)
 	assert_str(_s.help("ip ")).contains("domain-name").not_contains("route")
 	assert_str(_r.complete("ip ro")).is_equal("ip route ")
+
+
+# --- standard ACLs (task 5.1) -----------------------------------------------------
+
+
+func _acl_texts(number: int) -> Array:
+	return (_router().acls.get(number, []) as Array).map(func(e: AclEntry) -> String: return e.config_text())
+
+
+func test_access_list_forms_and_abbreviations() -> void:
+	_config(_r, [
+		"access-list 10 deny 192.168.10.5",
+		"access-list 10 deny host 192.168.10.6",
+		"access-l 10 d h 192.168.10.7",
+		"access 10 deny 192.168.20.0 0.0.0.255",
+		"acc 10 perm any",
+	])
+	assert_array(_acl_texts(10)).is_equal([
+		"deny   192.168.10.5", "deny   192.168.10.6", "deny   192.168.10.7",
+		"deny   192.168.20.0 0.0.0.255", "permit any",
+	])
+	assert_int(_configs).is_equal(5)
+
+
+func test_access_list_clears_the_host_bits_and_ignores_a_repeat() -> void:
+	_config(_r, ["access-list 1 permit 172.16.4.9 0.0.255.255", "access-list 1 permit 172.16.0.0 0.0.255.255"])
+	assert_array(_acl_texts(1)).is_equal(["permit 172.16.0.0 0.0.255.255"])
+	assert_int(_configs).is_equal(1)
+
+
+func test_access_list_errors() -> void:
+	_config(_r)
+	for line: String in ["access-list 10", "access-list 10 permit", "access-list 10 deny host"]:
+		var res: CliResult = _r.submit(line)
+		assert_bool(res.ok).override_failure_message(line).is_false()
+		assert_str(res.output).override_failure_message(line).is_equal(INCOMPLETE)
+	var bad: CliResult = _r.submit("access-list 100 permit any")
+	assert_str(bad.output).is_equal(_caret(_r, "access-list ".length()))
+	bad = _r.submit("access-list 1 allow any")
+	assert_str(bad.output).is_equal(_caret(_r, "access-list 1 ".length()))
+	bad = _r.submit("access-list 1 permit 10.0.0")
+	assert_str(bad.output).is_equal(_caret(_r, "access-list 1 permit ".length()))
+	assert_bool(_router().acls.is_empty()).is_true()
+	assert_int(_configs).is_equal(0)
+
+
+func test_no_access_list_deletes_the_whole_list() -> void:
+	_config(_r, ["access-list 1 deny host 10.0.0.1", "access-list 1 permit any", "access-list 2 permit any"])
+	# As on IOS, naming one entry still deletes list 1 entirely.
+	_all(_r, ["no access-list 1 permit any"])
+	assert_bool(_router().acls.has(1)).is_false()
+	_all(_r, ["no access-l 2"])
+	assert_bool(_router().acls.is_empty()).is_true()
+	_all(_r, ["no access-list 3"])
+	var res: CliResult = _r.submit("no access-list")
+	assert_str(res.output).is_equal(INCOMPLETE)
+
+
+func test_ip_access_group_in_and_out() -> void:
+	_config(_r, ["interface g0/0", "ip access-group 1 in", "ip acc 2 o", "exit", "interface g0/0.10", "ip access-g 3 in"])
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/0").acl_in).is_equal(1)
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/0").acl_out).is_equal(2)
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/0.10").acl_in).is_equal(3)
+	_all(_r, ["interface g0/0", "no ip access-group 9 in"])
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/0").acl_in).is_equal(0)
+	assert_int(_t.sim.interface_at("R1:GigabitEthernet0/0").acl_out).is_equal(2)
+	assert_int(_configs).is_equal(5)
+	for line: String in ["ip access-group 1", "no ip access-group"]:
+		assert_str(_r.submit(line).output).override_failure_message(line).is_equal(INCOMPLETE)
+	assert_str(_r.submit("ip access-group 1 both").output).is_equal(_caret(_r, "ip access-group 1 ".length()))
+
+
+func test_acls_are_router_only() -> void:
+	_config(_s, [])
+	var res: CliResult = _s.submit("access-list 1 permit any")
+	assert_str(res.output).is_equal(_caret(_s, 0))
+	_all(_s, ["interface fa0/1"])
+	res = _s.submit("ip access-group 1 in")
+	assert_bool(res.ok).is_false()
+	_all(_s, ["end"])
+	assert_str(_s.submit("show access-lists").output).is_equal(_caret(_s, "show ".length()))
+
+
+func test_help_for_access_lists() -> void:
+	_config(_r)
+	assert_str(_r.help("")).contains("access-list")
+	assert_str(_r.help("access-list ")).contains("<1-99>").contains("IP standard access list")
+	var actions: String = _r.help("access-list 1 ")
+	assert_str(actions).contains("permit").contains("Specify packets to forward").contains("deny").contains("Specify packets to reject")
+	var match_help: String = _r.help("access-list 1 permit ")
+	assert_str(match_help).contains("any").contains("host").contains("A.B.C.D").contains("Address to match")
+	assert_str(_r.help("access-list 1 permit 10.0.0.0 ")).contains("Wildcard bits").contains("<cr>")
+	_all(_r, ["interface g0/0"])
+	assert_str(_r.help("ip ")).contains("access-group")
+	assert_str(_r.help("ip access-group 1 ")).contains("in").contains("out")
+
+
+func test_an_acl_typed_at_the_cli_blocks_the_ping() -> void:
+	_t.access("S1:FastEthernet0/1", 10)
+	_t.access("S1:FastEthernet0/2", 20)
+	(_switch()).add_vlan(10, "V10")
+	(_switch()).add_vlan(20, "V20")
+	_t.trunk("S1:GigabitEthernet0/1")
+	_config(_r, [
+		"interface g0/0", "no shutdown",
+		"interface g0/0.10", "encapsulation dot1q 10", "ip address 192.168.10.1 255.255.255.0",
+		"interface g0/0.20", "encapsulation dot1q 20", "ip address 192.168.20.1 255.255.255.0",
+	])
+	assert_bool(_t.sim.ping("PC-A", "192.168.20.10").success).is_true()
+	_all(_r, ["access-list 1 deny host 192.168.10.10", "access-list 1 permit any", "interface g0/0.20", "ip access-group 1 out"])
+	var r: PingResult = _t.sim.ping("PC-A", "192.168.20.10")
+	assert_str(PingResult.reason_name(r.fail_reason)).is_equal("ACL_DENIED")
+	_all(_r, ["no ip access-group 1 out"])
+	assert_bool(_t.sim.ping("PC-A", "192.168.20.10").success).is_true()
