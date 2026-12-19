@@ -1,0 +1,39 @@
+# Replays the M4 solution ("Remote Hands") through the terminal.
+#   godot --path . --resolution 1280x720 -s tools/playtest/drive_mission.gd -- \
+#       m4_remote_access tools/playtest/m4_remote_access.txt /tmp/m4shots
+@states start
+@open PC-A
+ping 172.16.20.10
+ssh -l netadmin 172.16.20.1
+@shot 01_pca_before
+@close
+@open R1
+enable
+configure terminal
+ip route 172.16.20.0 255.255.255.0 10.0.0.2
+end
+show ip route
+@shot 02_r1_routes
+@close
+@open R2
+enable
+configure terminal
+hostname BRANCH
+ip domain-name corp.local
+crypto key generate rsa
+username netadmin secret Br4nch-2026
+ip route 192.168.10.0 255.255.255.0 10.0.0.1
+line vty 0 4
+transport input ssh
+login local
+end
+@close
+@states after R2
+@open PC-A
+ping 172.16.20.10
+ssh -l netadmin 172.16.20.1
+Br4nch-2026
+exit
+@shot 03_pca_ssh
+@transcript
+@close
