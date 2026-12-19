@@ -6,7 +6,8 @@ extends RefCounted
 ## Handlers are `func(ctx, args: Array, negated: bool) -> CliResult`.
 ##
 ## `no`, `do` and sub-mode -> global command fallback are handled here, not in
-## the handlers. A mode's keywords are the union of its own and its fallback
+## the handlers. Before a fallback command runs, `execute` calls the context's
+## `leave_sub_mode()` (if it has one), as IOS drops back to the parent mode. A mode's keywords are the union of its own and its fallback
 ## chain's; when both define the same keyword the walk follows every branch.
 
 const ERR_INCOMPLETE: String = "% Incomplete command."
@@ -213,6 +214,10 @@ func execute(mode: CliMode.Id, line: String, ctx: Variant = null, prompt_width: 
 			if CliMode.is_exec(mode) and tokens.size() == 1:
 				return CliResult.failure(ERR_UNKNOWN_WORD % tokens[0].text)
 			return CliResult.failure(" ".repeat(prompt_width + m.error_col) + "^\n" + ERR_INVALID)
+	# IOS leaves the sub-mode as soon as the line parses as a parent-mode
+	# command, before it runs: `hostname X` in config-if ends at X(config)#.
+	if m.via_fallback and ctx is Object and (ctx as Object).has_method("leave_sub_mode"):
+		(ctx as Object).call("leave_sub_mode")
 	var res: Variant = m.handler.call(ctx, m.args, m.negated)
 	if not res is CliResult:
 		return CliResult.ok_output("")
@@ -293,6 +298,9 @@ func _lookup_tokens(mode: CliMode.Id, tokens: Array[CliToken]) -> CliMatch:
 			m.pattern = cmd.pattern
 			m.args = p.args
 			m.negated = w.negated
+			# Own-mode branches come first, so a keyword both modes know (`ip
+			# address` / `ip route`) only falls back when the sub-mode can't take it.
+			m.via_fallback = p.node.mode != w.mode
 			return m
 	m.status = CliMatch.Status.INCOMPLETE
 	return m

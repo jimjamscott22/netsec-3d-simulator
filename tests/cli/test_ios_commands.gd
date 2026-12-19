@@ -943,3 +943,41 @@ func test_nat_typed_at_the_cli_lets_the_outside_answer() -> void:
 	])
 	assert_bool(_t.sim.ping("PC-A", "203.0.113.50").success).is_true()
 	assert_bool(_t.sim.ping("EXT", "203.0.113.10").success).is_true()
+
+
+# --- global commands typed in a sub-mode ----------------------------------------
+
+
+func test_a_global_command_in_config_if_drops_back_to_config() -> void:
+	# Found in task 4.1: IOS leaves config-if for a command only (config) knows.
+	_config(_r, ["interface g0/1", "ip address 10.0.0.1 255.255.255.252"])
+	assert_int(_r.mode()).is_equal(IFACE)  # `ip address` belongs to config-if
+	_all(_r, ["ip route 0.0.0.0 0.0.0.0 10.0.0.2"])  # same first word, global
+	assert_int(_r.mode()).is_equal(GLOBAL)
+	assert_str(_r.prompt()).is_equal("R1(config)#")
+	assert_int(_router().static_routes.size()).is_equal(1)
+	_all(_r, ["interface g0/1", "username admin secret Pa55word"])
+	assert_str(_r.prompt()).is_equal("R1(config)#")
+	_all(_r, ["line vty 0 4", "login local", "hostname EDGE"])
+	assert_str(_r.prompt()).is_equal("EDGE(config)#")
+	# The line typed after the global one is a (config) command again.
+	assert_str(_r.submit("shutdown").output).is_equal(_caret(_r, 0))
+
+
+func test_a_global_command_in_config_vlan_drops_back_to_config() -> void:
+	_config(_s, ["vlan 20", "name SALES", "interface fa0/2"])
+	assert_int(_s.mode()).is_equal(IFACE)
+	_all(_s, ["vlan 30", "hostname CORE-SW"])
+	assert_str(_s.prompt()).is_equal("CORE-SW(config)#")
+	assert_str(_switch().vlans.get(20, "")).is_equal("SALES")
+
+
+func test_each_sub_mode_lists_its_own_exit() -> void:
+	_config(_r, ["interface g0/1"])
+	assert_str(_r.help("")).contains("Exit from interface configuration mode")
+	_all(_r, ["exit"])
+	assert_int(_r.mode()).is_equal(GLOBAL)
+	_all(_r, ["line vty 0 4"])
+	assert_str(_r.help("")).contains("Exit from line configuration mode")
+	_all(_r, ["end"])
+	assert_int(_r.mode()).is_equal(PRIV)

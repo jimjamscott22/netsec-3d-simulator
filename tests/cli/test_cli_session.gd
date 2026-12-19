@@ -187,13 +187,44 @@ func test_global_command_in_a_sub_mode_switches_context() -> void:
 	assert_array(_s.mode_stack()).is_equal([PRIV, GLOBAL])
 
 
-func test_global_command_that_enters_no_mode_keeps_the_sub_mode() -> void:
+func test_global_command_in_a_sub_mode_drops_back_to_global_config() -> void:
+	# As on IOS: `hostname` is only understood by (config), so the parser
+	# leaves config-if for it, and the session stays in (config) afterwards.
 	_to_global()
 	_run("interface g0/1")
-	_run("hostname Core")
-	assert_int(_s.mode()).is_equal(IFACE)
-	assert_str(_s.context_interface()).is_equal("GigabitEthernet0/1")
-	assert_str(_s.prompt()).is_equal("Core(config-if)#")
+	assert_bool(_run("hostname Core").ok).is_true()
+	assert_int(_s.mode()).is_equal(GLOBAL)
+	assert_str(_s.context_interface()).is_equal("")
+	assert_array(_s.mode_stack()).is_equal([PRIV, GLOBAL])
+	assert_str(_s.prompt()).is_equal("Core(config)#")
+	for sub: String in ["vlan 20", "line vty 0 4"]:
+		_run(sub)
+		_run("hostname R1")
+		assert_array(_s.mode_stack()).override_failure_message(sub).is_equal([PRIV, GLOBAL])
+
+
+func test_a_sub_mode_command_a_do_or_an_error_keeps_the_sub_mode() -> void:
+	_reg.register(IFACE, "shutdown", func(_ctx: CliSession, _a: Array, _n: bool) -> CliResult:
+		return _ok(), "", true)
+	_reg.register(PRIV, "show clock", func(_ctx: CliSession, _a: Array, _n: bool) -> CliResult:
+		return _ok("*12:00:00"))
+	_to_global()
+	_run("interface g0/1")
+	for line: String in ["shutdown", "no shutdown", "do show clock", "hostname", "bogus", "hostname a b"]:
+		_run(line)
+		assert_int(_s.mode()).override_failure_message(line).is_equal(IFACE)
+		assert_str(_s.context_interface()).override_failure_message(line).is_equal("GigabitEthernet0/1")
+
+
+func test_a_failing_global_command_still_leaves_the_sub_mode() -> void:
+	# IOS switches modes once the line parses as a global command, before it
+	# runs, so a command that then refuses still lands in (config).
+	_reg.register(GLOBAL, "banner <word>", func(_ctx: CliSession, _a: Array, _n: bool) -> CliResult:
+		return CliResult.failure("% refused"))
+	_to_global()
+	_run("interface g0/1")
+	assert_str(_run("banner hi").output).is_equal("% refused")
+	assert_array(_s.mode_stack()).is_equal([PRIV, GLOBAL])
 
 
 func test_subinterface_prompt() -> void:
