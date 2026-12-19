@@ -60,15 +60,18 @@ static func children(sim: NetworkSim, device_id: String, path: String) -> Array[
 
 ## A file's lines in order; empty for anything that is not a file. A source
 ## file's lines carry no timestamp, so they print exactly as written; the newline
-## that ends the file does not make an extra empty line.
+## that ends the file does not make an extra empty line, and an empty file has
+## no lines at all (a file that is only a newline has one empty line).
 static func lines(sim: NetworkSim, device_id: String, path: String) -> Array[LogLine]:
 	var p: String = normalize(path)
 	if not is_source(sim, device_id, p):
 		return sim.query_logs(device_id, p, null)
 	var text: String = sim.read_file(device_id, p)
+	var out: Array[LogLine] = []
+	if text.is_empty():
+		return out
 	if text.ends_with("\n"):
 		text = text.substr(0, text.length() - 1)
-	var out: Array[LogLine] = []
 	var parts: PackedStringArray = text.split("\n")
 	for n in parts.size():
 		out.append(LogLine.new(n + 1, "", parts[n], "", ""))
