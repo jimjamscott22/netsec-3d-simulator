@@ -89,6 +89,40 @@ func test_the_expected_failure_passes() -> void:
 	assert_str(_no_ping(sim).detail).is_equal("still reachable")
 
 
+func test_a_lost_reply_is_not_a_block_and_gets_no_hint() -> void:
+	# PC-B answers toward a gateway that isn't there: PC-A's echo still
+	# arrives, so PC-A is not kept off PC-B, even though the ping fails.
+	var data: Dictionary = _data()
+	data["objectives"][1]["to_ip"] = "192.168.20.10"
+	data["devices"][3]["config"]["gateway"] = "192.168.20.99"
+	assert_str(data["devices"][3]["id"]).is_equal("PC-B")
+	var sim := _load(data)
+	for step: Dictionary in data["solution"]:
+		if step.has("link"):
+			sim.connect_link(step["link"]["a"], step["link"]["b"])
+		else:
+			var session: CliSession = sim.open_session(step["device"])
+			for line: String in step["commands"]:
+				session.submit(line)
+	var s: ObjectiveState = _no_ping(sim)
+	assert_bool(s.passed).is_false()
+	assert_str(s.detail).is_equal("still gets there; only the reply is lost")
+	assert_str(PingResult.reason_name(s.fail_reason)).is_equal("HOST_UNREACHABLE")
+	assert_str(s.hint).is_empty()
+	# A drop of the expected kind on the reply still counts, as before.
+	data["objectives"][1]["expect_reason"] = "HOST_UNREACHABLE"
+	data["hints"] = HINTS
+	var by_reason := _load(data)
+	for step: Dictionary in data["solution"]:
+		if step.has("link"):
+			by_reason.connect_link(step["link"]["a"], step["link"]["b"])
+		else:
+			var session: CliSession = by_reason.open_session(step["device"])
+			for line: String in step["commands"]:
+				session.submit(line)
+	assert_bool(_no_ping(by_reason).passed).is_true()
+
+
 func test_breaking_the_network_instead_reports_what_broke() -> void:
 	var sim := _solved()
 	_r1(sim, ["interface g0/0", "shutdown"])

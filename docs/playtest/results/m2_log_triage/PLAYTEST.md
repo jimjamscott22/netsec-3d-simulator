@@ -46,6 +46,8 @@ No new findings. Rack B's new devices were placed without errors; how they
 look and how far the walk to EDGE feels is for the human run (checklist
 section 8).
 
+After review found a second way for EDGE to probe (re-address Gi0/1 as web1 and alias the transit address with static NAT), the provider side was rebuilt: INET2 now sits behind a locked customer router (CPE), and ISP lets nothing from our side into that segment. The same step file was replayed: exit 0, every objective (bonus included) passed. After the IP report the block line reads "(still gets there; only the reply is lost)" and fits the HUD.
+
 ## Still open for a human
 
 This run was scripted under Xvfb with software rendering, so these are unverified: movement feel, frame rate and hitching on the lowest-spec machine, whether the logs read as a fair puzzle to someone who has not seen the answers, and the new-player run. Task 2.12 stays unticked until they are done.

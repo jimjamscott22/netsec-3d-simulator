@@ -29,8 +29,9 @@ should not open it.
 - [ ] Two server models sit in rack A (slots 1 and 2), with a socket and a
       console port on the front; EDGE (a router) sits in slot 4, cabled to
       web1 and to rack B.
-- [ ] Rack B holds the provider's router (ISP), a switch and two servers
-      (INET1, INET2), all cabled; none of their labels gives the attacker away.
+- [ ] Rack B holds the provider's router (ISP), a switch, two servers (INET1,
+      INET2) and a small router (CPE) in front of INET2, all cabled; none of
+      their labels gives the attacker away.
 - [ ] A third desk stands between the two PC desks with a monitor on it. The
       monitor is lit, and the crosshair reads "SOC monitor" when aimed at it.
 - [ ] On mission 1 the same monitor is dark and shows no prompt.
@@ -88,15 +89,18 @@ should not open it.
 - [ ] Before the attacker's IP is reported, both bonus lines stay greyed, even
       after an access list is put on EDGE.
 - [ ] After reporting 203.0.113.45 the bonus unlocks: the block line reads
-      "(still reachable)" and "Everyone else can still reach web1" is ticked.
+      "(still gets there; only the reply is lost)" (the provider lets nothing
+      from our side into the attacker's network, but the attacker's packets
+      still reach web1) and "Everyone else can still reach web1" is ticked.
 - [ ] On EDGE: `access-list 10 deny host 203.0.113.45`, `access-list 10 permit
       any`, `interface g0/1`, `ip access-group 10 in` ticks the block line, and
       the other line stays ticked. `show access-lists` shows the list.
 - [ ] Blocking `203.0.113.0 0.0.0.255`, or leaving out `permit any`, unticks
       "Everyone else…"; H then shows the access-list hint.
 - [ ] Shutting EDGE Gi0/1 does not tick the block line; H shows the shutdown hint.
-- [ ] ISP and PROVIDER-SW ask for an enable secret that isn't in the briefing;
-      `ping` from EDGE to any internet address fails the same way.
+- [ ] ISP, PROVIDER-SW and CPE ask for an enable secret that isn't in the
+      briefing; `ping` from EDGE to any address in the logs fails the same way,
+      even after re-addressing EDGE as web1.
 - [ ] Filing the last report field ends the mission; the debrief lists both
       bonus lines (`[x]` when done, `[ ]` when not) and the ACL commands.
 - [ ] Finishing the report without the bonus still completes the mission.

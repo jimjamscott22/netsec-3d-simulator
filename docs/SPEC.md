@@ -275,6 +275,7 @@ var success: bool
 var hops: Array[String]        # L3 devices only: source, routers traversed, destination last
 var fail_reason: FailReason    # NONE when success
 var fail_at: String            # id of the device holding the packet when it failed, "" if none
+var reply_failed: bool         # the request arrived and only the reply was lost
 ```
 
 ### 6.1 Fail reasons
@@ -326,13 +327,14 @@ Exact semantics:
    source).
 4. **Reply path:** after the forward path succeeds, the destination runs the
    same walk toward the original source IP. A reply failure returns
-   `success = false` with the reply's reason and `fail_at`; `hops` stays the
-   forward path. A router source uses the IP of its egress interface as the
+   `success = false` with the reply's reason and `fail_at`, and
+   `reply_failed = true`; `hops` stays the forward path. A router source uses the IP of its egress interface as the
    source address. The reply is addressed to the source the destination saw
    and sent from the address the packet was for, both after any NAT (M5), so
    a statically translated host's reply goes back to its global address.
    The sender accepts the reply only from the address it pinged, sent to its
    own address; any other reply (a half-configured NAT) is `HOST_UNREACHABLE`
+   (also with `reply_failed`)
    at the sender.
 5. **Switch VLAN rules:** a switch drops frames in a VLAN missing from its
    `vlans`, on ingress or egress. An access port accepts only untagged

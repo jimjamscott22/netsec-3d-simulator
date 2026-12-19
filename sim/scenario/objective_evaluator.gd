@@ -172,9 +172,10 @@ func _evaluate_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void
 
 
 ## Passes while the ping fails with exactly `expect_reason` (M5). A ping that
-## still gets through says so; one that fails another way reports that reason
-## and its hint, so a pulled cable or a shut port points at itself instead of
-## passing. With `at`, the drop must also happen on that device, so a block
+## still gets through says so, as does one whose request arrives and only the
+## reply is lost (the source is not cut off); one that fails another way reports
+## that reason and its hint, so a pulled cable or a shut port points at itself
+## instead of passing. With `at`, the drop must also happen on that device, so a block
 ## somewhere else (an access list on the provider's router) does not count.
 func _evaluate_no_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:
 	var r: PingResult = sim.ping(obj["from"], obj["to_ip"])
@@ -182,12 +183,19 @@ func _evaluate_no_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> v
 		s.detail = "still reachable"
 		return
 	var name: String = PingResult.reason_name(r.fail_reason)
-	if name == str(obj["expect_reason"]):
-		var at: String = obj.get("at", "")
-		if not at.is_empty() and r.fail_at != at:
-			s.detail = "blocked, but not at %s" % at
-			return
+	var at: String = obj.get("at", "")
+	if name == str(obj["expect_reason"]) and (at.is_empty() or r.fail_at == at):
 		s.passed = true
+		return
+	# The request still arrives (only the reply is lost), so nothing has cut the
+	# source off: neither "blocked" nor the hint for the reply's failure (which
+	# would point at fixing the return path) fits.
+	if r.reply_failed:
+		s.fail_reason = r.fail_reason
+		s.detail = "still gets there; only the reply is lost"
+		return
+	if name == str(obj["expect_reason"]):
+		s.detail = "blocked, but not at %s" % at
 		return
 	s.fail_reason = r.fail_reason
 	s.hint = _hints.get(name, "")

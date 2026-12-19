@@ -207,6 +207,21 @@ func test_host_unreachable_gateway_is_a_host() -> void:
 	_assert_fail(t.sim.ping("PC-A", "8.8.8.8"), R.HOST_UNREACHABLE, "PC-B")
 
 
+func test_a_lost_reply_says_the_request_got_there() -> void:
+	var t := TopoBuilder.stick()
+	# PC-B's answers go to a gateway that isn't there: the echo arrives, the
+	# reply dies at PC-B.
+	_host(t, "PC-B").gateway = "192.168.20.99"
+	var r: PingResult = t.sim.ping("PC-A", "192.168.20.10")
+	_assert_fail(r, R.HOST_UNREACHABLE, "PC-B")
+	assert_bool(r.reply_failed).is_true()
+	# A failure on the way there is not a lost reply.
+	var forward: PingResult = t.sim.ping("PC-A", "192.168.20.99")
+	_assert_fail(forward, R.HOST_UNREACHABLE, "R1")
+	assert_bool(forward.reply_failed).is_false()
+	assert_bool(t.sim.ping("PC-B", "192.168.20.1").reply_failed).is_false()
+
+
 func test_acl_denied_exists_but_is_never_produced() -> void:
 	assert_bool(PingResult.FailReason.has("ACL_DENIED")).is_true()
 	var t := TopoBuilder.stick()

@@ -864,7 +864,9 @@ web demo.
 - [x] **5.3** `no_ping` objective type with required `expect_reason`;
   validator enforces pairing with a `ping` objective.
   - `ObjectiveState.Type.NO_PING`: passes only while the ping fails with
-    exactly `expect_reason`. A ping that gets through reads "still reachable";
+    exactly `expect_reason`. A ping that gets through reads "still reachable"
+    (and, since the M2 bonus, one whose request arrives and only the reply is
+    lost reads "still gets there; only the reply is lost", with no hint);
     a failure for another reason (a pulled cable, a shut port) reports that
     reason and its hint, so breaking the network never passes it.
   - The validator checks `expect_reason` against the `FailReason` names and
@@ -910,8 +912,9 @@ web demo.
     holds back another's lock; "Bonus: " on the HUD and the debrief). Routers
     can start with access lists (`acls`, interface `acl_in`/`acl_out`).
     M2 now has EDGE (R1, rack A slot 4) between web1 (198.18.10.10) and the
-    provider: ISP, PROVIDER-SW and two neutral servers in rack B, INET1
-    (203.0.113.80, another user) and INET2 (the attacker, 203.0.113.45).
+    provider: ISP, PROVIDER-SW, a customer router (CPE) and two neutral
+    servers in rack B, INET1 (203.0.113.80/26 on an ISP subinterface, another
+    user) and INET2 (the attacker, 203.0.113.45/30 behind CPE).
     Bonus objectives: `no_ping` INET2 → web1 (`ACL_DENIED` at R1) and `ping`
     INET1 → web1 via R1, both `order` 2 after the attacker-IP report (`order`
     1). Guards, each a test in `tests/scenario/test_m2_bonus.gd`: before the
@@ -921,10 +924,21 @@ web demo.
     `permit host 198.18.10.10`), so pinging or SSHing log addresses from EDGE
     can't single out the attacker's host either, whatever address EDGE gives
     Gi0/1 (a list that denied only .2 was dodged on .3, found in review;
-    servers have no ping, and the switch can't ping); blocking the attacker's whole /24, or leaving
-    out `permit any`, cuts off INET1; a shut port or a bogus route is not a
+    servers have no ping, and the switch can't ping). Review then showed that
+    re-addressing Gi0/1 as web1 plus a static NAT whose global is the old
+    transit address brought ISP's replies back to EDGE: in a stateless model
+    any round trip web1 makes, EDGE can copy. So no round trip from our side
+    to the attacker exists at all: ISP's subinterface toward CPE has an
+    outbound `deny any` (`acls` 2), which also hides CPE's address next to
+    the attacker; the attacker's packets still reach web1, and the no_ping
+    detail for a lost reply now reads "still gets there; only the reply is
+    lost" (`PingResult.reply_failed`). Blocking the attacker's whole /24, or
+    leaving out `permit any`, cuts off INET1; a shut port or a bogus route is not a
     block. `tools/playtest/drive_mission.gd` gained `@report`, and
     `tools/playtest/m2_log_triage.txt` replays the mission with the bonus.
+    Known residue (parked): after the same re-addressing, INET1 (in the
+    attacker's /24, so a /24 block cuts it off) answers EDGE, so a full scan
+    of 203.0.113.0/24 would show that network is live.
 
 ### Done from the parking lot
 
@@ -943,6 +957,17 @@ web demo.
 ## Parking lot
 
 Ideas that are out of scope until a milestone pulls them in:
+
+- M2 bonus residue: once EDGE re-addresses Gi0/1 as web1 (wide mask, NAT
+  alias for 198.18.0.2), INET1 and ISP's .65 answer it, so scanning all of
+  203.0.113.0/24 shows that network is live and points at its one log
+  address. INET1 stays in that /24 so a /24 block fails the bonus; moving it
+  out, or live decoys in the other log networks, would close this. An
+  overlap check on `ip address` (IOS's "% … overlaps with …") would make the
+  trick one step longer, not impossible.
+- `no_ping` still passes on a drop of the expected kind on the *reply* leg
+  (an outbound list toward the source), though the source's packets still
+  arrive; requiring the drop on the request leg would be stricter.
 
 - `NetworkBackend` interface + real FRRouting/VyOS containers (SPEC §10).
 - Diegetic terminal rendered on the monitor mesh instead of full-screen zoom.

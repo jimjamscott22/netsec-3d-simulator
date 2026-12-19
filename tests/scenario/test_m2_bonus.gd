@@ -2,11 +2,14 @@ class_name TestM2Bonus
 extends GdUnitTestSuite
 ## M2's optional "block the attacker with an ACL" bonus (task 5.5, SPEC §10).
 ## EDGE (R1) sits between web1 and the provider; behind the provider, INET2 is
-## the attacker (203.0.113.45) and INET1 another internet user on the same /24.
+## the attacker (203.0.113.45, behind a locked customer router, CPE) and INET1
+## another internet user (203.0.113.80, on ISP's own /26).
 ## These pin what keeps the bonus honest: it unlocks only once the attacker's
 ## IP is reported (else the tick would name the attacker), nothing the player
-## can reach tells the attacker's host from any other address in the logs, and
-## only a precise block on EDGE passes.
+## can reach tells the attacker's host from any other address in the logs (the
+## attacker's segment takes nothing from our side, so no round trip to it ever
+## completes, whatever EDGE claims to be), and only a precise block on EDGE
+## passes.
 
 const PATH: String = "res://scenarios/m2_log_triage.json"
 const ATTACKER: String = "203.0.113.45"
@@ -66,8 +69,14 @@ func _log_addresses(sim: NetworkSim) -> Array[String]:
 func test_the_network_starts_up_and_the_attacker_gets_through() -> void:
 	var sim: NetworkSim = _sim()
 	assert_bool(sim.ping("INET1", WEB1_IP).success).is_true()
-	assert_bool(sim.ping("INET2", WEB1_IP).success).is_true()
-	assert_bool(sim.ping("WEB1", ATTACKER).success).is_true()
+	# The attacker's packets reach web1; only web1's answers die on the way
+	# back, at the provider, which lets nothing from our side into the
+	# attacker's segment.
+	var r: PingResult = sim.ping("INET2", WEB1_IP)
+	assert_bool(r.success).is_false()
+	assert_bool(r.reply_failed).is_true()
+	assert_str(r.fail_at).is_equal("ISP")
+	assert_bool(sim.ping("WEB1", ATTACKER).success).is_false()
 
 
 func test_the_bonus_is_locked_until_the_attacker_ip_is_reported() -> void:
@@ -94,7 +103,9 @@ func test_once_reported_the_attacker_still_gets_through() -> void:
 	var sim: NetworkSim = _reported(_sim())
 	var s: ObjectiveState = _state(sim, "attacker_blocked")
 	assert_bool(s.passed).is_false()
-	assert_str(s.detail).is_equal("still reachable")
+	# Not "blocked, but not at R1": the provider only drops web1's answers.
+	assert_str(s.detail).is_equal("still gets there; only the reply is lost")
+	assert_str(s.hint).is_empty()
 	assert_bool(_state(sim, "others_reach_web1").passed).is_true()
 
 
@@ -194,11 +205,39 @@ func test_readdressing_edge_does_not_get_round_the_provider() -> void:
 		)
 
 
+func test_a_nat_alias_does_not_bring_back_the_probe() -> void:
+	# Found in review: Gi0/1 as web1's address with a wide mask, `ip nat
+	# outside`, and a static NAT whose global is the old transit address, so
+	# ISP's return route to 198.18.0.2 reached EDGE again.
+	var sim: NetworkSim = _sim()
+	var session: CliSession = sim.open_session("R1")
+	for line: String in [
+		"enable", "configure terminal", "interface g0/1",
+		"ip address 198.18.10.10 255.255.240.0", "ip nat outside", "exit",
+		"interface g0/0", "ip nat inside", "exit",
+		"ip nat inside source static 198.18.10.10 198.18.0.2", "end",
+	]:
+		session.submit(line)
+	# INET1 may answer now (its address is in no log); the attacker never does,
+	# and nothing next to any log address does either: the attacker's gateway
+	# sits behind the provider's block too, so a guess like "ping the .1 of each
+	# log address's network" finds nothing.
+	for ip: String in _log_addresses(sim):
+		var octets: PackedStringArray = ip.split(".")
+		var last: int = octets[3].to_int()
+		var net: String = ".".join(octets.slice(0, 3)) + "."
+		for probe: String in [ip, net + "1", net + "254", net + str(last - 1), net + str(last + 1)]:
+			assert_bool(sim.ping("R1", probe).success).override_failure_message(probe).is_false()
+	assert_str(session.submit("ping " + ATTACKER).output.replace(ATTACKER, "X")).is_equal(
+		session.submit("ping 192.0.2.250").output.replace("192.0.2.250", "X")
+	)
+
+
 func test_no_other_console_can_probe_or_shows_an_address() -> void:
 	var sim: NetworkSim = _sim()
 	# The provider's router and switch are locked behind a secret the player
 	# never sees, and ping needs privileged mode.
-	for id: String in ["ISP", "NET-SW"]:
+	for id: String in ["ISP", "NET-SW", "CPE"]:
 		var session: CliSession = sim.open_session(id)
 		session.submit("enable")
 		assert_bool(session.is_password_prompt()).override_failure_message(id).is_true()

@@ -19,9 +19,9 @@ run should not open it.
 - [ ] The briefing card is readable, names R1 (EDGE), the provider router (and
       that we don't have its enable secret), PC-A,
       PC-B, WEB, the public address 203.0.113.10, and closes with a clear key.
-- [ ] HUD shows 3 objectives. At the start the guest line reads "(unreachable
-      for another reason)": the guest is already cut off, by the provider
-      having no route back, not by an access list. It shows
+- [ ] HUD shows 3 objectives. At the start the guest line reads "(still gets
+      there; only the reply is lost)": the guest's pings reach WEB and only the
+      answers die (the provider has no route back), so it is not blocked. It shows
       "H hint · Tab objectives" and no "Spare cables" line.
 - [ ] The debrief card appears on completion, fits on a 1280×720 screen with
       Continue visible, and Continue returns to the menu.

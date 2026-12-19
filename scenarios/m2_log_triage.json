@@ -21,24 +21,50 @@
         "enable_secret": "Tr4nsit-Only-8823",
         "interfaces": {
           "Gi0/0": { "admin_up": true, "ip": "198.18.0.1", "mask": "255.255.255.252", "acl_in": 1 },
-          "Gi0/1": { "admin_up": true, "ip": "203.0.113.1", "mask": "255.255.255.0" }
+          "Gi0/1": { "admin_up": true },
+          "Gi0/1.10": { "admin_up": true, "dot1q_vlan": 10, "ip": "203.0.113.65", "mask": "255.255.255.192" },
+          "Gi0/1.20": { "admin_up": true, "dot1q_vlan": 20, "ip": "100.64.20.1", "mask": "255.255.255.252", "acl_out": 2 }
         },
-        "routes": [ { "network": "198.18.10.0", "mask": "255.255.255.0", "next_hop": "198.18.0.2" } ],
-        "acls": { "1": [ { "action": "permit", "source": "198.18.10.10" } ] }
+        "routes": [
+          { "network": "198.18.10.0", "mask": "255.255.255.0", "next_hop": "198.18.0.2" },
+          { "network": "203.0.113.44", "mask": "255.255.255.252", "next_hop": "100.64.20.2" }
+        ],
+        "acls": {
+          "1": [ { "action": "permit", "source": "198.18.10.10" } ],
+          "2": [ { "action": "deny", "source": "any" } ]
+        }
       } },
     { "id": "NET-SW", "type": "switch", "model": "switch_24", "hostname": "PROVIDER-SW", "rack": "rack_b", "slot": 3,
-      "config": { "enable_secret": "Tr4nsit-Only-8823" } },
+      "config": {
+        "enable_secret": "Tr4nsit-Only-8823",
+        "vlans": { "10": "CUST-A", "20": "CUST-B" },
+        "interfaces": {
+          "Gi0/1": { "mode": "trunk", "trunk_allowed": [10, 20] },
+          "Fa0/1": { "mode": "access", "access_vlan": 10 },
+          "Fa0/2": { "mode": "access", "access_vlan": 20 }
+        }
+      } },
+    { "id": "CPE", "type": "router", "model": "router_2port", "hostname": "CPE", "rack": "rack_b", "slot": 8,
+      "config": {
+        "enable_secret": "Tr4nsit-Only-8823",
+        "interfaces": {
+          "Gi0/0": { "admin_up": true, "ip": "100.64.20.2", "mask": "255.255.255.252" },
+          "Gi0/1": { "admin_up": true, "ip": "203.0.113.46", "mask": "255.255.255.252" }
+        },
+        "routes": [ { "network": "0.0.0.0", "mask": "0.0.0.0", "next_hop": "100.64.20.1" } ]
+      } },
     { "id": "INET1", "type": "server", "model": "server", "hostname": "inet1", "rack": "rack_b", "slot": 5,
-      "config": { "ip": "203.0.113.80", "mask": "255.255.255.0", "gateway": "203.0.113.1", "locked": true } },
+      "config": { "ip": "203.0.113.80", "mask": "255.255.255.192", "gateway": "203.0.113.65", "locked": true } },
     { "id": "INET2", "type": "server", "model": "server", "hostname": "inet2", "rack": "rack_b", "slot": 6,
-      "config": { "ip": "203.0.113.45", "mask": "255.255.255.0", "gateway": "203.0.113.1", "locked": true } }
+      "config": { "ip": "203.0.113.45", "mask": "255.255.255.252", "gateway": "203.0.113.46", "locked": true } }
   ],
   "links": [
     { "a": "R1:Gi0/0", "b": "WEB1:Eth0", "locked": true },
     { "a": "R1:Gi0/1", "b": "ISP:Gi0/0", "locked": true },
     { "a": "ISP:Gi0/1", "b": "NET-SW:Gi0/1", "locked": true },
     { "a": "NET-SW:Fa0/1", "b": "INET1:Eth0", "locked": true },
-    { "a": "NET-SW:Fa0/2", "b": "INET2:Eth0", "locked": true }
+    { "a": "NET-SW:Fa0/2", "b": "CPE:Gi0/0", "locked": true },
+    { "a": "CPE:Gi0/1", "b": "INET2:Eth0", "locked": true }
   ],
   "spare_cables": 0,
   "logs": [
