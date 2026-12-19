@@ -13,3 +13,6 @@ var handler: Callable
 var pattern: String = ""
 var args: Array = []
 var negated: bool = false
+## True when the command came from the mode's fallback (a global config
+## command typed in a config sub-mode), not from the mode itself or `do`.
+var via_fallback: bool = false

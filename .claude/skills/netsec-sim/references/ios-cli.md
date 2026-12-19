@@ -22,7 +22,13 @@ enum CliMode { USER_EXEC, PRIV_EXEC, GLOBAL_CONFIG, INTERFACE_CONFIG, VLAN_CONFI
 - The prompt uses the device's **current** hostname, so it updates immediately after `hostname`.
 - `end` from any config mode goes to PRIV_EXEC. Ctrl+Z in the terminal UI maps to `end`.
 - In a sub-mode, a GLOBAL_CONFIG command (e.g. `interface g0/2` while in
-  `config-if`) switches context directly, as real IOS does.
+  `config-if`) switches context directly, as real IOS does. One that enters no
+  sub-mode (`hostname X`, `ip route …`, `username …`) runs in GLOBAL_CONFIG and
+  leaves the session there: the prompt reads `X(config)#`. This happens as soon
+  as the line parses as a global command, so one that then fails also ends in
+  `(config)#`. A command the sub-mode itself knows (`ip address`, `shutdown`),
+  `do …`, and a line that doesn't parse keep the sub-mode. Each sub-mode has its
+  own `exit` ("Exit from interface configuration mode") and `end`.
 - `do <exec command>` runs a PRIV_EXEC command from any config mode.
 
 `CliSession` (`cli/cli_session.gd`) owns this: `submit(line)`, `prompt()`,
@@ -69,7 +75,8 @@ strings (`"ip address <ipv4> <mask>"`); handlers are
   `no <pattern>`, and for that form its trailing arguments are optional
   (`no ip address` and `no ip address 10.0.0.1 255.255.255.0` both work).
 - `set_fallback(sub_mode, global_mode)` makes the fallback mode's commands
-  work in the sub-mode. Keywords from both modes are matched together, so `i`
+  work in the sub-mode; `CliMatch.via_fallback` marks such a match, and
+  `execute` calls the context's `leave_sub_mode()` before running it. Keywords from both modes are matched together, so `i`
   in `config-if` is ambiguous (`ip`, `interface`), as on IOS. A keyword defined
   in both (`ip address` / `ip route`) follows both branches.
 - `no` and `do` are pseudo-keywords of the first word. `do` exists in config

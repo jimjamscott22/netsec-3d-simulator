@@ -62,7 +62,8 @@ func _init(sim: NetworkSim, device_id: String, registry: CommandRegistry) -> voi
 
 ## Adds the mode-navigation commands (`enable`, `disable`, `configure
 ## terminal`, `exit`, `end`) and makes the config sub-modes fall back to
-## GLOBAL_CONFIG commands. Commands that enter a sub-mode register themselves
+## GLOBAL_CONFIG commands; a fallback command leaves the sub-mode first
+## (`leave_sub_mode`). Commands that enter a sub-mode register themselves
 ## and call enter_interface / enter_vlan / enter_line.
 static func register_core(reg: CommandRegistry) -> void:
 	reg.register(CliMode.Id.USER_EXEC, "enable", _h_enable, "Turn on privileged commands")
@@ -74,9 +75,15 @@ static func register_core(reg: CommandRegistry) -> void:
 	reg.register(CliMode.Id.PRIV_EXEC, "exit", _h_exit, "Exit from the EXEC")
 	reg.register(CliMode.Id.GLOBAL_CONFIG, "exit", _h_exit, "Exit from configure mode")
 	reg.register(CliMode.Id.GLOBAL_CONFIG, "end", _h_end, "Exit from configure mode")
-	reg.set_fallback(CliMode.Id.INTERFACE_CONFIG, CliMode.Id.GLOBAL_CONFIG)
-	reg.set_fallback(CliMode.Id.VLAN_CONFIG, CliMode.Id.GLOBAL_CONFIG)
-	reg.set_fallback(CliMode.Id.LINE_CONFIG, CliMode.Id.GLOBAL_CONFIG)
+	# Each sub-mode owns its `exit` and `end`, so they are not global commands
+	# reached by fallback (which would first drop the sub-mode).
+	var subs: Dictionary = {
+		CliMode.Id.INTERFACE_CONFIG: "interface", CliMode.Id.VLAN_CONFIG: "vlan", CliMode.Id.LINE_CONFIG: "line",
+	}
+	for sub: CliMode.Id in subs:
+		reg.register(sub, "exit", _h_exit, "Exit from %s configuration mode" % subs[sub])
+		reg.register(sub, "end", _h_end, "Exit from configure mode")
+		reg.set_fallback(sub, CliMode.Id.GLOBAL_CONFIG)
 
 
 static func _h_enable(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
@@ -422,6 +429,13 @@ func end_config() -> CliResult:
 	while _stack.size() > 1:
 		_stack.pop_back()
 	return CliResult.ok_output("")
+
+
+## A global command typed in a sub-mode: back to (config) before it runs, as
+## on IOS. Called by CommandRegistry.execute.
+func leave_sub_mode() -> void:
+	while _stack.size() > 2:
+		_stack.pop_back()
 
 
 ## Entering a sub-mode is a global command: from another sub-mode it replaces

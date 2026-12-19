@@ -137,7 +137,8 @@ left needs the owner (playtests, R1 checks) or comes from the parking lot.
 From the parking lot, the pause menu is done (`ui/pause_menu.tscn`,
 `PauseMenu`, `Player.pause_requested`): Esc in the room with nothing to
 cancel opens Resume / Settings / Main menu; the plan records such items
-under "Done from the parking lot".
+under "Done from the parking lot". So is IOS dropping back to `(config)#`
+after a global command typed in a sub-mode (`CliSession.leave_sub_mode`).
 
 ## Source of truth (read before working)
 

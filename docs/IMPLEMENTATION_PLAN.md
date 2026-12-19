@@ -951,6 +951,13 @@ web demo.
   (the player scene alone) Esc still just frees the mouse. Tests in
   `tests/ui/test_pause_menu.gd`; `tools/playtest/drive_mission.gd` gained
   `@key <name>`, and `tools/playtest/pause_menu.txt` checks it in the game.
+- [x] A global config command typed in a sub-mode (`hostname X`, `ip route
+  …`, `username …` in `config-if`, `config-vlan` or `config-line`) now drops
+  the session back to `(config)#`, as IOS does (found in task 4.1). The
+  registry marks a match found only through the sub-mode's fallback
+  (`CliMatch.via_fallback`) and calls `CliSession.leave_sub_mode()` before
+  the handler runs; each sub-mode registers its own `exit` and `end`. Tests
+  in `tests/cli/test_cli_session.gd` and `tests/cli/test_ios_commands.gd`.
 
 ---
 
@@ -968,7 +975,6 @@ Ideas that are out of scope until a milestone pulls them in:
 - `no_ping` still passes on a drop of the expected kind on the *reply* leg
   (an outbound list toward the source), though the source's packets still
   arrive; requiring the drop on the request leg would be stricter.
-
 - `NetworkBackend` interface + real FRRouting/VyOS containers (SPEC §10).
 - Diegetic terminal rendered on the monitor mesh instead of full-screen zoom.
 - Swap the PC's box monitor for Kenney's `computerScreen.glb` (keep the
@@ -980,9 +986,6 @@ Ideas that are out of scope until a milestone pulls them in:
 - Server shell `ls`/`cat`/`grep` of M3 source files: `ServerFiles` lists only
   log files today; it could merge `NetworkSim.source_paths` and `read_file`.
 - Server shell counting for log work: `grep -c`, `wc -l` (found in the M2 playtest).
-- A global config command typed in a sub-mode (`hostname X`, `username …` in
-  `config-if`) runs but leaves the session in the sub-mode; IOS drops back to
-  `(config)#` (found in task 4.1).
 - An open SSH session stays up when the path to the far end breaks (a cable
   pulled, a route removed); IOS would drop it once the TCP session times out.
   Sessions also don't take vty lines, so more than five at once still work
