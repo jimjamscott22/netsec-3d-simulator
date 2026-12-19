@@ -864,7 +864,9 @@ web demo.
 - [x] **5.3** `no_ping` objective type with required `expect_reason`;
   validator enforces pairing with a `ping` objective.
   - `ObjectiveState.Type.NO_PING`: passes only while the ping fails with
-    exactly `expect_reason`. A ping that gets through reads "still reachable";
+    exactly `expect_reason`. A ping that gets through reads "still reachable"
+    (and, since the M2 bonus, one whose request arrives and only the reply is
+    lost reads "still gets there; only the reply is lost", with no hint);
     a failure for another reason (a pulled cable, a shut port) reports that
     reason and its hint, so breaking the network never passes it.
   - The validator checks `expect_reason` against the `FailReason` names and
@@ -904,13 +906,68 @@ web demo.
     (`docs/playtest/results/m5_nat_acl/PLAYTEST.md`); M5 room views in
     `docs/perf.md` and `tools/perf/perf_run.gd`.
   - Stays unticked until a human does the new-player run and the lowest-spec
-    performance check, like 4.5. The optional M2 bonus objective is not done.
+    performance check, like 4.5.
+  - The optional M2 bonus is done. Objectives take `"bonus": true` (the
+    mission completes without them, a lost one never fails it, and one never
+    holds back another's lock; "Bonus: " on the HUD and the debrief). Routers
+    can start with access lists (`acls`, interface `acl_in`/`acl_out`).
+    M2 now has EDGE (R1, rack A slot 4) between web1 (198.18.10.10) and the
+    provider: ISP, PROVIDER-SW, a customer router (CPE) and two neutral
+    servers in rack B, INET1 (203.0.113.80/26 on an ISP subinterface, another
+    user) and INET2 (the attacker, 203.0.113.45/30 behind CPE).
+    Bonus objectives: `no_ping` INET2 → web1 (`ACL_DENIED` at R1) and `ping`
+    INET1 → web1 via R1, both `order` 2 after the attacker-IP report (`order`
+    1). Guards, each a test in `tests/scenario/test_m2_bonus.gd`: before the
+    report the bonus is locked, so trying `deny host` entries one by one
+    can't reveal the attacker through the tick; ISP (enable secret) takes
+    traffic from our side only from web1's address (`acls` 1 is a lone
+    `permit host 198.18.10.10`), so pinging or SSHing log addresses from EDGE
+    can't single out the attacker's host either, whatever address EDGE gives
+    Gi0/1 (a list that denied only .2 was dodged on .3, found in review;
+    servers have no ping, and the switch can't ping). Review then showed that
+    re-addressing Gi0/1 as web1 plus a static NAT whose global is the old
+    transit address brought ISP's replies back to EDGE: in a stateless model
+    any round trip web1 makes, EDGE can copy. So no round trip from our side
+    to the attacker exists at all: ISP's subinterface toward CPE has an
+    outbound `deny any` (`acls` 2), which also hides CPE's address next to
+    the attacker; the attacker's packets still reach web1, and the no_ping
+    detail for a lost reply now reads "still gets there; only the reply is
+    lost" (`PingResult.reply_failed`). Blocking the attacker's whole /24, or
+    leaving out `permit any`, cuts off INET1; a shut port or a bogus route is not a
+    block. `tools/playtest/drive_mission.gd` gained `@report`, and
+    `tools/playtest/m2_log_triage.txt` replays the mission with the bonus.
+    Known residue (parked): after the same re-addressing, INET1 (in the
+    attacker's /24, so a /24 block cuts it off) answers EDGE, so a full scan
+    of 203.0.113.0/24 would show that network is live.
+
+### Done from the parking lot
+
+- [x] Pause menu over the game (`ui/pause_menu.tscn`, `PauseMenu`): Esc in
+  the room opens it once no cable end is in hand, also when the mouse got
+  away; never over a card or a full-screen window. Resume, Settings (the
+  same `SettingsPanel` as the main menu, Esc backs out to the menu) and Main
+  menu (ends the attempt, as the note on the menu says). It takes every key
+  and click while open. `Player.pause_requested`; with nothing connected
+  (the player scene alone) Esc still just frees the mouse. Tests in
+  `tests/ui/test_pause_menu.gd`; `tools/playtest/drive_mission.gd` gained
+  `@key <name>`, and `tools/playtest/pause_menu.txt` checks it in the game.
 
 ---
 
 ## Parking lot
 
 Ideas that are out of scope until a milestone pulls them in:
+
+- M2 bonus residue: once EDGE re-addresses Gi0/1 as web1 (wide mask, NAT
+  alias for 198.18.0.2), INET1 and ISP's .65 answer it, so scanning all of
+  203.0.113.0/24 shows that network is live and points at its one log
+  address. INET1 stays in that /24 so a /24 block fails the bonus; moving it
+  out, or live decoys in the other log networks, would close this. An
+  overlap check on `ip address` (IOS's "% … overlaps with …") would make the
+  trick one step longer, not impossible.
+- `no_ping` still passes on a drop of the expected kind on the *reply* leg
+  (an outbound list toward the source), though the source's packets still
+  arrive; requiring the drop on the request leg would be stricter.
 
 - `NetworkBackend` interface + real FRRouting/VyOS containers (SPEC §10).
 - Diegetic terminal rendered on the monitor mesh instead of full-screen zoom.
@@ -943,6 +1000,11 @@ Ideas that are out of scope until a milestone pulls them in:
 - `no vlan <id>`, `no hostname`, `no interface <subif>` and other `no` forms
   not needed by `m1_vlan_ping`.
 - More missions: DHCP starvation, ARP spoofing, firewall rules, phishing.
+- Bonus objectives are not saved: `Progress` records only that a mission was
+  completed, so mission select can't show a bonus star (from the M2 bonus).
+- An ACL that permits only the one other internet host (`permit host
+  203.0.113.80`) also passes the M2 bonus; it needs that address, which
+  nothing in the game shows, so it was left (from the M2 bonus).
 - Mission select scrolling: with five missions the menu fits 1280×720 with
   about 30 px to spare; a sixth row would push Quit off the screen, so the
   mission list needs a `ScrollContainer` (or a smaller row) before M6.
@@ -953,8 +1015,5 @@ Ideas that are out of scope until a milestone pulls them in:
 - ARP-style first ping (`.!!!!` on the first IOS ping to a new target). It is
   cosmetic, but the success-rate line would then need to read 80 percent, so
   the terminal would have to rewrite core output. Left out of task 1.28.
-- Pause menu over the game (Resume / Settings / Main menu). Today the only
-  way back to the menu mid-mission is to quit; `SettingsPanel` can be reused.
-  It should take all input while open, as `MissionCard` does.
 - Terminal sessions that survive closing the window (today each open starts a
   fresh `CliSession`, like a console line that timed out).

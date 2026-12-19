@@ -32,7 +32,10 @@ func _init(
 	_completed = p_completed
 	_text = p_text
 	for s in states:
-		_objectives.append({"id": s.id, "description": s.description, "passed": s.passed, "failed": s.failed})
+		_objectives.append({
+			"id": s.id, "description": s.description, "passed": s.passed, "failed": s.failed,
+			"bonus": s.bonus,
+		})
 	for row in p_report:
 		_report.append(row.duplicate(true))
 	for row in p_patches:
@@ -47,7 +50,8 @@ func title() -> String:
 	return _title
 
 
-## True when every objective passed, false when the mission was failed.
+## True when every objective (bonus ones aside) passed, false when the mission
+## was failed.
 func completed() -> bool:
 	return _completed
 
@@ -57,8 +61,8 @@ func text() -> String:
 	return _text
 
 
-## Each `{id: String, description: String, passed: bool, failed: bool}` as the
-## mission ended, in file order.
+## Each `{id: String, description: String, passed: bool, failed: bool, bonus:
+## bool}` as the mission ended, in file order.
 func objectives() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for o in _objectives:

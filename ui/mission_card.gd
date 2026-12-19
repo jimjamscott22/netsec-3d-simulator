@@ -194,18 +194,20 @@ func show_debrief() -> bool:
 
 
 ## One line per objective: `[x]` passed, `[!]` failed for good, `[ ]` otherwise.
+## A bonus objective's line starts with "Bonus: ", as on the HUD.
 static func results_lines(objectives: Array[Dictionary]) -> String:
 	var lines: PackedStringArray = []
 	for o: Dictionary in objectives:
 		var mark: String = "[x]" if o["passed"] else ("[!]" if o["failed"] else "[ ]")
-		lines.append("%s %s" % [mark, o["description"]])
+		var bonus: String = MissionHud.BONUS if o.get("bonus", false) else ""
+		lines.append("%s %s%s" % [mark, bonus, o["description"]])
 	return "\n".join(lines)
 
 
 ## Says which objective ended the mission, then why the answers follow.
 static func failed_note(objectives: Array[Dictionary]) -> String:
 	for o: Dictionary in objectives:
-		if o["failed"]:
+		if o["failed"] and not o.get("bonus", false):
 			return "Failed: %s\n%s" % [o["description"], FAILED_NOTE]
 	return FAILED_NOTE
 

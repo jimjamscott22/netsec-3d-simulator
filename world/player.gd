@@ -3,6 +3,9 @@ extends CharacterBody3D
 
 ## Emitted for the labeled collider under the crosshair when interact is pressed.
 signal interacted(target: CollisionObject3D)
+## Esc with nothing to cancel: `game/main.gd` opens the pause menu. With nothing
+## connected (the player scene on its own), Esc just frees the mouse.
+signal pause_requested
 
 const WALK_SPEED: float = 4.0
 const CROUCH_SPEED: float = 2.0
@@ -38,6 +41,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("cancel") and _has_pause_menu():
+			# The mouse got away (another window took focus): Esc still pauses.
+			pause_requested.emit()
+			get_viewport().set_input_as_handled()
 		return
 
 	if event is InputEventMouseMotion:
@@ -48,12 +55,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		)
 	elif event.is_action_pressed("cancel"):
 		if not cancel_action.is_valid() or not cancel_action.call():
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			if _has_pause_menu():
+				pause_requested.emit()
+			else:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_interact_requested = false
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("interact"):
 		_interact_requested = true
 		get_viewport().set_input_as_handled()
+
+
+func _has_pause_menu() -> bool:
+	return not pause_requested.get_connections().is_empty()
 
 
 func _physics_process(delta: float) -> void:

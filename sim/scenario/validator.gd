@@ -36,7 +36,7 @@ const REGION_KEYS: Array[String] = ["file", "first_line", "last_line"]
 const EXPLOIT_KEYS: Array[String] = ["param", "payload", "vulnerable_body", "patched_body"]
 
 const LINK_KEYS: Array[String] = ["a", "b", "locked"]
-const OBJECTIVE_COMMON_KEYS: Array[String] = ["id", "type", "description", "order"]
+const OBJECTIVE_COMMON_KEYS: Array[String] = ["id", "type", "description", "order", "bonus"]
 const OBJECTIVE_PARAMS: Dictionary = {
 	"ping": ["from", "to_ip", "to_device", "via"],
 	"config": ["device", "path", "equals"],
@@ -56,6 +56,8 @@ const REPORT_FIELD_KEYS: Array[String] = ["id", "label", "kind", "options", "evi
 const REPORT_KINDS: Array[String] = ["ipv4", "choice", "text"]
 const EVIDENCE_KEYS: Array[String] = ["source", "file", "line"]
 const ROUTE_KEYS: Array[String] = ["network", "mask", "next_hop"]
+const ACL_ENTRY_KEYS: Array[String] = ["action", "source", "wildcard"]
+const ACL_ACTIONS: Array[String] = ["permit", "deny"]
 const HOST_CONFIG_PATHS: Array[String] = ["hostname", "ip", "mask", "gateway", "locked"]
 const STEP_KINDS: String = 'a step has either "device" with one of "commands", "patch" or "http", "link", or "report"'
 const DEVICE_STEP_ACTIONS: Array[String] = ["commands", "patch", "http"]
@@ -358,11 +360,10 @@ func _check_device_config(value: Variant, path: String, type: String, model: Str
 
 
 func _check_net_config(cfg: Dictionary, path: String, type: String, model: String) -> void:
-	var own: String = "vlans" if type == "switch" else "routes"
-	var other: String = "routes" if type == "switch" else "vlans"
-	_check_keys(cfg, path, ["interfaces", "enable_secret", own, other], FUTURE_NET_CONFIG)
-	if cfg.has(other):
-		_err(_key(path, other), "only %s have %s" % [("routers" if other == "routes" else "switches"), other])
+	_check_keys(cfg, path, ["interfaces", "enable_secret", "vlans", "routes", "acls"], FUTURE_NET_CONFIG)
+	for key: String in (["routes", "acls"] if type == "switch" else ["vlans"]):
+		if cfg.has(key):
+			_err(_key(path, key), "only %s have %s" % [("routers" if key != "vlans" else "switches"), key])
 	if cfg.has("enable_secret"):
 		var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.STRING, cfg["enable_secret"])
 		if not bad.is_empty():
@@ -373,6 +374,76 @@ func _check_net_config(cfg: Dictionary, path: String, type: String, model: Strin
 		_check_vlans(cfg["vlans"], _key(path, "vlans"))
 	if type == "router" and cfg.has("routes"):
 		_check_routes(cfg["routes"], _key(path, "routes"))
+	if type == "router":
+		var lists: Dictionary = {}
+		if cfg.has("acls"):
+			lists = _check_acls(cfg["acls"], _key(path, "acls"))
+		if cfg.get("interfaces") is Dictionary:
+			_check_access_groups(cfg["interfaces"], _key(path, "interfaces"), lists)
+
+
+## Standard ACLs a router starts with: `{"<1-99>": [entry, ...]}`, each entry
+## `{action: "permit"|"deny", source: "<ipv4>"|"any", wildcard?: "<ipv4>"}`
+## (no wildcard means one host). Returns the numbers seen, valid or not.
+func _check_acls(value: Variant, path: String) -> Dictionary:
+	var numbers: Dictionary = {}
+	if not _expect_dict(value, path):
+		return numbers
+	for k: Variant in value:
+		var p: String = _key(path, str(k))
+		var n: int = ScenarioFields.parse_acl_key(str(k))
+		if n == -1:
+			_err(p, "standard access lists are numbered 1 to 99")
+			continue
+		numbers[n] = true
+		if not _expect_array(value[k], p):
+			continue
+		var entries: Array = value[k]
+		if entries.is_empty():
+			_err(p, "needs at least one entry")
+		for i in entries.size():
+			_check_acl_entry(entries[i], "%s[%d]" % [p, i])
+	return numbers
+
+
+func _check_acl_entry(value: Variant, path: String) -> void:
+	if not _expect_dict(value, path):
+		return
+	var entry: Dictionary = value
+	_check_keys(entry, path, ACL_ENTRY_KEYS)
+	if _need(entry, "action", path):
+		var action: Variant = entry["action"]
+		if not action is String or not ACL_ACTIONS.has(action):
+			_err(_key(path, "action"), 'must be "permit" or "deny"')
+	var any: bool = false
+	if _need(entry, "source", path):
+		var source: Variant = entry["source"]
+		any = source is String and source == "any"
+		if not any:
+			var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.IPV4, source)
+			if not bad.is_empty():
+				_err(_key(path, "source"), 'must be "any" or ' + bad.trim_prefix("be "))
+	if entry.has("wildcard"):
+		if any:
+			_err(_key(path, "wildcard"), 'not used with "any"')
+		else:
+			var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.IPV4, entry["wildcard"])
+			if not bad.is_empty():
+				_err(_key(path, "wildcard"), "must be a wildcard mask such as 0.0.0.255")
+
+
+## An interface's `acl_in`/`acl_out` must name one of the router's `acls`.
+func _check_access_groups(interfaces: Dictionary, path: String, lists: Dictionary) -> void:
+	for k: Variant in interfaces:
+		var fields: Variant = interfaces[k]
+		if not fields is Dictionary:
+			continue
+		for key: String in ["acl_in", "acl_out"]:
+			var v: Variant = (fields as Dictionary).get(key)
+			if v == null or not ScenarioFields.check_value(ScenarioFields.Kind.ACL_NUMBER, v).is_empty():
+				continue  # absent, or already reported as a bad number
+			if not lists.has(ScenarioFields.to_int(v)):
+				_err(_key(_key(path, str(k)), key), 'access list %d is not in "acls"' % ScenarioFields.to_int(v))
 
 
 func _check_interfaces(value: Variant, path: String, type: String, model: String) -> void:
@@ -1129,7 +1200,17 @@ func _check_objectives(d: Dictionary) -> void:
 	var ids: Dictionary = {}
 	for i in list.size():
 		_check_objective(list[i], "objectives[%d]" % i, ids)
+	if list.all(func(entry: Variant) -> bool: return _is_bonus(entry)):
+		_err("objectives", "needs at least one objective that is not a bonus")
 	_check_no_ping_pairing(list)
+
+
+## True for an objective with `"bonus": true`.
+static func _is_bonus(entry: Variant) -> bool:
+	if not entry is Dictionary:
+		return false
+	var v: Variant = entry.get("bonus", false)
+	return v is bool and v
 
 
 func _check_objective(entry: Variant, path: String, ids: Dictionary) -> void:
@@ -1141,6 +1222,8 @@ func _check_objective(entry: Variant, path: String, ids: Dictionary) -> void:
 		_expect_string(obj["description"], _key(path, "description"))
 	if obj.has("order"):
 		_expect_int(obj["order"], _key(path, "order"), 1)
+	if obj.has("bonus") and not obj["bonus"] is bool:
+		_err(_key(path, "bonus"), "must be true or false")
 	var type: String = ""
 	if _need(obj, "type", path):
 		var v: Variant = obj["type"]
@@ -1237,14 +1320,20 @@ func _check_no_ping_objective(obj: Dictionary, path: String) -> void:
 
 
 ## Each `no_ping` needs a `ping` objective that must keep working and shares its
-## `from` or its `to_ip`, so cutting the network wholesale doesn't pass it.
+## `from` or its `to_ip`, so cutting the network wholesale doesn't pass it. A
+## required `no_ping` needs a required `ping`: a bonus one can be left undone.
 func _check_no_ping_pairing(list: Array) -> void:
+	# Keyed by `from` / `to_ip`: true when some required ping has it, false when
+	# only bonus pings do.
 	var froms: Dictionary = {}
 	var targets: Dictionary = {}
 	for entry: Variant in list:
 		if entry is Dictionary and str(entry.get("type", "")) == "ping":
-			froms[str(entry.get("from", ""))] = true
-			targets[str(entry.get("to_ip", ""))] = true
+			var required: bool = not _is_bonus(entry)
+			var from: String = str(entry.get("from", ""))
+			var to_ip: String = str(entry.get("to_ip", ""))
+			froms[from] = froms.get(from, false) or required
+			targets[to_ip] = targets.get(to_ip, false) or required
 	for i in list.size():
 		var entry: Variant = list[i]
 		if not entry is Dictionary or str(entry.get("type", "")) != "no_ping":
@@ -1252,9 +1341,15 @@ func _check_no_ping_pairing(list: Array) -> void:
 		# A missing `from` or `to_ip` is already reported; pairing waits for both.
 		if not entry.has("from") or not entry.has("to_ip"):
 			continue
-		if froms.has(str(entry["from"])) or targets.has(str(entry["to_ip"])):
+		var from: String = str(entry["from"])
+		var to_ip: String = str(entry["to_ip"])
+		var paired: bool = froms.has(from) or targets.has(to_ip)
+		if paired and (_is_bonus(entry) or froms.get(from, false) or targets.get(to_ip, false)):
 			continue
-		_err("objectives[%d]" % i, 'a no_ping needs a ping objective with the same "from" or "to_ip" that must keep working')
+		var message: String = 'a no_ping needs a ping objective with the same "from" or "to_ip" that must keep working'
+		if paired:
+			message += "; only a bonus ping matches, and the mission can end without it"
+		_err("objectives[%d]" % i, message)
 
 
 ## `from` sends (not a switch), `to_ip` is an address, `user` one word (M4).

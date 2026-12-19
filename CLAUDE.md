@@ -126,7 +126,18 @@ provider's router keeps an enable secret the player doesn't have, and the
 `no_ping` objective's optional `at` makes the drop count only on R1) and its
 playtest checklist (`docs/playtest/m5_nat_acl.md`) with a first scripted run
 are done (task 5.5); like 4.5 it stays unticked until a human does the
-new-player run and the lowest-spec performance check.
+new-player run and the lowest-spec performance check. Task 5.5's optional M2
+bonus is done too: objectives can be `"bonus": true` (the mission completes
+without them; `ObjectiveState.bonus`, "Bonus: " on the HUD and debrief),
+routers can start with access lists (scenario `acls`, interface
+`acl_in`/`acl_out`), and M2 gained EDGE and a locked provider side in rack B
+so the player can block the attacker with an ACL once the IP is reported
+(`tests/scenario/test_m2_bonus.gd`). The plan has no task after M5; what is
+left needs the owner (playtests, R1 checks) or comes from the parking lot.
+From the parking lot, the pause menu is done (`ui/pause_menu.tscn`,
+`PauseMenu`, `Player.pause_requested`): Esc in the room with nothing to
+cancel opens Resume / Settings / Main menu; the plan records such items
+under "Done from the parking lot".
 
 ## Source of truth (read before working)
 
@@ -227,7 +238,10 @@ Dependencies only point inward: `world/` and `ui/` → `game/` (the `Sim` autolo
 - **Scripted playtests:** `tools/playtest/drive_mission.gd` loads a mission
   into the real game scene and replays a step file through the terminal,
   saving screenshots and printing objective states (exit 0 if all pass). See
-  its header and `tools/playtest/m4_remote_access.txt`. Without a display:
+  its header, `tools/playtest/m4_remote_access.txt` and
+  `tools/playtest/m2_log_triage.txt` (`@report <field> <value>` files a
+  report answer; `@key Escape` presses a key, see
+  `tools/playtest/pause_menu.txt`). Without a display:
   `xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 -s tools/playtest/drive_mission.gd -- <mission> <steps> <out dir>`,
   with `XDG_DATA_HOME` set to a scratch folder. Each `@open` starts a fresh
   CLI session, so IOS devices begin in user mode (`enable` first). It does

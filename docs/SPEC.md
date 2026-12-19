@@ -275,6 +275,7 @@ var success: bool
 var hops: Array[String]        # L3 devices only: source, routers traversed, destination last
 var fail_reason: FailReason    # NONE when success
 var fail_at: String            # id of the device holding the packet when it failed, "" if none
+var reply_failed: bool         # the request arrived and only the reply was lost
 ```
 
 ### 6.1 Fail reasons
@@ -326,13 +327,14 @@ Exact semantics:
    source).
 4. **Reply path:** after the forward path succeeds, the destination runs the
    same walk toward the original source IP. A reply failure returns
-   `success = false` with the reply's reason and `fail_at`; `hops` stays the
-   forward path. A router source uses the IP of its egress interface as the
+   `success = false` with the reply's reason and `fail_at`, and
+   `reply_failed = true`; `hops` stays the forward path. A router source uses the IP of its egress interface as the
    source address. The reply is addressed to the source the destination saw
    and sent from the address the packet was for, both after any NAT (M5), so
    a statically translated host's reply goes back to its global address.
    The sender accepts the reply only from the address it pinged, sent to its
    own address; any other reply (a half-configured NAT) is `HOST_UNREACHABLE`
+   (also with `reply_failed`)
    at the sender.
 5. **Switch VLAN rules:** a switch drops frames in a VLAN missing from its
    `vlans`, on ingress or egress. An access port accepts only untagged
@@ -388,7 +390,9 @@ ACLs). Their CLI commands are already listed in `ios-cli.md`.
    pass/fail ticks. An objective with `"order": n` is **locked** until every
    objective with a lower `order` passes. A locked objective shows as a
    greyed "next step" line and never counts as passed. Objectives with no
-   `order` are always unlocked.
+   `order` are always unlocked. An objective with `"bonus": true` reads
+   "Bonus: …": the mission completes without it, losing it never fails the
+   mission, and it never holds back another objective's lock.
 4. **Hints**: when a `ping` objective fails, the HUD can show the hint matching
    its `fail_reason`. A hint appears only after the player presses the hint
    key, so it never spoils the puzzle by default.
@@ -628,6 +632,7 @@ or removes cable meshes to match.
 | Mission HUD | Objective list with ticks, spare cable count, hint key prompt | M1 |
 | Briefing / debrief | Ticket-style cards | M1 |
 | Main menu + mission select | Locked/unlocked missions, settings | M1 (single mission), M2 (select) |
+| Pause menu | Esc in the room: Resume, Settings, Main menu (leaving restarts the mission). Takes all input while open | Post-M5 (parking lot) |
 | Log viewer | Opened from the SOC desk monitor. File list, scrolling view, text filter, highlight on match | M2 |
 | Report form | Fields from `report.fields`; shows remaining attempts | M2 |
 | Threat map | 2D world map; arcs from `geo` countries for log lines with `src_ip`; click an arc to jump to the line | M2 (should-have) |
@@ -643,7 +648,7 @@ script stores its own copy of network truth.
 | Move | WASD |
 | Look | Mouse |
 | Interact | E / left click |
-| Cancel / close | Esc |
+| Cancel / close / pause | Esc (drops a held cable end first; in the room with nothing to cancel, opens the pause menu) |
 | Hint | H |
 | Objectives toggle | Tab (outside terminal) |
 | Crouch | Ctrl |
@@ -698,7 +703,9 @@ Run tests:
 
 - **M4 Remote access & routing:** SSH setup, static routes, `show ip route`.
 - **M5 NAT & ACLs:** static NAT, standard ACLs, `no_ping` objectives. Retrofit
-  M2 with an optional "block the attacker with an ACL" bonus objective.
+  M2 with an optional "block the attacker with an ACL" bonus objective (done:
+  M2 gained an edge router EDGE and a locked provider side; the bonus unlocks
+  once the attacker's IP is reported).
 - **Real backend (stretch):** a `NetworkBackend` interface so a terminal can
   attach to real FRRouting or VyOS containers in a homelab instead of the sim.
   The core stays the default backend.

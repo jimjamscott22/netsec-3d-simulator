@@ -386,3 +386,15 @@ func test_every_briefing_and_debrief_fits_a_720p_screen() -> void:
 		await await_idle_frame()
 		assert_float(_card_height(card)).override_failure_message(
 			"%s debrief is %d px tall" % [id, _card_height(card)]).is_less_equal(SMALLEST_SCREEN_HEIGHT)
+
+
+func test_results_mark_a_bonus_line_and_a_lost_bonus_never_ends_the_mission() -> void:
+	var objectives: Array[Dictionary] = [
+		{"id": "a", "description": "Report the IP", "passed": true, "failed": false, "bonus": false},
+		{"id": "b", "description": "Block the attacker", "passed": false, "failed": true, "bonus": true},
+		{"id": "c", "description": "Report the user", "passed": false, "failed": true, "bonus": false},
+	]
+	assert_str(MissionCard.results_lines(objectives)).is_equal(
+		"[x] Report the IP\n[!] Bonus: Block the attacker\n[!] Report the user"
+	)
+	assert_str(MissionCard.failed_note(objectives)).starts_with("Failed: Report the user\n")

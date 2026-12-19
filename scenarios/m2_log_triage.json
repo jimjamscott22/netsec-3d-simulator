@@ -3,12 +3,70 @@
   "id": "m2_log_triage",
   "sequence": 2,
   "title": "Who Knocked?",
-  "briefing": "Ticket SEC-2231: the monitoring bot says web1 had an out-of-hours login from an address nobody recognises. Sit down at the SOC desk and read the logs on web1 and db1 (or open a console on a server and use ls, cat, grep and tail). Then file the incident report: which IP address the attacker used, what kind of attack it was, and which account they got into. You only get a few wrong answers per field, so find the evidence first.",
+  "briefing": "Ticket SEC-2231: the monitoring bot says web1 had an out-of-hours login from an address nobody recognises. Read the logs on web1 and db1 at the SOC desk (or open a server console and use ls, cat, grep and tail), then file the incident report: the attacker's IP address, the kind of attack, and the account they got into. You only get a few wrong answers per field, so find the evidence first.\n\nBonus: once the IP is reported, contain the attacker before you file the rest. On EDGE, our edge router in rack A, block that one address with a standard access list, without cutting anyone else off from web1.",
   "devices": [
-    { "id": "WEB1", "type": "server", "model": "server", "hostname": "web1", "rack": "rack_a", "slot": 1, "config": {} },
-    { "id": "DB1", "type": "server", "model": "server", "hostname": "db1", "rack": "rack_a", "slot": 2, "config": {} }
+    { "id": "WEB1", "type": "server", "model": "server", "hostname": "web1", "rack": "rack_a", "slot": 1,
+      "config": { "ip": "198.18.10.10", "mask": "255.255.255.0", "gateway": "198.18.10.1", "locked": true } },
+    { "id": "DB1", "type": "server", "model": "server", "hostname": "db1", "rack": "rack_a", "slot": 2, "config": {} },
+    { "id": "R1", "type": "router", "model": "router_2port", "hostname": "EDGE", "rack": "rack_a", "slot": 4,
+      "config": {
+        "interfaces": {
+          "Gi0/0": { "admin_up": true, "ip": "198.18.10.1", "mask": "255.255.255.0" },
+          "Gi0/1": { "admin_up": true, "ip": "198.18.0.2", "mask": "255.255.255.252" }
+        },
+        "routes": [ { "network": "0.0.0.0", "mask": "0.0.0.0", "next_hop": "198.18.0.1" } ]
+      } },
+    { "id": "ISP", "type": "router", "model": "router_2port", "hostname": "ISP", "rack": "rack_b", "slot": 1,
+      "config": {
+        "enable_secret": "Tr4nsit-Only-8823",
+        "interfaces": {
+          "Gi0/0": { "admin_up": true, "ip": "198.18.0.1", "mask": "255.255.255.252", "acl_in": 1 },
+          "Gi0/1": { "admin_up": true },
+          "Gi0/1.10": { "admin_up": true, "dot1q_vlan": 10, "ip": "203.0.113.65", "mask": "255.255.255.192" },
+          "Gi0/1.20": { "admin_up": true, "dot1q_vlan": 20, "ip": "100.64.20.1", "mask": "255.255.255.252", "acl_out": 2 }
+        },
+        "routes": [
+          { "network": "198.18.10.0", "mask": "255.255.255.0", "next_hop": "198.18.0.2" },
+          { "network": "203.0.113.44", "mask": "255.255.255.252", "next_hop": "100.64.20.2" }
+        ],
+        "acls": {
+          "1": [ { "action": "permit", "source": "198.18.10.10" } ],
+          "2": [ { "action": "deny", "source": "any" } ]
+        }
+      } },
+    { "id": "NET-SW", "type": "switch", "model": "switch_24", "hostname": "PROVIDER-SW", "rack": "rack_b", "slot": 3,
+      "config": {
+        "enable_secret": "Tr4nsit-Only-8823",
+        "vlans": { "10": "CUST-A", "20": "CUST-B" },
+        "interfaces": {
+          "Gi0/1": { "mode": "trunk", "trunk_allowed": [10, 20] },
+          "Fa0/1": { "mode": "access", "access_vlan": 10 },
+          "Fa0/2": { "mode": "access", "access_vlan": 20 }
+        }
+      } },
+    { "id": "CPE", "type": "router", "model": "router_2port", "hostname": "CPE", "rack": "rack_b", "slot": 8,
+      "config": {
+        "enable_secret": "Tr4nsit-Only-8823",
+        "interfaces": {
+          "Gi0/0": { "admin_up": true, "ip": "100.64.20.2", "mask": "255.255.255.252" },
+          "Gi0/1": { "admin_up": true, "ip": "203.0.113.46", "mask": "255.255.255.252" }
+        },
+        "routes": [ { "network": "0.0.0.0", "mask": "0.0.0.0", "next_hop": "100.64.20.1" } ]
+      } },
+    { "id": "INET1", "type": "server", "model": "server", "hostname": "inet1", "rack": "rack_b", "slot": 5,
+      "config": { "ip": "203.0.113.80", "mask": "255.255.255.192", "gateway": "203.0.113.65", "locked": true } },
+    { "id": "INET2", "type": "server", "model": "server", "hostname": "inet2", "rack": "rack_b", "slot": 6,
+      "config": { "ip": "203.0.113.45", "mask": "255.255.255.252", "gateway": "203.0.113.46", "locked": true } }
   ],
-  "links": [],
+  "links": [
+    { "a": "R1:Gi0/0", "b": "WEB1:Eth0", "locked": true },
+    { "a": "R1:Gi0/1", "b": "ISP:Gi0/0", "locked": true },
+    { "a": "ISP:Gi0/1", "b": "NET-SW:Gi0/1", "locked": true },
+    { "a": "NET-SW:Fa0/1", "b": "INET1:Eth0", "locked": true },
+    { "a": "NET-SW:Fa0/2", "b": "CPE:Gi0/0", "locked": true },
+    { "a": "CPE:Gi0/1", "b": "INET2:Eth0", "locked": true }
+  ],
+  "spare_cables": 0,
   "logs": [
     {
       "source": "WEB1",
@@ -243,16 +301,27 @@
     "max_attempts": 3
   },
   "objectives": [
-    { "id": "found_ip", "type": "report", "field": "attacker_ip", "equals": "203.0.113.45",
+    { "id": "found_ip", "type": "report", "field": "attacker_ip", "equals": "203.0.113.45", "order": 1,
       "description": "Report the attacker's IP address" },
     { "id": "found_type", "type": "report", "field": "attack_type", "equals": "Brute force",
       "description": "Report the type of attack" },
     { "id": "found_user", "type": "report", "field": "compromised_user", "equals": "deploy",
-      "description": "Report the account the attacker got into" }
+      "description": "Report the account the attacker got into" },
+    { "id": "attacker_blocked", "type": "no_ping", "from": "INET2", "to_ip": "198.18.10.10",
+      "expect_reason": "ACL_DENIED", "at": "R1", "bonus": true, "order": 2,
+      "description": "Block the attacker's address on EDGE with an access list" },
+    { "id": "others_reach_web1", "type": "ping", "from": "INET1", "to_ip": "198.18.10.10",
+      "to_device": "WEB1", "via": "R1", "bonus": true, "order": 2,
+      "description": "Everyone else can still reach web1" }
   ],
-  "debrief": "The attacker at 203.0.113.45 tried dozens of passwords against root, admin and other common names within a few minutes, then got into the deploy account: that burst of failures followed by an accepted login is the signature of an SSH brute-force attack. Other addresses in the logs look suspicious but are not the answer: one scanner only failed a handful of times and never got in, and the deploy account also logs in legitimately by key from the CI server. A real admin would count failures per address (grep \"Failed password\" /var/log/auth.log, then sort and count by source), check who is logged in with who and last, lock or reset the deploy account, and read what the attacker did through sudo. To prevent it: disable password logins for SSH and use keys, deny root logins, and add rate limiting or fail2ban.",
+  "hints": [
+    { "reason": "ACL_DENIED", "text": "Your access list stops more than the attacker. Match the one address with access-list 10 deny host <address>, then add access-list 10 permit any: a standard list ends with an invisible deny any." },
+    { "reason": "ADMIN_DOWN", "text": "A port on EDGE is shut down. Bring it back with no shutdown: the block should come from an access list, not from cutting the line." }
+  ],
+  "debrief": "The attacker at 203.0.113.45 tried dozens of passwords against root, admin and other common names in a few minutes, then got into deploy: a burst of failures followed by an accepted login is the signature of an SSH brute-force attack. The scanner failed only a handful of times and never got in, and deploy also logs in legitimately by key from the CI server.\n\nA real admin would count failures per address, check who and last, lock the deploy account and read what the attacker ran through sudo, then turn off SSH password logins and add fail2ban. To contain the attacker on EDGE:\n  access-list 10 deny host 203.0.113.45\n  access-list 10 permit any\n  interface Gi0/1 / ip access-group 10 in",
   "solution": [
     { "report": { "field": "attacker_ip", "value": "203.0.113.45" } },
+    { "device": "R1", "commands": ["enable", "configure terminal", "access-list 10 deny host 203.0.113.45", "access-list 10 permit any", "interface g0/1", "ip access-group 10 in", "end"] },
     { "report": { "field": "attack_type", "value": "Brute force" } },
     { "report": { "field": "compromised_user", "value": "deploy" } }
   ]

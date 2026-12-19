@@ -124,10 +124,12 @@ func test_it_starts_unsolved_and_fails_for_good_on_three_wrong_answers() -> void
 	assert_bool(sim.debrief_view().completed()).is_false()
 
 
-func test_the_solution_is_all_report_steps_and_completes_it() -> void:
+func test_the_report_steps_alone_complete_it() -> void:
+	# The solution's one other step is the bonus ACL on EDGE (test_m2_bonus.gd).
 	var data: Dictionary = _data()
-	for step: Dictionary in data["solution"]:
-		assert_bool(step.has("report")).is_true()
+	var steps: Array = data["solution"].filter(func(step: Dictionary) -> bool: return step.has("report"))
+	assert_int(steps.size()).is_equal(data["solution"].size() - 1)
+	data["solution"] = steps
 	var sim := NetworkSim.new()
 	assert_array(sim.load_scenario(data).errors).is_empty()
 	assert_array(ScenarioRunner.apply_solution(sim, data)).is_empty()

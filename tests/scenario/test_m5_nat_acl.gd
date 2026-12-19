@@ -91,6 +91,10 @@ func test_at_the_start_nothing_passes_and_each_hint_fits() -> void:
 	# The guest fails too, but not because of an access list.
 	assert_bool(_state(sim, "guest_blocked").passed).is_false()
 	assert_str(_reason(sim, "guest_blocked")).is_equal("NO_ROUTE")
+	# Its echo still reaches WEB, so it is not cut off; no hint (the return-path
+	# hint is about NAT for staff, which the guest must not get).
+	assert_str(_state(sim, "guest_blocked").detail).is_equal("still gets there; only the reply is lost")
+	assert_str(_state(sim, "guest_blocked").hint).is_empty()
 	assert_str(_state(sim, "staff_out").hint).contains("ip nat inside source static")
 
 

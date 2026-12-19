@@ -1,0 +1,13 @@
+# Pause menu check (parking-lot item). Esc in the room opens the menu over the
+# mission; Settings opens inside it; Esc backs out one level at a time.
+# The mission itself is not played, so the run ends with objectives failing.
+@wait 10
+@key Escape
+@shot 01_paused
+@key Tab
+@key Space
+@shot 02_settings
+@key Escape
+@shot 03_back
+@key Escape
+@shot 04_resumed

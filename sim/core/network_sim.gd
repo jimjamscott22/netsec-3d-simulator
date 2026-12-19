@@ -96,8 +96,9 @@ func debrief_view() -> DebriefView:
 
 
 ## Re-checks every objective after a state change. Emits `objective_updated` for
-## each one whose result changed, then `mission_completed` the first time they
-## all pass, or `mission_failed` the first time one can no longer pass. The
+## each one whose result changed, then `mission_completed` the first time every
+## objective but the bonus ones passes, or `mission_failed` the first time one
+## (not a bonus) can no longer pass. The
 ## mission ends either way and neither fires again until the next load. Called by the mutating methods below rather than by connecting to
 ## our own signals, which would make a reference cycle with `events`.
 func _reevaluate() -> void:
@@ -117,9 +118,9 @@ func _reevaluate() -> void:
 		events.mission_completed.emit(_scenario_view.scenario_id())
 		return
 	# An objective that can no longer pass ends the mission, once, on the first
-	# such objective in file order.
+	# such objective in file order. A lost bonus only stays unticked.
 	for s in states:
-		if s.failed:
+		if s.failed and not s.bonus:
 			_mission_failed = true
 			_debrief = DebriefView.new(
 				_scenario_view.scenario_id(), _scenario_view.title(), false, _debrief_text, states,

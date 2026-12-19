@@ -22,9 +22,14 @@ extends SceneTree
 ##   @states          print every objective: id, passed, detail
 ##   @transcript      print the open terminal's text
 ##   @wait <frames>   let frames pass (cards and HUD settle)
+##   @report <field> <value>   file a report answer, as the report form's
+##                    Submit does, and print whether it was right
+##   @key <name>      press and release a key through the viewport, as a
+##                    player would (`@key Escape` opens the pause menu)
 ##
 ## At the end it prints the objective states again and exits 0 if every
-## objective passed, 1 otherwise. See tools/playtest/m4_remote_access.txt.
+## objective passed (bonus ones included), 1 otherwise. See
+## tools/playtest/m4_remote_access.txt and tools/playtest/m2_log_triage.txt.
 ## The script references autoloads and game classes only at run time, because
 ## a -s script is compiled before the autoloads exist.
 
@@ -100,8 +105,32 @@ func _step(line: String) -> void:
 		"wait":
 			for i in maxi(1, arg.to_int()):
 				await process_frame
+		"report":
+			var field_value: PackedStringArray = arg.split(" ", false, 1)
+			var value: String = field_value[1] if field_value.size() > 1 else ""
+			var r: Object = _sim.call("submit_report", field_value[0], value)
+			print("report %s=%s ok=%s correct=%s" % [field_value[0], value, r.ok, r.correct])
+			for i in 5:
+				await process_frame
+		"key":
+			await _press(arg)
 		_:
 			push_error("drive: unknown step %s" % line)
+
+
+func _press(key_name: String) -> void:
+	var code: Key = OS.find_keycode_from_string(key_name)
+	if code == KEY_NONE:
+		push_error("drive: unknown key %s" % key_name)
+		return
+	for pressed: bool in [true, false]:
+		var k := InputEventKey.new()
+		k.keycode = code
+		k.physical_keycode = code
+		k.pressed = pressed
+		root.push_input(k)
+	for i in 5:
+		await process_frame
 
 
 func _type(line: String) -> void:

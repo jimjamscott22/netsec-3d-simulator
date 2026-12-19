@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" path="res://ui/log_viewer.tscn" id="9"]
 [ext_resource type="PackedScene" path="res://ui/report_form.tscn" id="10"]
 [ext_resource type="PackedScene" path="res://ui/patch_editor.tscn" id="11"]
+[ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="12"]
 
 [node name="Main" type="Node"]
 script = ExtResource("3")
@@ -42,3 +43,5 @@ position = Vector3(-1.5, 0.05, 0)
 [node name="ReportForm" parent="." instance=ExtResource("10")]
 
 [node name="PatchEditor" parent="." instance=ExtResource("11")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("12")]

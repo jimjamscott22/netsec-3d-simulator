@@ -14,6 +14,7 @@ const MENU_SCENE: String = "res://ui/main_menu.tscn"
 @onready var _hud: MissionHud = $MissionHUD
 @onready var _card: MissionCard = $MissionCard
 @onready var _player: Player = $Player
+@onready var _pause: PauseMenu = $PauseMenu
 
 ## The mission ended while the terminal was open; the debrief waits for it to close.
 var _debrief_pending: bool = false
@@ -22,6 +23,8 @@ var _debrief_pending: bool = false
 func _ready() -> void:
 	_player.interacted.connect(_on_interacted)
 	_player.cancel_action = _cabling.cancel
+	_player.pause_requested.connect(_on_pause_requested)
+	_pause.menu_requested.connect(_go_to_menu)
 	_apply_settings()
 	Progress.settings_changed.connect(_apply_settings)
 	_card.closed.connect(_on_card_closed)
@@ -67,6 +70,14 @@ func _on_interacted(target: CollisionObject3D) -> void:
 		_log_viewer.open()
 	else:
 		_cabling.interact(target)
+
+
+## Esc in the room with no cable in hand. Every window and card takes Esc
+## itself, so this only comes from the room; the guard is for safety.
+func _on_pause_requested() -> void:
+	if world_hidden() or _card.is_open():
+		return
+	_pause.open()
 
 
 func _on_scenario_loaded(_scenario_id: String) -> void:

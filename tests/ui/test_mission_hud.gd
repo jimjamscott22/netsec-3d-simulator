@@ -100,6 +100,19 @@ func test_locked_line_is_a_greyed_next_step_without_detail() -> void:
 	assert_that(MissionHud.line_color(s)).is_equal(MissionHud.LOCKED_COLOR)
 
 
+func test_a_bonus_line_says_so() -> void:
+	var s: ObjectiveState = _state("block the attacker at EDGE")
+	s.bonus = true
+	assert_str(MissionHud.line_text(s)).is_equal("[ ] Bonus: block the attacker at EDGE")
+	s.detail = "still reachable"
+	assert_str(MissionHud.line_text(s)).is_equal("[ ] Bonus: block the attacker at EDGE (still reachable)")
+	s.passed = true
+	assert_str(MissionHud.line_text(s)).is_equal("[x] Bonus: block the attacker at EDGE")
+	s.passed = false
+	s.locked = true
+	assert_str(MissionHud.line_text(s)).is_equal("[ ] Bonus: Next step: block the attacker at EDGE")
+
+
 # --- hint choice --------------------------------------------------------------------
 
 
@@ -269,7 +282,7 @@ func test_hud_hides_while_the_terminal_is_open() -> void:
 
 
 func test_a_mission_without_hints_or_cables_hides_those_lines() -> void:
-	assert_bool(Sim.load_scenario_id("m2_log_triage").ok).is_true()
+	assert_bool(Sim.load_scenario_id("m3_web_patch").ok).is_true()
 	var hud: MissionHud = _hud()
 	assert_str(hud.prompt_text()).is_equal("Tab objectives")
 	assert_bool(hud.find_children("*", "Label", true, false).any(
