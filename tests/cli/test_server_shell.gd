@@ -270,6 +270,17 @@ func test_wc_l_counts_the_lines_of_a_file() -> void:
 	assert_str(_ok("wc -l var/log/auth.log")).is_equal("%d var/log/auth.log" % lines)
 
 
+func test_wc_l_counts_newlines_in_a_source_file() -> void:
+	assert_bool(_sim.add_source_file("WEB1", "/srv/two.txt", "a\nb\n")).is_true()
+	assert_bool(_sim.add_source_file("WEB1", "/srv/open.txt", "a\nb")).is_true()
+	assert_bool(_sim.add_source_file("WEB1", "/srv/empty.txt", "")).is_true()
+	assert_bool(_sim.add_source_file("WEB1", "/srv/blank.txt", "\n")).is_true()
+	assert_str(_ok("wc -l /srv/two.txt")).is_equal("2 /srv/two.txt")
+	assert_str(_ok("wc -l /srv/open.txt")).is_equal("1 /srv/open.txt")
+	assert_str(_ok("wc -l /srv/empty.txt")).is_equal("0 /srv/empty.txt")
+	assert_str(_ok("wc -l srv/blank.txt")).is_equal("1 srv/blank.txt")
+
+
 func test_wc_needs_dash_l_and_one_existing_file() -> void:
 	assert_str(_fails("wc -l /nope")).is_equal("wc: /nope: No such file or directory")
 	assert_str(_fails("wc -l /var")).is_equal("wc: /var: Is a directory")

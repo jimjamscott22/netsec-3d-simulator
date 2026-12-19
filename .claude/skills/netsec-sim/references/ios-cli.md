@@ -255,7 +255,9 @@ UI to open the code editor, which saves through `NetworkSim.write_patch`.
 - `tail [-n N] <file>`: the last N lines (10 by default; `-n 0` prints nothing, a
   big N prints the file). N is digits only, else `tail: invalid number of lines:
   '<N>'`. Failures as for `cat`.
-- `wc -l <file>`: `<N> <path as typed>`, as GNU wc prints it. Failures as for
+- `wc -l <file>`: `<N> <path as typed>`, as GNU wc prints it. For a source
+  file `<N>` is its newline count (an empty file is 0; an unterminated last
+  line does not count); for a log it is its number of lines. Failures as for
   `cat`; `wc` without `-l`, another option, or a missing or second file prints
   the usage.
 - `edit <file>` (M3): a source file returns `ShellAction.OPEN_EDITOR` with

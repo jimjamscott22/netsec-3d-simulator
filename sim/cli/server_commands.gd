@@ -148,13 +148,19 @@ static func _tail(ctx: CliSession, count: int, file: String) -> CliResult:
 
 
 ## `wc -l <file>`: the line count, then the path as typed, as GNU wc prints it.
+## GNU wc counts newlines, so a source file (raw text the player can edit)
+## counts its `\n` characters: an empty file is 0 and an unterminated last
+## line does not count. A log is a list of records, each ending in a newline.
 static func _h_wc_l(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
 	var typed: String = args[0]
 	var lines: Variant = _read(ctx, "wc", typed)
 	if lines is CliResult:
 		return lines
-	var all: Array[LogLine] = lines
-	return CliResult.ok_output("%d %s" % [all.size(), typed])
+	var count: int = (lines as Array).size()
+	if ServerFiles.is_source(ctx.sim(), ctx.device_id(), typed):
+		var path: String = ServerFiles.normalize(typed)
+		count = (ctx.sim().read_file(ctx.device_id(), path) as String).count("\n")
+	return CliResult.ok_output("%d %s" % [count, typed])
 
 
 ## `edit <file>`: a source file opens in the code editor (OPEN_EDITOR with the
