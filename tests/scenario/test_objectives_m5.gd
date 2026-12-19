@@ -64,7 +64,7 @@ func test_a_failure_for_another_reason_does_not_pass() -> void:
 	assert_bool(s.passed).is_false()
 	assert_str(PingResult.reason_name(s.fail_reason)).is_not_equal("NONE")
 	assert_str(PingResult.reason_name(s.fail_reason)).is_not_equal("ACL_DENIED")
-	assert_str(s.detail).is_equal("unreachable, but for the wrong reason")
+	assert_str(s.detail).is_equal("unreachable for another reason")
 
 
 func test_a_ping_that_gets_through_does_not_pass() -> void:
@@ -96,6 +96,36 @@ func test_breaking_the_network_instead_reports_what_broke() -> void:
 	assert_bool(s.passed).is_false()
 	assert_str(PingResult.reason_name(s.fail_reason)).is_equal("ADMIN_DOWN")
 	assert_str(s.hint).is_equal("A port is shut down.")
-	assert_str(s.detail).is_equal("unreachable, but for the wrong reason")
+	assert_str(s.detail).is_equal("unreachable for another reason")
 	# And the paired ping fails too.
 	assert_bool(sim.objective_states()[0].passed).is_false()
+
+
+func test_at_requires_the_drop_on_that_device() -> void:
+	var data: Dictionary = _data()
+	data["objectives"][1]["at"] = "R1"
+	var sim := _load(data)
+	for step: Dictionary in data["solution"]:
+		if step.has("link"):
+			sim.connect_link(step["link"]["a"], step["link"]["b"])
+			continue
+		var session: CliSession = sim.open_session(step["device"])
+		for line: String in step["commands"]:
+			session.submit(line)
+	_r1(sim, ["access-list 1 deny host 192.168.10.10", "access-list 1 permit any", "interface g0/0.10", "ip access-group 1 in"])
+	assert_bool(_no_ping(sim).passed).override_failure_message(_no_ping(sim).detail).is_true()
+	# The same block named on another device does not count.
+	data["objectives"][1]["at"] = "S1"
+	sim = _load(data)
+	for step: Dictionary in data["solution"]:
+		if step.has("link"):
+			sim.connect_link(step["link"]["a"], step["link"]["b"])
+			continue
+		var session: CliSession = sim.open_session(step["device"])
+		for line: String in step["commands"]:
+			session.submit(line)
+	_r1(sim, ["access-list 1 deny host 192.168.10.10", "access-list 1 permit any", "interface g0/0.10", "ip access-group 1 in"])
+	var s: ObjectiveState = _no_ping(sim)
+	assert_bool(s.passed).is_false()
+	assert_str(s.detail).is_equal("blocked, but not at S1")
+	assert_str(s.hint).is_empty()

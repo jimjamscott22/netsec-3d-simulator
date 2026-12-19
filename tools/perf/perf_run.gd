@@ -14,7 +14,7 @@ extends SceneTree
 ## The script references autoloads and game classes only at run time, because
 ## a -s script is compiled before the autoloads exist.
 
-const MISSIONS: Array[String] = ["m1_vlan_ping", "m2_log_triage", "m3_web_patch", "m4_remote_access"]
+const MISSIONS: Array[String] = ["m1_vlan_ping", "m2_log_triage", "m3_web_patch", "m4_remote_access", "m5_nat_acl"]
 const MAIN_SCENE: String = "res://game/main.tscn"
 const WARMUP_FRAMES: int = 45
 const SAMPLE_FRAMES: int = 120

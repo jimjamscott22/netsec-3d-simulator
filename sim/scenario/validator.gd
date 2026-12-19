@@ -44,7 +44,7 @@ const OBJECTIVE_PARAMS: Dictionary = {
 	"vuln_patched": ["device", "vuln"],
 	"exploit_test": ["from", "device", "vuln", "expect"],
 	"ssh": ["from", "to_ip", "user", "to_device"],
-	"no_ping": ["from", "to_ip", "expect_reason"],
+	"no_ping": ["from", "to_ip", "expect_reason", "at"],
 }
 ## Objective types a later milestone brings, with that milestone (none now).
 const FUTURE_OBJECTIVES: Dictionary = {}
@@ -1233,6 +1233,7 @@ func _check_no_ping_objective(obj: Dictionary, path: String) -> void:
 		var v: Variant = obj["expect_reason"]
 		if not v is String or not reasons.has(v):
 			_err(_key(path, "expect_reason"), "must be one of " + ", ".join(PackedStringArray(reasons)))
+	_device_ref(obj, "at", path, false)
 
 
 ## Each `no_ping` needs a `ping` objective that must keep working and shares its

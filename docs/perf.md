@@ -44,6 +44,7 @@ worst average fps of the room views, and the worst p99 frame time.
 | m2_log_triage | | | | |
 | m3_web_patch | | | | |
 | m4_remote_access | | | | |
+| m5_nat_acl | | | | |
 
 ## Change made in this pass
 
@@ -78,6 +79,23 @@ already measured under M1, so it has room views only. Same machine as below,
 | m4_remote_access | east wall, whole room | 29.9 | 34 | 37.1 | 174 | 13300 | 308 | 56 | 514 |
 | m4_remote_access | west wall, whole room | 28.0 | 36 | 32.6 | 174 | 13300 | 308 | 56 | 514 |
 | m4_remote_access | at rack A | 22.7 | 44 | 26.1 | 13 | 1010 | 147 | 56 | 514 |
+
+## M5 (December 18, 2026)
+
+`m5_nat_acl` (task 5.5) puts a provider router and a web server in rack B and
+two PCs on the desks, so its whole-room views are now the heaviest: 183 draw
+calls and 13,724 triangles, still far inside the budget. Its heaviest screen is
+the terminal, already measured under M1, so it has room views only. Same
+machine as below, 1280×720:
+
+| Mission | View | Avg ms | Avg fps | p99 ms | Draw calls | Triangles | Objects | Video MB | RAM MB |
+|---|---|---|---|---|---|---|---|---|---|
+| m5_nat_acl | spawn, racks | 20.7 | 48 | 23.5 | 100 | 6082 | 254 | 56 | 432 |
+| m5_nat_acl | spawn, desks | 19.2 | 52 | 21.8 | 51 | 3648 | 205 | 56 | 432 |
+| m5_nat_acl | spawn, east | 22.2 | 45 | 24.7 | 78 | 8010 | 232 | 56 | 432 |
+| m5_nat_acl | east wall, whole room | 24.1 | 42 | 27.4 | 183 | 13724 | 337 | 56 | 442 |
+| m5_nat_acl | west wall, whole room | 23.1 | 43 | 26.6 | 183 | 13724 | 337 | 56 | 442 |
+| m5_nat_acl | at rack A | 18.0 | 56 | 20.6 | 13 | 1050 | 167 | 56 | 433 |
 
 ## Software-renderer baseline
 

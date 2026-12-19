@@ -169,7 +169,8 @@ func _evaluate_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void
 ## Passes while the ping fails with exactly `expect_reason` (M5). A ping that
 ## still gets through says so; one that fails another way reports that reason
 ## and its hint, so a pulled cable or a shut port points at itself instead of
-## passing.
+## passing. With `at`, the drop must also happen on that device, so a block
+## somewhere else (an access list on the provider's router) does not count.
 func _evaluate_no_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:
 	var r: PingResult = sim.ping(obj["from"], obj["to_ip"])
 	if r.success:
@@ -177,11 +178,15 @@ func _evaluate_no_ping(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> v
 		return
 	var name: String = PingResult.reason_name(r.fail_reason)
 	if name == str(obj["expect_reason"]):
+		var at: String = obj.get("at", "")
+		if not at.is_empty() and r.fail_at != at:
+			s.detail = "blocked, but not at %s" % at
+			return
 		s.passed = true
 		return
 	s.fail_reason = r.fail_reason
 	s.hint = _hints.get(name, "")
-	s.detail = "unreachable, but for the wrong reason"
+	s.detail = "unreachable for another reason"
 
 
 ## Passes while `user` could log in over SSH (the password aside), on

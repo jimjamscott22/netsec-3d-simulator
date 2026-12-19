@@ -58,3 +58,9 @@ func test_the_paired_ping_shares_the_source_or_the_target() -> void:
 	assert_array(_errors({"from": "PC-B", "to_ip": "192.168.20.10"})).is_empty()
 	# Neither the source nor the target of ping_ab: not paired.
 	assert_array(_errors({"from": "PC-B", "to_ip": "192.168.10.1"})).is_equal(["objectives[1]: " + PAIRING])
+
+
+func test_at_names_a_device() -> void:
+	assert_array(_errors({"at": "R1"})).is_empty()
+	assert_array(_errors({"at": "R9"})).is_equal(['objectives[1].at: unknown device "R9"'])
+	assert_array(_errors({"at": 1})).is_equal(["objectives[1].at: must be a device id"])
