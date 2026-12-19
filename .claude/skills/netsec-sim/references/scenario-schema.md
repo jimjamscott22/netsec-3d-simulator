@@ -121,7 +121,7 @@ The loader builds the same `AclEntry` list `access-list` would, so
 uses it on the locked provider router:
 
 ```json
-"acls": { "1": [ { "action": "deny", "source": "198.18.0.2" }, { "action": "permit", "source": "any" } ] },
+"acls": { "1": [ { "action": "permit", "source": "198.18.10.10" } ] },
 "interfaces": { "Gi0/0": { "ip": "198.18.0.1", "mask": "255.255.255.252", "acl_in": 1 } }
 ```
 

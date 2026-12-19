@@ -24,7 +24,7 @@
           "Gi0/1": { "admin_up": true, "ip": "203.0.113.1", "mask": "255.255.255.0" }
         },
         "routes": [ { "network": "198.18.10.0", "mask": "255.255.255.0", "next_hop": "198.18.0.2" } ],
-        "acls": { "1": [ { "action": "deny", "source": "198.18.0.2" }, { "action": "permit", "source": "any" } ] }
+        "acls": { "1": [ { "action": "permit", "source": "198.18.10.10" } ] }
       } },
     { "id": "NET-SW", "type": "switch", "model": "switch_24", "hostname": "PROVIDER-SW", "rack": "rack_b", "slot": 3,
       "config": { "enable_secret": "Tr4nsit-Only-8823" } },

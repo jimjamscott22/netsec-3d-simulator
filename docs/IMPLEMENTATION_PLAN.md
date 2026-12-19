@@ -916,10 +916,12 @@ web demo.
     INET1 → web1 via R1, both `order` 2 after the attacker-IP report (`order`
     1). Guards, each a test in `tests/scenario/test_m2_bonus.gd`: before the
     report the bonus is locked, so trying `deny host` entries one by one
-    can't reveal the attacker through the tick; ISP (enable secret) drops
-    traffic from EDGE's own address, so pinging or SSHing log addresses from
-    EDGE can't single out the attacker's host either (servers have no ping,
-    and the switch can't ping); blocking the attacker's whole /24, or leaving
+    can't reveal the attacker through the tick; ISP (enable secret) takes
+    traffic from our side only from web1's address (`acls` 1 is a lone
+    `permit host 198.18.10.10`), so pinging or SSHing log addresses from EDGE
+    can't single out the attacker's host either, whatever address EDGE gives
+    Gi0/1 (a list that denied only .2 was dodged on .3, found in review;
+    servers have no ping, and the switch can't ping); blocking the attacker's whole /24, or leaving
     out `permit any`, cuts off INET1; a shut port or a bogus route is not a
     block. `tools/playtest/drive_mission.gd` gained `@report`, and
     `tools/playtest/m2_log_triage.txt` replays the mission with the bonus.

@@ -150,8 +150,9 @@ func test_cutting_the_line_or_misrouting_is_not_a_block() -> void:
 
 
 func test_edge_cannot_tell_the_attacker_from_any_other_address() -> void:
-	# The provider drops traffic from EDGE's own address, so a ping (or ssh) from
-	# EDGE to the attacker looks exactly like one to any address in the logs.
+	# The provider takes traffic from our side only from web1's address, so a
+	# ping (or ssh) from EDGE to the attacker looks exactly like one to any
+	# address in the logs.
 	var sim: NetworkSim = _sim()
 	var targets: Array[String] = _log_addresses(sim)
 	assert_array(targets).contains([ATTACKER, "192.0.2.88", "198.51.100.7"])
@@ -167,6 +168,30 @@ func test_edge_cannot_tell_the_attacker_from_any_other_address() -> void:
 		assert_str(out).is_equal(session.submit("ping 192.0.2.250").output.replace("192.0.2.250", "X"))
 		var ssh: String = session.submit("ssh -l admin " + ip).output.replace(ip, "X")
 		assert_str(ssh).is_equal(session.submit("ssh -l admin 192.0.2.250").output.replace("192.0.2.250", "X"))
+
+
+func test_readdressing_edge_does_not_get_round_the_provider() -> void:
+	# Found in review: on .3 (the /30's broadcast address, which the sim takes)
+	# EDGE escaped a list that denied only .2. The provider now takes traffic
+	# from our side only from web1's address, so no address EDGE can give
+	# itself (in the transit /30, or a wider mask that reaches web1's block)
+	# lets it tell the attacker from any other internet address.
+	var sources: Array = [
+		["198.18.0.3", "255.255.255.252"], ["198.18.0.1", "255.255.255.252"],
+		["198.18.0.0", "255.255.255.252"], ["198.18.10.10", "255.255.240.0"],
+		["198.18.10.200", "255.255.240.0"], ["198.18.0.2", "255.255.0.0"],
+	]
+	for src: Array in sources:
+		var sim: NetworkSim = _sim()
+		var session: CliSession = sim.open_session("R1")
+		for line: String in ["enable", "configure terminal", "interface g0/1", "ip address %s %s" % src, "end"]:
+			session.submit(line)
+		for ip: String in [ATTACKER, VISITOR, "192.0.2.88"]:
+			var r: PingResult = sim.ping("R1", ip)
+			assert_bool(r.success).override_failure_message("%s from %s" % [ip, src[0]]).is_false()
+		assert_str(session.submit("ping " + ATTACKER).output.replace(ATTACKER, "X")).override_failure_message(src[0]).is_equal(
+			session.submit("ping 192.0.2.250").output.replace("192.0.2.250", "X")
+		)
 
 
 func test_no_other_console_can_probe_or_shows_an_address() -> void:
