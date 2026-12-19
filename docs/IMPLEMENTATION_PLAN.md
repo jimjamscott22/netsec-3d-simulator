@@ -958,6 +958,10 @@ web demo.
   (`CliMatch.via_fallback`) and calls `CliSession.leave_sub_mode()` before
   the handler runs; each sub-mode registers its own `exit` and `end`. Tests
   in `tests/cli/test_cli_session.gd` and `tests/cli/test_ios_commands.gd`.
+- [x] Server shell counting for log work (found in the M2 playtest): `grep -c`
+  (with `-i` in any order: `-i -c`, `-c -i`, `-ic`, `-ci`) prints the number
+  of matching lines, and `wc -l <file>` prints `<N> <file>`; `help` lists `wc`.
+  Tests in `tests/cli/test_server_shell.gd`.
 
 ---
 
@@ -985,7 +989,6 @@ Ideas that are out of scope until a milestone pulls them in:
 - Localization.
 - Server shell `ls`/`cat`/`grep` of M3 source files: `ServerFiles` lists only
   log files today; it could merge `NetworkSim.source_paths` and `read_file`.
-- Server shell counting for log work: `grep -c`, `wc -l` (found in the M2 playtest).
 - An open SSH session stays up when the path to the far end breaks (a cable
   pulled, a route removed); IOS would drop it once the TCP session times out.
   Sessions also don't take vty lines, so more than five at once still work
@@ -993,7 +996,10 @@ Ideas that are out of scope until a milestone pulls them in:
 - `show` commands in user EXEC: IOS allows `show ip interface brief`,
   `show ip route` and others at `R2>`, but here `show` needs privileged mode,
   so over SSH to a router with no enable secret no `show` works (found in the
-  M4 playtest).
+  M4 playtest). Needs a console password first: the locked provider gear (M2's
+  ISP, PROVIDER-SW and CPE, M5's ISP) opens at `>`, and `show ip route` there
+  would print the route to M2's attacker. A scenario `console_password` (IOS
+  `line console 0`, `password`, `login`) would ask before user EXEC.
 - The main menu fits four missions at 1280×720; a fifth row would push Quit off
   the screen, so the mission list will need to scroll (found in the M4 playtest).
 - ACL extras left out of task 5.1: match counts in `show access-lists`

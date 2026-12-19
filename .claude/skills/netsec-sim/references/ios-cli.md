@@ -249,9 +249,15 @@ UI to open the code editor, which saves through `NetworkSim.write_patch`.
   bad pattern is `grep: invalid regular expression '<pattern>'`; missing files and
   directories fail as for `cat`. Any other option (`-v`) or a missing pattern or
   file prints the usage.
+  `-c` prints only the number of matching lines (`0` when none, not an error);
+  it combines with `-i` as `-i -c`, `-c -i`, `-ic` or `-ci`. The shell has no
+  pipes, so `-c` and `wc -l` are how a player counts (found in the M2 playtest).
 - `tail [-n N] <file>`: the last N lines (10 by default; `-n 0` prints nothing, a
   big N prints the file). N is digits only, else `tail: invalid number of lines:
   '<N>'`. Failures as for `cat`.
+- `wc -l <file>`: `<N> <path as typed>`, as GNU wc prints it. Failures as for
+  `cat`; `wc` without `-l`, another option, or a missing or second file prints
+  the usage.
 - `edit <file>` (M3): a source file returns `ShellAction.OPEN_EDITOR` with
   `action_arg` `<device_id>:<normalised path>` (split it with
   `CliResult.editor_device`/`editor_path`) and no output; the terminal emits

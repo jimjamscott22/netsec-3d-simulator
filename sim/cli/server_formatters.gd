@@ -8,8 +8,9 @@ extends RefCounted
 const COMMAND_HELP: Dictionary = {
 	"ls": ["List files and directories", ["ls [path]"]],
 	"cat": ["Print a file", ["cat <file>"]],
-	"grep": ["Print the lines of a file that match a pattern", ["grep [-i] <pattern> <file>"]],
+	"grep": ["Print the lines of a file that match a pattern", ["grep [-i] [-c] <pattern> <file>"]],
 	"tail": ["Print the last lines of a file (10 by default)", ["tail [-n N] <file>"]],
+	"wc": ["Count the lines of a file", ["wc -l <file>"]],
 	"edit": ["Open a source file in the code editor", ["edit <file>"]],
 	"service": ["Show the status of a service", ["service <name> status"]],
 	"help": ["List the commands, or explain one", ["help", "help <command>"]],

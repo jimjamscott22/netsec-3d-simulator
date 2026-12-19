@@ -240,6 +240,43 @@ func test_grep_an_option_word_after_dash_i_is_still_a_pattern_slot() -> void:
 	assert_str(_fails("grep -i -x %s" % AUTH)).is_equal(_usage("grep"))
 
 
+func test_grep_c_counts_the_matching_lines() -> void:
+	# Found in the M2 playtest: counting needed a pipe the shell doesn't have.
+	assert_str(_ok("grep -c Failed %s" % AUTH)).is_equal("2")
+	assert_str(_ok('grep -c "for (root|deploy) from" %s' % AUTH)).is_equal("4")
+	assert_str(_ok("grep -c banana %s" % AUTH)).is_equal("0")
+
+
+func test_grep_c_combines_with_dash_i_in_any_order() -> void:
+	assert_str(_ok("grep -c failed %s" % AUTH)).is_equal("0")
+	for flags: String in ["-i -c", "-c -i", "-ic", "-ci"]:
+		assert_str(_ok("grep %s failed %s" % [flags, AUTH])).override_failure_message(flags).is_equal("2")
+
+
+func test_grep_c_fails_like_grep() -> void:
+	assert_str(_fails("grep -c x /nope")).is_equal("grep: /nope: No such file or directory")
+	assert_str(_fails("grep -c x /var")).is_equal("grep: /var: Is a directory")
+	assert_str(_fails('grep -ci "(oops" %s' % AUTH)).is_equal("grep: invalid regular expression '(oops'")
+	for line: String in ["grep -c x", "grep -c", "grep -c -v x " + AUTH, "grep -c a b c"]:
+		assert_str(_fails(line)).override_failure_message(line).is_equal(_usage("grep"))
+
+
+# --- wc -----------------------------------------------------------------------
+
+
+func test_wc_l_counts_the_lines_of_a_file() -> void:
+	var lines: int = _ok("cat %s" % AUTH).split("\n").size()
+	assert_str(_ok("wc -l %s" % AUTH)).is_equal("%d %s" % [lines, AUTH])
+	assert_str(_ok("wc -l var/log/auth.log")).is_equal("%d var/log/auth.log" % lines)
+
+
+func test_wc_needs_dash_l_and_one_existing_file() -> void:
+	assert_str(_fails("wc -l /nope")).is_equal("wc: /nope: No such file or directory")
+	assert_str(_fails("wc -l /var")).is_equal("wc: /var: Is a directory")
+	for line: String in ["wc", "wc -l", "wc " + AUTH, "wc -w " + AUTH, "wc -l a b", "wc -l -x"]:
+		assert_str(_fails(line)).override_failure_message(line).is_equal(_usage("wc"))
+
+
 # --- tail -------------------------------------------------------------------
 
 
@@ -325,6 +362,7 @@ const HELP: String = """Commands:
   cat       Print a file
   grep      Print the lines of a file that match a pattern
   tail      Print the last lines of a file (10 by default)
+  wc        Count the lines of a file
   edit      Open a source file in the code editor
   service   Show the status of a service
   help      List the commands, or explain one
@@ -337,7 +375,7 @@ func test_help_lists_the_commands() -> void:
 
 func test_help_explains_one_command() -> void:
 	assert_str(_ok("help grep")).is_equal(
-		"grep: Print the lines of a file that match a pattern\nUsage: grep [-i] <pattern> <file>"
+		"grep: Print the lines of a file that match a pattern\nUsage: grep [-i] [-c] <pattern> <file>"
 	)
 	assert_str(_ok("help help")).is_equal("help: List the commands, or explain one\nUsage: help\n       help <command>")
 
@@ -357,13 +395,14 @@ func test_exit_closes_the_session() -> void:
 
 func test_question_mark_lists_the_commands() -> void:
 	var out: String = _web.help("")
-	for name in ["ls", "cat", "grep", "tail", "service", "help", "exit"]:
+	for name in ["ls", "cat", "grep", "tail", "wc", "service", "help", "exit"]:
 		assert_str(out).contains(name)
 
 
 func test_question_mark_after_grep_offers_the_option_and_the_pattern() -> void:
 	var out: String = _web.help("grep ")
 	assert_str(out).contains("-i")
+	assert_str(out).contains("-c")
 	assert_str(out).contains("WORD")
 
 

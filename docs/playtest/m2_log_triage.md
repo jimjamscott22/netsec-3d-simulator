@@ -51,7 +51,8 @@ should not open it.
 ## 4. Server consoles
 - [ ] The console port on WEB1 and DB1 opens a shell with prompt `analyst@web1:/$`;
       Esc closes it.
-- [ ] `ls /var/log`, `cat`, `grep` (with and without `-i`), `tail -n` and `help`
+- [ ] `ls /var/log`, `cat`, `grep` (with and without `-i`, and `-c` to count),
+      `wc -l`, `tail -n` and `help`
       work and match what the viewer shows.
 - [ ] Errors read sensibly (unknown file, wrong usage, unknown command).
 
