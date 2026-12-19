@@ -23,6 +23,9 @@ Setup: `godot --path .`, start from the main menu. Note machine, OS, build.
 - [ ] Plugging into `R1:Gi0/1` (reserved) is rejected with a clear message.
 - [ ] Cancelling a held cable returns it; spare count stays correct.
 - [ ] Cable meshes and port LEDs match sim state after each change.
+- [ ] Esc in the room (no cable in hand) opens the pause menu: Resume
+  returns to the room with mouse look, Settings changes apply, Main menu
+  leaves the mission. Esc with a cable in hand only drops the cable.
 
 ## 3. Terminal
 - [ ] Console port (R1, S1) and PC screens open the terminal; Esc closes.

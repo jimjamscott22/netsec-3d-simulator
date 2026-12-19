@@ -926,6 +926,18 @@ web demo.
     block. `tools/playtest/drive_mission.gd` gained `@report`, and
     `tools/playtest/m2_log_triage.txt` replays the mission with the bonus.
 
+### Done from the parking lot
+
+- [x] Pause menu over the game (`ui/pause_menu.tscn`, `PauseMenu`): Esc in
+  the room opens it once no cable end is in hand, also when the mouse got
+  away; never over a card or a full-screen window. Resume, Settings (the
+  same `SettingsPanel` as the main menu, Esc backs out to the menu) and Main
+  menu (ends the attempt, as the note on the menu says). It takes every key
+  and click while open. `Player.pause_requested`; with nothing connected
+  (the player scene alone) Esc still just frees the mouse. Tests in
+  `tests/ui/test_pause_menu.gd`; `tools/playtest/drive_mission.gd` gained
+  `@key <name>`, and `tools/playtest/pause_menu.txt` checks it in the game.
+
 ---
 
 ## Parking lot
@@ -978,8 +990,5 @@ Ideas that are out of scope until a milestone pulls them in:
 - ARP-style first ping (`.!!!!` on the first IOS ping to a new target). It is
   cosmetic, but the success-rate line would then need to read 80 percent, so
   the terminal would have to rewrite core output. Left out of task 1.28.
-- Pause menu over the game (Resume / Settings / Main menu). Today the only
-  way back to the menu mid-mission is to quit; `SettingsPanel` can be reused.
-  It should take all input while open, as `MissionCard` does.
 - Terminal sessions that survive closing the window (today each open starts a
   fresh `CliSession`, like a console line that timed out).

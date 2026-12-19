@@ -630,6 +630,7 @@ or removes cable meshes to match.
 | Mission HUD | Objective list with ticks, spare cable count, hint key prompt | M1 |
 | Briefing / debrief | Ticket-style cards | M1 |
 | Main menu + mission select | Locked/unlocked missions, settings | M1 (single mission), M2 (select) |
+| Pause menu | Esc in the room: Resume, Settings, Main menu (leaving restarts the mission). Takes all input while open | Post-M5 (parking lot) |
 | Log viewer | Opened from the SOC desk monitor. File list, scrolling view, text filter, highlight on match | M2 |
 | Report form | Fields from `report.fields`; shows remaining attempts | M2 |
 | Threat map | 2D world map; arcs from `geo` countries for log lines with `src_ip`; click an arc to jump to the line | M2 (should-have) |
@@ -645,7 +646,7 @@ script stores its own copy of network truth.
 | Move | WASD |
 | Look | Mouse |
 | Interact | E / left click |
-| Cancel / close | Esc |
+| Cancel / close / pause | Esc (drops a held cable end first; in the room with nothing to cancel, opens the pause menu) |
 | Hint | H |
 | Objectives toggle | Tab (outside terminal) |
 | Crouch | Ctrl |
