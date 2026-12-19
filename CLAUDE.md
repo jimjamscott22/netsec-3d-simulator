@@ -221,3 +221,30 @@ Dependencies only point inward: `world/` and `ui/` → `game/` (the `Sim` autolo
   `.gitattributes`).
 - Before finishing any task, run the purity check and the full test suite and
   report the results.
+
+## Working notes (learned the hard way)
+
+- **Scripted playtests:** `tools/playtest/drive_mission.gd` loads a mission
+  into the real game scene and replays a step file through the terminal,
+  saving screenshots and printing objective states (exit 0 if all pass). See
+  its header and `tools/playtest/m4_remote_access.txt`. Without a display:
+  `xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 -s tools/playtest/drive_mission.gd -- <mission> <steps> <out dir>`,
+  with `XDG_DATA_HOME` set to a scratch folder. Each `@open` starts a fresh
+  CLI session, so IOS devices begin in user mode (`enable` first). It does
+  not walk the player or test the crosshair; a human still does that.
+- After adding a script, run `godot --headless --import` so Godot writes its
+  `.uid` file, and commit the `.uid` with the script.
+- GdUnit4 output is coloured; pipe it through `sed 's/\x1b\[[0-9;]*m//g'`
+  before grepping for `FAILED` or `Overall Summary`.
+- GDScript: a format string that starts with `%` broke here; build such a
+  string with `+` instead. Numbers from
+  `JSON.parse_string` are floats: wrap them in `int()` before `assert_int`.
+- Every mission card must fit 1280×720: the full suite's
+  `test_every_briefing_and_debrief_fits_a_720p_screen` fails on a long
+  briefing or debrief, so trim the text rather than the test.
+- **Mission bypasses:** Codex reviews every PR, and its findings that mattered
+  were shortcuts. Before opening a mission PR, try what a player could type
+  on *every* console they can reach, not just the intended one (a "provider"
+  router with an open console let NAT be done there in M5). Lock such devices
+  with a scenario `enable_secret` the player isn't given, and turn each
+  bypass into a test.
