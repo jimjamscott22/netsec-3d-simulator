@@ -904,7 +904,25 @@ web demo.
     (`docs/playtest/results/m5_nat_acl/PLAYTEST.md`); M5 room views in
     `docs/perf.md` and `tools/perf/perf_run.gd`.
   - Stays unticked until a human does the new-player run and the lowest-spec
-    performance check, like 4.5. The optional M2 bonus objective is not done.
+    performance check, like 4.5.
+  - The optional M2 bonus is done. Objectives take `"bonus": true` (the
+    mission completes without them, a lost one never fails it, and one never
+    holds back another's lock; "Bonus: " on the HUD and the debrief). Routers
+    can start with access lists (`acls`, interface `acl_in`/`acl_out`).
+    M2 now has EDGE (R1, rack A slot 4) between web1 (198.18.10.10) and the
+    provider: ISP, PROVIDER-SW and two neutral servers in rack B, INET1
+    (203.0.113.80, another user) and INET2 (the attacker, 203.0.113.45).
+    Bonus objectives: `no_ping` INET2 → web1 (`ACL_DENIED` at R1) and `ping`
+    INET1 → web1 via R1, both `order` 2 after the attacker-IP report (`order`
+    1). Guards, each a test in `tests/scenario/test_m2_bonus.gd`: before the
+    report the bonus is locked, so trying `deny host` entries one by one
+    can't reveal the attacker through the tick; ISP (enable secret) drops
+    traffic from EDGE's own address, so pinging or SSHing log addresses from
+    EDGE can't single out the attacker's host either (servers have no ping,
+    and the switch can't ping); blocking the attacker's whole /24, or leaving
+    out `permit any`, cuts off INET1; a shut port or a bogus route is not a
+    block. `tools/playtest/drive_mission.gd` gained `@report`, and
+    `tools/playtest/m2_log_triage.txt` replays the mission with the bonus.
 
 ---
 
@@ -943,6 +961,11 @@ Ideas that are out of scope until a milestone pulls them in:
 - `no vlan <id>`, `no hostname`, `no interface <subif>` and other `no` forms
   not needed by `m1_vlan_ping`.
 - More missions: DHCP starvation, ARP spoofing, firewall rules, phishing.
+- Bonus objectives are not saved: `Progress` records only that a mission was
+  completed, so mission select can't show a bonus star (from the M2 bonus).
+- An ACL that permits only the one other internet host (`permit host
+  203.0.113.80`) also passes the M2 bonus; it needs that address, which
+  nothing in the game shows, so it was left (from the M2 bonus).
 - Mission select scrolling: with five missions the menu fits 1280×720 with
   about 30 px to spare; a sixth row would push Quit off the screen, so the
   mission list needs a `ScrollContainer` (or a smaller row) before M6.

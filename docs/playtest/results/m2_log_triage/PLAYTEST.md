@@ -28,6 +28,24 @@ Linux container, Godot 4.7.2, Compatibility renderer at 1280×720. The rendered 
 
 All 1,131 GdUnit4 tests passed across 59 suites after the fixes, and the simulation purity check passed.
 
+## Bonus: scripted run (December 19)
+
+The "block the attacker" bonus (task 5.5) was replayed in the real game scene
+with `tools/playtest/drive_mission.gd` and `tools/playtest/m2_log_triage.txt`
+under Xvfb at 1280x720 (Godot 4.7.2). The run exited 0: every objective,
+both bonus lines included, passed.
+
+| Step | Result |
+|---|---|
+| Start | The briefing (with its Bonus paragraph) fit the card. Both bonus lines read "locked until the earlier steps pass". |
+| `@report attacker_ip 203.0.113.45` | Correct. The block line unlocked as "still reachable"; "Everyone else can still reach web1" was ticked. The HUD showed "H hint · Tab objectives". |
+| EDGE console | `ping 203.0.113.45` from EDGE failed (`.....`), as it does for any internet address. The four ACL lines were accepted and `show access-lists` read `10 deny 203.0.113.45` / `20 permit any`. Both bonus lines were then ticked. |
+| Last two report fields | The mission completed. The debrief listed `[x] Bonus: …` for both lines and the ACL commands, and fit 720p with the report block scrolling. |
+
+No new findings. Rack B's new devices were placed without errors; how they
+look and how far the walk to EDGE feels is for the human run (checklist
+section 8).
+
 ## Still open for a human
 
 This run was scripted under Xvfb with software rendering, so these are unverified: movement feel, frame rate and hitching on the lowest-spec machine, whether the logs read as a fair puzzle to someone who has not seen the answers, and the new-player run. Task 2.12 stays unticked until they are done.

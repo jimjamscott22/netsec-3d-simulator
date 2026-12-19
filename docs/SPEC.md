@@ -388,7 +388,9 @@ ACLs). Their CLI commands are already listed in `ios-cli.md`.
    pass/fail ticks. An objective with `"order": n` is **locked** until every
    objective with a lower `order` passes. A locked objective shows as a
    greyed "next step" line and never counts as passed. Objectives with no
-   `order` are always unlocked.
+   `order` are always unlocked. An objective with `"bonus": true` reads
+   "Bonus: …": the mission completes without it, losing it never fails the
+   mission, and it never holds back another objective's lock.
 4. **Hints**: when a `ping` objective fails, the HUD can show the hint matching
    its `fail_reason`. A hint appears only after the player presses the hint
    key, so it never spoils the puzzle by default.
@@ -698,7 +700,9 @@ Run tests:
 
 - **M4 Remote access & routing:** SSH setup, static routes, `show ip route`.
 - **M5 NAT & ACLs:** static NAT, standard ACLs, `no_ping` objectives. Retrofit
-  M2 with an optional "block the attacker with an ACL" bonus objective.
+  M2 with an optional "block the attacker with an ACL" bonus objective (done:
+  M2 gained an edge router EDGE and a locked provider side; the bonus unlocks
+  once the attacker's IP is reported).
 - **Real backend (stretch):** a `NetworkBackend` interface so a terminal can
   attach to real FRRouting or VyOS containers in a homelab instead of the sim.
   The core stays the default backend.

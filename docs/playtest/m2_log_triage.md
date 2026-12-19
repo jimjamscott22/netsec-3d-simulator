@@ -15,11 +15,11 @@ should not open it.
       that order. With a fresh save, mission 2 reads Locked and its Start
       button is disabled.
 - [ ] After completing mission 1, mission 2 reads Not started and starts.
-- [ ] Briefing card (ticket SEC-2231) appears, is readable, and closes with a
-      clear key.
-- [ ] HUD shows 3 objectives, each with "(3 attempts left)". It shows "Tab
-      objectives" only: no "H hint" prompt and no "Spare cables" line, and
-      pressing H does nothing.
+- [ ] Briefing card (ticket SEC-2231) appears, is readable (including the
+      Bonus paragraph), and closes with a clear key.
+- [ ] HUD shows 3 report objectives, each with "(3 attempts left)", then two
+      greyed lines "Bonus: Next step: …". It shows "H hint · Tab objectives"
+      and no "Spare cables" line.
 - [ ] Debrief card appears on completion with the report answers and the cited
       log lines, and Continue returns to the menu.
 - [ ] Progress is saved (`user://progress.json`) and the menu shows mission 2
@@ -27,7 +27,10 @@ should not open it.
 
 ## 2. The room and the SOC desk
 - [ ] Two server models sit in rack A (slots 1 and 2), with a socket and a
-      console port on the front.
+      console port on the front; EDGE (a router) sits in slot 4, cabled to
+      web1 and to rack B.
+- [ ] Rack B holds the provider's router (ISP), a switch and two servers
+      (INET1, INET2), all cabled; none of their labels gives the attacker away.
 - [ ] A third desk stands between the two PC desks with a monitor on it. The
       monitor is lit, and the crosshair reads "SOC monitor" when aimed at it.
 - [ ] On mission 1 the same monitor is dark and shows no prompt.
@@ -81,19 +84,37 @@ should not open it.
       reader into a wrong answer.
 - [ ] The attack-type list has six options, so guessing it is not a coin flip.
 
-## 8. Performance (lowest machine)
+## 8. Bonus: block the attacker on EDGE
+- [ ] Before the attacker's IP is reported, both bonus lines stay greyed, even
+      after an access list is put on EDGE.
+- [ ] After reporting 203.0.113.45 the bonus unlocks: the block line reads
+      "(still reachable)" and "Everyone else can still reach web1" is ticked.
+- [ ] On EDGE: `access-list 10 deny host 203.0.113.45`, `access-list 10 permit
+      any`, `interface g0/1`, `ip access-group 10 in` ticks the block line, and
+      the other line stays ticked. `show access-lists` shows the list.
+- [ ] Blocking `203.0.113.0 0.0.0.255`, or leaving out `permit any`, unticks
+      "Everyone else…"; H then shows the access-list hint.
+- [ ] Shutting EDGE Gi0/1 does not tick the block line; H shows the shutdown hint.
+- [ ] ISP and PROVIDER-SW ask for an enable secret that isn't in the briefing;
+      `ping` from EDGE to any internet address fails the same way.
+- [ ] Filing the last report field ends the mission; the debrief lists both
+      bonus lines (`[x]` when done, `[ ]` when not) and the ACL commands.
+- [ ] Finishing the report without the bonus still completes the mission.
+
+## 9. Performance (lowest machine)
 - [ ] Steady frame rate in the room (record FPS: ____).
 - [ ] No hitch opening or closing the viewer, the form or the terminal, or
       scrolling a 100-line log.
 - [ ] Load time from menu to room (record: ____ s).
 
-## 9. New-player run (exit criterion)
+## 10. New-player run (exit criterion)
 - [ ] Finished from mission select without reading the solution. Time: ____ min.
 - [ ] Which clue did they find first, and where did they get stuck? ____
 
 ## Findings
 
-First scripted run: see `results/m2_log_triage/PLAYTEST.md`.
+First scripted run: see `results/m2_log_triage/PLAYTEST.md`. The bonus
+replays with `tools/playtest/m2_log_triage.txt` (see the "Bonus" section there).
 | # | Area | What happened | Severity | Fix / test |
 |---|------|---------------|----------|------------|
 |   |      |               |          |            |

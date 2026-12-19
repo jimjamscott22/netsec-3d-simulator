@@ -1,0 +1,28 @@
+# Replays the M2 solution ("Who Knocked?") with the bonus ACL on EDGE.
+#   godot --path . --resolution 1280x720 -s tools/playtest/drive_mission.gd -- \
+#       m2_log_triage tools/playtest/m2_log_triage.txt /tmp/m2shots
+@states start
+@open WEB1
+grep "Accepted password" /var/log/auth.log
+@shot 01_web1_grep
+@close
+@report attacker_ip 203.0.113.45
+@states reported
+@shot 02_bonus_unlocked
+@open R1
+enable
+ping 203.0.113.45
+configure terminal
+access-list 10 deny host 203.0.113.45
+access-list 10 permit any
+interface g0/1
+ip access-group 10 in
+end
+show access-lists
+@shot 03_edge_acl
+@close
+@states blocked
+@shot 04_bonus_done
+@report attack_type Brute force
+@report compromised_user deploy
+@wait 30
