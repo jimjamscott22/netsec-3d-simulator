@@ -173,6 +173,17 @@ static func _apply_router(r: Router, cfg: Dictionary) -> void:
 			"mask": route["mask"],
 			"next_hop": route["next_hop"],
 		})
+	var acls: Dictionary = cfg.get("acls", {})
+	for key: String in acls:
+		var entries: Array = []
+		for e: Dictionary in acls[key]:
+			var any: bool = e["source"] == "any"
+			entries.append(AclEntry.make(
+				e["action"] == "permit",
+				"0.0.0.0" if any else e["source"],
+				AclEntry.ANY_WILDCARD if any else e.get("wildcard", AclEntry.HOST_WILDCARD),
+			))
+		r.acls[ScenarioFields.parse_acl_key(key)] = entries
 	var interfaces: Dictionary = cfg.get("interfaces", {})
 	for written: String in interfaces:
 		if not IfName.is_subinterface(IfName.normalize(written)):
@@ -191,6 +202,10 @@ static func _apply_interface(i: Interface, fields: Dictionary) -> void:
 		i.mask = fields["mask"]
 	if fields.has("dot1q_vlan"):
 		i.dot1q_vlan = ScenarioFields.to_int(fields["dot1q_vlan"])
+	if fields.has("acl_in"):
+		i.acl_in = ScenarioFields.to_int(fields["acl_in"])
+	if fields.has("acl_out"):
+		i.acl_out = ScenarioFields.to_int(fields["acl_out"])
 	if fields.has("mode"):
 		i.mode = Interface.Mode.TRUNK if fields["mode"] == "trunk" else Interface.Mode.ACCESS
 	if fields.has("access_vlan"):

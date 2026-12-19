@@ -14,6 +14,8 @@ const PASSED_MARK: String = "[x]"
 const OPEN_MARK: String = "[ ]"
 const FAILED_MARK: String = "[!]"
 const NEXT_STEP: String = "Next step: "
+## Put before a bonus objective's description: the mission ends without it.
+const BONUS: String = "Bonus: "
 const NO_HINT: String = "No hint for this step. Check the objectives' details."
 const ALL_DONE: String = "Every objective is complete."
 const PROMPT: String = "H hint · Tab objectives"
@@ -124,12 +126,13 @@ func hint_text() -> String:
 
 ## The text of one objective line. Locked steps read as a "next step" with no
 ## status detail; an open step adds its detail (for example "reached, but not
-## through R1") when it has one.
+## through R1") when it has one. A bonus objective starts with BONUS.
 static func line_text(s: ObjectiveState) -> String:
+	var bonus: String = BONUS if s.bonus else ""
 	if s.locked:
-		return "%s %s%s" % [OPEN_MARK, NEXT_STEP, s.description]
+		return "%s %s%s%s" % [OPEN_MARK, bonus, NEXT_STEP, s.description]
 	var mark: String = PASSED_MARK if s.passed else (FAILED_MARK if s.failed else OPEN_MARK)
-	var text: String = "%s %s" % [mark, s.description]
+	var text: String = "%s %s%s" % [mark, bonus, s.description]
 	if not s.passed and not s.detail.is_empty():
 		text += " (%s)" % s.detail
 	return text

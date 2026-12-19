@@ -5,7 +5,7 @@ extends RefCounted
 ## objective evaluator. JSON has no integer type, so a whole-number float counts
 ## as an int.
 
-enum Kind { BOOL, STRING, NAME, IPV4, MASK, VLAN_ID, VLAN_LIST, SWITCHPORT_MODE }
+enum Kind { BOOL, STRING, NAME, IPV4, MASK, VLAN_ID, VLAN_LIST, SWITCHPORT_MODE, ACL_NUMBER }
 
 const VLAN_MIN: int = 1
 const VLAN_MAX: int = 4094
@@ -18,6 +18,8 @@ const ROUTER_INTERFACE_FIELDS: Dictionary = {
 	"ip": Kind.IPV4,
 	"mask": Kind.MASK,
 	"dot1q_vlan": Kind.VLAN_ID,
+	"acl_in": Kind.ACL_NUMBER,
+	"acl_out": Kind.ACL_NUMBER,
 }
 const SWITCH_INTERFACE_FIELDS: Dictionary = {
 	"admin_up": Kind.BOOL,
@@ -43,11 +45,22 @@ static func to_int(value: Variant) -> int:
 	return int(value)
 
 
-## "10" -> 10; -1 if the key is not a VLAN id (digits only, 1 to 4094).
-static func parse_vlan_key(key: String) -> int:
+## "10" -> 10; -1 if the key is not a standard ACL number (digits only, 1 to 99).
+static func parse_acl_key(key: String) -> int:
+	var n: int = _parse_digits(key)
+	return n if AclEntry.is_standard_number(n) else -1
+
+
+## "10" -> 10; -1 if the key is not plain digits with no leading zero.
+static func _parse_digits(key: String) -> int:
 	if key.is_empty() or not key.is_valid_int() or key.begins_with("+") or key.begins_with("-") or (key.length() > 1 and key.begins_with("0")):
 		return -1
-	var n: int = key.to_int()
+	return key.to_int()
+
+
+## "10" -> 10; -1 if the key is not a VLAN id (digits only, 1 to 4094).
+static func parse_vlan_key(key: String) -> int:
+	var n: int = _parse_digits(key)
 	return n if n >= VLAN_MIN and n <= VLAN_MAX else -1
 
 
@@ -70,6 +83,10 @@ static func check_value(kind: Kind, value: Variant) -> String:
 			return _check_vlan_list(value)
 		Kind.SWITCHPORT_MODE:
 			return "" if value is String and SWITCHPORT_MODES.has(value) else 'be "access" or "trunk"'
+		Kind.ACL_NUMBER:
+			if is_int(value) and AclEntry.is_standard_number(to_int(value)):
+				return ""
+			return "be a standard access list number from 1 to 99"
 	return "be valid"
 
 

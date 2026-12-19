@@ -78,8 +78,9 @@ options}` and `report_max_attempts()`; never objectives, report answers or
   Hosts use `desk` instead, never `rack`/`slot`. Two devices can't share a
   rack slot or a desk.
 - `config` is the **starting** state, which is often deliberately broken:
-  - Router: `interfaces`, `routes`, `enable_secret`. Switch: `interfaces`,
-    `vlans`, `enable_secret`. (`users`, `domain_name`, `lines` arrive in M4.)
+  - Router: `interfaces`, `routes`, `acls`, `enable_secret`. Switch:
+    `interfaces`, `vlans`, `enable_secret`. (`users`, `domain_name`, `lines`
+    arrive in M4.)
   - Host: `ip`, `mask`, `gateway`, and `locked` (default false; true means
     the player can't change the host's addressing). `ip` and `mask` come together.
   - Server: as host, plus `files`, `services` and `vulns` (M3; see Patch
@@ -96,6 +97,7 @@ options}` and `report_max_attempts()`; never objectives, report answers or
 | router | `admin_up` | true / false (a router's physical ports start shut) |
 | router | `ip` + `mask` | an IPv4 address and a contiguous mask, given together |
 | router subinterface | `dot1q_vlan` | VLAN id 1 to 4094 (subinterfaces only) |
+| router (and subinterface) | `acl_in`, `acl_out` | a standard ACL number 1 to 99 that the router's `acls` defines (`ip access-group <n> in\|out`) |
 | switch | `admin_up` | true / false |
 | switch | `mode` | `"access"` or `"trunk"` |
 | switch | `access_vlan` | VLAN id 1 to 4094 |
@@ -108,6 +110,20 @@ may not. The same tables are `ScenarioFields.ROUTER_INTERFACE_FIELDS` /
 `vlans` is `{ "<id>": "<name>" }` (a one-word name). `routes` is a list of
 `{ "network", "mask", "next_hop" }`; `network` must be a network address for
 `mask`.
+
+`acls` (routers) is `{ "<1-99>": [entry, ...] }`, a standard ACL per number
+with at least one entry, in order. An entry is
+`{ "action": "permit"|"deny", "source": "<ipv4>"|"any", "wildcard": "<ipv4>" }`;
+`wildcard` is optional (no wildcard means one host) and not used with `"any"`.
+The loader builds the same `AclEntry` list `access-list` would, so
+`show access-lists`, the resolver and `config` objectives (`["interfaces",
+"Gi0/1", "acl_in"]`, null for none) treat it exactly like a typed list. M2
+uses it on the locked provider router:
+
+```json
+"acls": { "1": [ { "action": "deny", "source": "198.18.0.2" }, { "action": "permit", "source": "any" } ] },
+"interfaces": { "Gi0/0": { "ip": "198.18.0.1", "mask": "255.255.255.252", "acl_in": 1 } }
+```
 
 ## Links
 
@@ -194,7 +210,7 @@ it meant is flagged again.
 ## Objectives
 
 Every objective has `id`, `type`, `description` (player-facing), and its
-type's params. All objective types are pure predicates over sim state.
+type's params, and may have `order` and `bonus` (see below). All objective types are pure predicates over sim state.
 
 | `type` | Params | Passes when |
 | --- | --- | --- |
@@ -236,6 +252,19 @@ Objectives can set `"order": n` (an integer from 1) for missions that unlock ste
 An ordered objective is locked (shown greyed, never passes) until every
 objective with a lower `order` passes. By default, all objectives are
 visible and can be completed in any order.
+
+**Bonus objectives.** `"bonus": true` (default false) makes an objective
+extra credit: `mission_completed` fires once every objective that is *not* a
+bonus passes, and a bonus that can no longer pass (a `report` out of attempts)
+never fires `mission_failed`. At least one objective must not be a bonus. A
+bonus may have an `order` and is locked like any other, but it never locks
+another objective (an earlier open bonus doesn't hold back a later step).
+The HUD and the debrief prefix its line with "Bonus: "; `ObjectiveState.bonus`
+and each `DebriefView.objectives()` entry's `bonus` say which they are. Play
+stops when the mission completes, so a bonus counts only if it passed before
+then. A required `no_ping` needs a required `ping` partner; a bonus `no_ping`
+may pair with a bonus `ping`. M2 uses this for its "block the attacker" bonus,
+ordered after the attacker-IP report so the tick can't reveal the attacker.
 
 ## Evaluation
 

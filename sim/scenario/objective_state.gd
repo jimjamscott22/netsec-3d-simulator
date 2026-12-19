@@ -12,6 +12,10 @@ var type: Type = Type.PING
 var description: String
 ## 0 when the objective has no `order`.
 var order: int = 0
+## A bonus objective (`"bonus": true`) is extra credit: the mission completes
+## without it and it never fails the mission. It may wait for earlier steps
+## (`order`), but never locks another objective.
+var bonus: bool = false
 ## An ordered objective waits for every objective with a lower `order` to pass.
 ## A locked objective is never passed, and shows no reason or hint.
 var locked: bool = false

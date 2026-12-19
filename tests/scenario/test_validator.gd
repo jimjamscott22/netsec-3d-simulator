@@ -696,7 +696,7 @@ func test_config_equals_for_a_whole_interface() -> void:
 	var path: Array = ["interfaces", "Gi0/0.10"]
 	assert_array(_config_obj("R1", path, {"dot1q_vlan": 10, "ip": null})).is_empty()
 	assert_array(_config_obj("R1", path, "up")).is_equal(["objectives[1].equals: must be an object of interface fields (or null)"])
-	assert_array(_config_obj("R1", path, {"foo": 1})).is_equal(["objectives[1].equals.foo: unknown interface field (use one of admin_up, ip, mask, dot1q_vlan)"])
+	assert_array(_config_obj("R1", path, {"foo": 1})).is_equal(["objectives[1].equals.foo: unknown interface field (use one of admin_up, ip, mask, dot1q_vlan, acl_in, acl_out)"])
 	assert_array(_config_obj("R1", path, {"ip": "nope"})).is_equal(["objectives[1].equals.ip: must be an IPv4 address such as 192.168.10.1 (or null)"])
 	assert_array(_config_obj("R1", ["interfaces", "Gi0/0"], {"dot1q_vlan": 10})).is_equal(["objectives[1].equals.dot1q_vlan: only subinterfaces have dot1q_vlan"])
 	assert_array(_config_obj("S1", ["interfaces", "Gi0/1"], {"mode": "trunk"})).is_empty()
