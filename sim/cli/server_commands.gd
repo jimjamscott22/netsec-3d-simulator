@@ -1,7 +1,7 @@
 class_name ServerCommands
 extends RefCounted
 ## The server's Linux-style command set (SPEC §5.1): `ls`, `cat`, `grep`, `tail`,
-## `edit`, `service <name> status`, `help` and `exit`. Commands run by their full name,
+## `wc -l`, `edit`, `service <name> status`, `help` and `exit`. Commands run by their full name,
 ## as in the PC shell, and may carry a double-quoted argument
 ## (`grep "Failed password" /var/log/auth.log`). The shell only reads: nothing
 ## here changes sim state, and `edit` only asks the UI to open the code editor,
@@ -32,8 +32,13 @@ static func build_registry() -> CommandRegistry:
 	_add(reg, "cat <word>", _h_cat, "File to print")
 	_add(reg, "grep <word> <word>", _h_grep, "Pattern to look for")
 	_add(reg, "grep -i <word> <word>", _h_grep_i, "Pattern to look for, ignoring case")
+	# No pipes here, so `grep -c` and `wc -l` do the counting (M2 playtest).
+	_add(reg, "grep -c <word> <word>", _h_grep_c, "Pattern whose matching lines to count")
+	for flags: String in ["-i -c", "-c -i", "-ic", "-ci"]:
+		_add(reg, "grep %s <word> <word>" % flags, _h_grep_ic, "Pattern to count, ignoring case")
 	_add(reg, "tail <word>", _h_tail, "File to read")
 	_add(reg, "tail -n <word> <word>", _h_tail_n, "Number of lines to print")
+	_add(reg, "wc -l <word>", _h_wc_l, "File whose lines to count")
 	_add(reg, "edit <word>", _h_edit, "Source file to open")
 	_add(reg, "service <word> status", _h_service_status, "Service name")
 	_add(reg, "help", _h_help, "List the commands")
@@ -43,8 +48,13 @@ static func build_registry() -> CommandRegistry:
 	reg.describe(USER, "cat", "Print a file")
 	reg.describe(USER, "grep", "Print the lines of a file that match a pattern")
 	reg.describe(USER, "grep -i", "Ignore case when matching")
+	reg.describe(USER, "grep -c", "Print the number of matching lines")
+	reg.describe(USER, "grep -ic", "Count matching lines, ignoring case")
+	reg.describe(USER, "grep -ci", "Count matching lines, ignoring case")
 	reg.describe(USER, "tail", "Print the last lines of a file")
 	reg.describe(USER, "tail -n", "Print this many lines instead of 10")
+	reg.describe(USER, "wc", "Count the lines of a file")
+	reg.describe(USER, "wc -l", "Print the number of lines")
 	reg.describe(USER, "edit", "Open a source file in the code editor")
 	reg.describe(USER, "service", "Show the status of a service")
 	reg.describe(USER, "help", "Show help for commands")
@@ -89,9 +99,18 @@ static func _h_grep_i(ctx: CliSession, args: Array, _negated: bool) -> CliResult
 	return _grep(ctx, args[0], args[1], true)
 
 
+static func _h_grep_c(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
+	return _grep(ctx, args[0], args[1], false, true)
+
+
+static func _h_grep_ic(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
+	return _grep(ctx, args[0], args[1], true, true)
+
+
 ## The pattern is a regular expression, as in grep. A leading `-` in the pattern
-## slot is an option we don't have (`grep -v x file`), not a pattern.
-static func _grep(ctx: CliSession, pattern: String, file: String, ignore_case: bool) -> CliResult:
+## slot is an option we don't have (`grep -v x file`), not a pattern. With
+## `count` it prints how many lines match (`0` for none, still not an error).
+static func _grep(ctx: CliSession, pattern: String, file: String, ignore_case: bool, count: bool = false) -> CliResult:
 	if _is_option(pattern):
 		return _usage("grep")
 	var lines: Variant = _read(ctx, "grep", file)
@@ -104,6 +123,8 @@ static func _grep(ctx: CliSession, pattern: String, file: String, ignore_case: b
 	for line: LogLine in lines:
 		if filter.matches(line):
 			hits.append(line)
+	if count:
+		return CliResult.ok_output(str(hits.size()))
 	return CliResult.ok_output(_join(hits))
 
 
@@ -124,6 +145,22 @@ static func _tail(ctx: CliSession, count: int, file: String) -> CliResult:
 		return lines
 	var all: Array[LogLine] = lines
 	return CliResult.ok_output(_join(all.slice(maxi(0, all.size() - count))))
+
+
+## `wc -l <file>`: the line count, then the path as typed, as GNU wc prints it.
+## GNU wc counts newlines, so a source file (raw text the player can edit)
+## counts its `\n` characters: an empty file is 0 and an unterminated last
+## line does not count. A log is a list of records, each ending in a newline.
+static func _h_wc_l(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
+	var typed: String = args[0]
+	var lines: Variant = _read(ctx, "wc", typed)
+	if lines is CliResult:
+		return lines
+	var count: int = (lines as Array).size()
+	if ServerFiles.is_source(ctx.sim(), ctx.device_id(), typed):
+		var path: String = ServerFiles.normalize(typed)
+		count = (ctx.sim().read_file(ctx.device_id(), path) as String).count("\n")
+	return CliResult.ok_output("%d %s" % [count, typed])
 
 
 ## `edit <file>`: a source file opens in the code editor (OPEN_EDITOR with the
