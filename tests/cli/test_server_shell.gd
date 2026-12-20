@@ -281,6 +281,16 @@ func test_wc_l_counts_newlines_in_a_source_file() -> void:
 	assert_str(_ok("wc -l srv/blank.txt")).is_equal("1 srv/blank.txt")
 
 
+func test_an_empty_source_file_has_no_lines() -> void:
+	assert_bool(_sim.add_source_file("WEB1", "/srv/empty.txt", "")).is_true()
+	assert_bool(_sim.add_source_file("WEB1", "/srv/blank.txt", "\n")).is_true()
+	assert_str(_ok("grep -c ^ /srv/empty.txt")).is_equal("0")
+	assert_str(_ok("grep -c ^ /srv/blank.txt")).is_equal("1")
+	assert_str(_ok("cat /srv/empty.txt")).is_equal("")
+	assert_str(_ok("tail /srv/empty.txt")).is_equal("")
+	assert_str(_ok("cat /srv/blank.txt")).is_equal("")
+
+
 func test_wc_needs_dash_l_and_one_existing_file() -> void:
 	assert_str(_fails("wc -l /nope")).is_equal("wc: /nope: No such file or directory")
 	assert_str(_fails("wc -l /var")).is_equal("wc: /var: Is a directory")
