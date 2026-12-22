@@ -151,6 +151,7 @@ func test_router_and_switch_starting_config_covers_every_field() -> void:
 	var data: Dictionary = _data()
 	data["devices"][R1]["config"] = {
 		"enable_secret": "cisco",
+		"console_password": "con",
 		"interfaces": {
 			"Gi0/0": {"admin_up": true},
 			"Gi0/0.10": {"dot1q_vlan": 10, "ip": "192.168.10.1", "mask": "255.255.255.0"},
@@ -174,6 +175,9 @@ func test_router_and_switch_starting_config_covers_every_field() -> void:
 	assert_bool(sub["admin_up"]).is_true()
 	assert_array(r1.static_routes()).is_equal([{"network": "172.16.0.0", "mask": "255.255.0.0", "next_hop": "10.0.0.2"}])
 	assert_str(sim.get_device("R1").enable_secret).is_equal("cisco")
+	assert_str(sim.get_device("R1").console_password).is_equal("con")
+	assert_bool(sim.get_device("R1").console_locked()).is_true()
+	assert_bool(sim.get_device("S1").console_locked()).is_false()
 
 	var trunk: Dictionary = sim.device_view("S1").interface("Gi0/1")
 	assert_int(trunk["mode"]).is_equal(Interface.Mode.TRUNK)

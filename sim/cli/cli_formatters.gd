@@ -450,13 +450,18 @@ static func secret_hash(secret: String) -> String:
 	return "$1$%s$%s" % [digest.substr(0, 4), digest.substr(4, 22)]
 
 
-## `line con 0`, then the vty lines in runs of identical settings. IOS keeps
+## `line con 0`, then the vty lines in runs of identical settings. Line
+## passwords show as typed, as on IOS without `service password-encryption`. IOS keeps
 ## 0-4 and 5-15 as separate blocks even when they match, so runs never cross 4/5.
 static func _line_section(device: Device) -> PackedStringArray:
 	var out := PackedStringArray()
 	if device.vty_lines.is_empty():
 		return out
 	out.append("line con 0")
+	if not device.console_password.is_empty():
+		out.append(" password " + device.console_password)
+	if device.console_login:
+		out.append(" login")
 	var first: int = 0
 	for n in range(1, device.vty_lines.size() + 1):
 		var ends: bool = n == device.vty_lines.size() or n == 5 or not device.vty_lines[n].same_as(device.vty_lines[first])
@@ -464,8 +469,12 @@ static func _line_section(device: Device) -> PackedStringArray:
 			continue
 		out.append("line vty %d %d" % [first, n - 1] if n - 1 > first else "line vty %d" % first)
 		var line: VtyLine = device.vty_lines[first]
+		if not line.password.is_empty():
+			out.append(" password " + line.password)
 		if line.login_local:
 			out.append(" login local")
+		elif line.login:
+			out.append(" login")
 		if line.transport_ssh:
 			out.append(" transport input ssh")
 		first = n

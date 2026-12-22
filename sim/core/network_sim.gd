@@ -617,13 +617,18 @@ func ssh_login(src_id: String, dst_ip: String, user: String, password: String) -
 
 ## A terminal on a device: the IOS CLI for a router or switch, the Windows-style
 ## shell for a PC, the Linux-style shell for a server. Null for an unknown id.
-func open_session(device_id: String) -> CliSession:
+## A router or switch with a console password asks for it first, unless the
+## session comes in on a vty line (`over_vty`), which SSH has checked already.
+func open_session(device_id: String, over_vty: bool = false) -> CliSession:
 	var d: Device = get_device(device_id)
 	if d == null:
 		return null
 	var ios: CommandRegistry = IosCommands.registry_for(d)
 	if ios != null:
-		return CliSession.new(self, device_id, ios)
+		var session := CliSession.new(self, device_id, ios)
+		if not over_vty:
+			session.start_console_login()
+		return session
 	var host: CommandRegistry = HostCommands.registry_for(d)
 	if host != null:
 		return HostSession.new(self, device_id, host)
@@ -665,6 +670,32 @@ func set_enable_secret(device_id: String, secret: String) -> ConfigResult:
 	if d.enable_secret == secret:
 		return ConfigResult.success(false)
 	d.enable_secret = secret
+	_emit_config_changed(d.id)
+	return ConfigResult.success(true)
+
+
+## `password <word>` under `line console 0`; an empty `password` is `no password`.
+func set_console_password(device_id: String, password: String) -> ConfigResult:
+	var d: Device = _ios_device(device_id)
+	if d == null:
+		return _ios_device_failure(device_id)
+	if password.contains(" "):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if d.console_password == password:
+		return ConfigResult.success(false)
+	d.console_password = password
+	_emit_config_changed(d.id)
+	return ConfigResult.success(true)
+
+
+## `login` / `no login` under `line console 0`.
+func set_console_login(device_id: String, on: bool) -> ConfigResult:
+	var d: Device = _ios_device(device_id)
+	if d == null:
+		return _ios_device_failure(device_id)
+	if d.console_login == on:
+		return ConfigResult.success(false)
+	d.console_login = on
 	_emit_config_changed(d.id)
 	return ConfigResult.success(true)
 
@@ -728,7 +759,24 @@ func generate_rsa_key(device_id: String) -> ConfigResult:
 	return ConfigResult.success(true)
 
 
-## `transport input ssh` and `login local` under `line vty <first> <last>`
+## `password <word>` under `line vty <first> <last>`; empty is `no password`.
+func set_vty_password(device_id: String, first: int, last: int, password: String) -> ConfigResult:
+	var d: Device = _ios_device(device_id)
+	if d == null:
+		return _ios_device_failure(device_id)
+	if first < 0 or last < first or last >= d.vty_lines.size() or password.contains(" "):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	var changed: bool = false
+	for n in range(first, last + 1):
+		if d.vty_lines[n].password != password:
+			d.vty_lines[n].password = password
+			changed = true
+	if changed:
+		_emit_config_changed(d.id)
+	return ConfigResult.success(changed)
+
+
+## `transport input ssh`, `login local` and `login` under `line vty <first> <last>`
 ## (and their `no` forms, with `on` false).
 func set_vty_option(device_id: String, first: int, last: int, option: VtyLine.Option, on: bool) -> ConfigResult:
 	var d: Device = _ios_device(device_id)

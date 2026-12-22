@@ -317,6 +317,13 @@ func test_enable_secret() -> void:
 		assert_array(_router_config({"enable_secret": bad})).is_equal(["devices[0].config.enable_secret: must be a non-empty string"])
 
 
+func test_console_password() -> void:
+	assert_array(_router_config({"console_password": "cisco"})).is_empty()
+	for bad: Variant in ["", 5, "two words"]:
+		assert_array(_router_config({"console_password": bad})).is_equal(
+			["devices[0].config.console_password: must be a single word with no spaces"])
+
+
 func test_interfaces_must_be_an_object() -> void:
 	assert_array(_router_config({"interfaces": []})).is_equal(["devices[0].config.interfaces: must be an object"])
 

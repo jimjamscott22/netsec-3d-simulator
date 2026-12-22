@@ -118,6 +118,9 @@ static func _canonical_port(port: String) -> String:
 static func _apply_config(d: Device, cfg: Dictionary) -> void:
 	if cfg.has("enable_secret"):
 		d.enable_secret = cfg["enable_secret"]
+	if cfg.has("console_password"):
+		d.console_password = cfg["console_password"]
+		d.console_login = true
 	if d is Host:  # includes Server
 		_apply_host(d as Host, cfg)
 	elif d is Switch:

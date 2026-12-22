@@ -969,6 +969,14 @@ web demo.
   it into view. `tools/web_smoke.js` now looks for mission 1's row instead of
   a fixed pixel, which had been wrong since the list grew past three missions
   and would have failed the next release. Tests in `tests/ui/test_main_menu.gd`.
+- [x] Console passwords (`line console 0`, `password`, `login`) and `show` in
+  user EXEC (found in the M4 playtest). A protected console asks before user
+  EXEC (`CliSession.start_console_login`, `greeting`); SSH skips it. Every
+  `show` but `running-config` now works at `>`, so over SSH to a router with no
+  enable secret too. Scenarios can set `console_password`; M2's ISP,
+  PROVIDER-SW and CPE and M5's ISP have one, because `show ip route` at `>`
+  would print the route to M2's attacker. `password` and `login` also work on
+  vty lines, for show. Tests in `tests/cli/test_console_password.gd`.
 
 ---
 
@@ -1000,13 +1008,10 @@ Ideas that are out of scope until a milestone pulls them in:
   pulled, a route removed); IOS would drop it once the TCP session times out.
   Sessions also don't take vty lines, so more than five at once still work
   (found in task 4.4).
-- `show` commands in user EXEC: IOS allows `show ip interface brief`,
-  `show ip route` and others at `R2>`, but here `show` needs privileged mode,
-  so over SSH to a router with no enable secret no `show` works (found in the
-  M4 playtest). Needs a console password first: the locked provider gear (M2's
-  ISP, PROVIDER-SW and CPE, M5's ISP) opens at `>`, and `show ip route` there
-  would print the route to M2's attacker. A scenario `console_password` (IOS
-  `line console 0`, `password`, `login`) would ask before user EXEC.
+- `ping` and `ssh` in user EXEC: IOS allows both at `R2>`; here they still
+  need privileged mode.
+- `login local` on `line console 0` (IOS asks for `Username:` too), and
+  `service password-encryption` for the line passwords.
 - ACL extras left out of task 5.1: match counts in `show access-lists`
   (`(5 matches)`; the core would have to count pings), named and extended
   ACLs, `remark`, sequence-numbered edits, and IOS's warning when an entry is

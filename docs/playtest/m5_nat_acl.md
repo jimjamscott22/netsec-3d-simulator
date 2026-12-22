@@ -17,7 +17,7 @@ run should not open it.
       disabled. All five rows, Settings, Credits and Quit fit at 1280×720.
 - [ ] After completing mission 4, mission 5 reads Not started and starts.
 - [ ] The briefing card is readable, names R1 (EDGE), the provider router (and
-      that we don't have its enable secret), PC-A,
+      that we don't have its console password), PC-A,
       PC-B, WEB, the public address 203.0.113.10, and closes with a clear key.
 - [ ] HUD shows 3 objectives. At the start the guest line reads "(still gets
       there; only the reply is lost)": the guest's pings reach WEB and only the
@@ -65,9 +65,9 @@ run should not open it.
       PC-A off).
 - [ ] Denying the whole 192.168.10.0/24 cuts PC-A off and fails the ping
       objectives.
-- [ ] ISP's console opens, but `enable` there asks for a secret the briefing
-      says we don't have; after three wrong tries it says `% Bad secrets` and
-      stays at `ISP>`. Nothing on ISP (a route back, NAT, an access list) can
+- [ ] ISP's console asks for a password the briefing says we don't have;
+      after three wrong tries it says `% Bad passwords` and asks again, and
+      never reaches `ISP>`. Nothing on ISP (a route back, NAT, an access list) can
       stand in for the work on R1. Should a block on ISP ever be possible, the
       guest objective's `at` makes it read "blocked, but not at R1".
 - [ ] Claiming 203.0.113.10 as a /32 on an R1 subinterface does not tick

@@ -360,7 +360,7 @@ func _check_device_config(value: Variant, path: String, type: String, model: Str
 
 
 func _check_net_config(cfg: Dictionary, path: String, type: String, model: String) -> void:
-	_check_keys(cfg, path, ["interfaces", "enable_secret", "vlans", "routes", "acls"], FUTURE_NET_CONFIG)
+	_check_keys(cfg, path, ["interfaces", "enable_secret", "console_password", "vlans", "routes", "acls"], FUTURE_NET_CONFIG)
 	for key: String in (["routes", "acls"] if type == "switch" else ["vlans"]):
 		if cfg.has(key):
 			_err(_key(path, key), "only %s have %s" % [("routers" if key != "vlans" else "switches"), key])
@@ -368,6 +368,10 @@ func _check_net_config(cfg: Dictionary, path: String, type: String, model: Strin
 		var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.STRING, cfg["enable_secret"])
 		if not bad.is_empty():
 			_err(_key(path, "enable_secret"), "must " + bad)
+	if cfg.has("console_password"):
+		var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.NAME, cfg["console_password"])
+		if not bad.is_empty():
+			_err(_key(path, "console_password"), "must " + bad)
 	if cfg.has("interfaces"):
 		_check_interfaces(cfg["interfaces"], _key(path, "interfaces"), type, model)
 	if type == "switch" and cfg.has("vlans"):

@@ -78,9 +78,12 @@ options}` and `report_max_attempts()`; never objectives, report answers or
   Hosts use `desk` instead, never `rack`/`slot`. Two devices can't share a
   rack slot or a desk.
 - `config` is the **starting** state, which is often deliberately broken:
-  - Router: `interfaces`, `routes`, `acls`, `enable_secret`. Switch:
-    `interfaces`, `vlans`, `enable_secret`. (`users`, `domain_name`, `lines`
-    arrive in M4.)
+  - Router: `interfaces`, `routes`, `acls`, `enable_secret`,
+    `console_password`. Switch: `interfaces`, `vlans`, `enable_secret`,
+    `console_password`. (`users`, `domain_name`, `lines` arrive in M4.)
+    `console_password` (one word) means `line console 0` has it and `login`.
+    Give gear the player must not use both: without the console password,
+    user EXEC still runs `show ip route` and most other `show` commands.
   - Host: `ip`, `mask`, `gateway`, and `locked` (default false; true means
     the player can't change the host's addressing). `ip` and `mask` come together.
   - Server: as host, plus `files`, `services` and `vulns` (M3; see Patch

@@ -1,8 +1,8 @@
 class_name CliSession
 extends RefCounted
 ## One open terminal on one device: the mode stack, the current
-## interface/VLAN/line context, the `enable` password prompt and command
-## history. An SSH login (`ssh -l`, task 4.4) first asks for the password, then
+## interface/VLAN/line context, the console and `enable` password prompts and
+## command history. An SSH login (`ssh -l`, task 4.4) first asks for the password, then
 ## runs a session on the target nested in this one: every line goes to it until
 ## it exits, and the prompt, help and Tab are its own. The UI feeds it lines and shows `prompt()`; commands live in a
 ## CommandRegistry that is shared between sessions and receives this session
@@ -13,6 +13,8 @@ const MAX_PASSWORD_TRIES: int = 3
 const CONFIG_BANNER: String = "Enter configuration commands, one per line.  End with CNTL/Z."
 const PASSWORD_PROMPT: String = "Password:"
 const ERR_BAD_SECRETS: String = "% Bad secrets"
+const ERR_BAD_PASSWORDS: String = "% Bad passwords"
+const CONSOLE_BANNER: String = "User Access Verification\n"
 ## `enable` over SSH on a device with no enable secret, as on IOS.
 const ERR_NO_ENABLE_PASSWORD: String = "% No password set"
 const SSH_MAX_TRIES: int = 3
@@ -44,6 +46,8 @@ var _stack: Array[_Frame] = [_Frame.make(CliMode.Id.USER_EXEC)]
 var _history: Array[String] = []
 var _history_pos: int = 0
 var _awaiting_password: bool = false
+## Asking for the console password (`line console 0`), before user EXEC.
+var _awaiting_console: bool = false
 var _password_tries: int = 0
 ## While asking the SSH password: {ip, user, tries}.
 var _ssh: Dictionary = {}
@@ -147,7 +151,17 @@ func context_line() -> String:
 func is_password_prompt() -> bool:
 	if _remote != null:
 		return _remote.is_password_prompt()
-	return _awaiting_password or not _ssh.is_empty()
+	return _asking_locally()
+
+
+## Whether this session's own next line is a password, not a command.
+func _asking_locally() -> bool:
+	return _awaiting_console or _awaiting_password or not _ssh.is_empty()
+
+
+## What the terminal shows before the first prompt ("" for most sessions).
+func greeting() -> String:
+	return CONSOLE_BANNER if _awaiting_console else ""
 
 
 ## Whether an SSH connection from this terminal is open.
@@ -156,14 +170,14 @@ func in_ssh() -> bool:
 
 
 ## The text before the cursor: `R1(config-if)#`, or `Password:` while the
-## enable password is being asked for. Uses the device's current hostname.
+## console or enable password is being asked for. Uses the device's current hostname.
 ## Over SSH it is the far end's prompt.
 func prompt() -> String:
 	if _remote != null:
 		return _remote.prompt()
 	if not _ssh.is_empty():
 		return _ssh_password_prompt(_ssh["user"], _ssh["ip"])
-	if _awaiting_password:
+	if _awaiting_console or _awaiting_password:
 		return PASSWORD_PROMPT
 	return _local_prompt()
 
@@ -204,6 +218,8 @@ func submit(line: String) -> CliResult:
 		return _submit_remote(line)
 	if not _ssh.is_empty():
 		return _submit_ssh_password(line)
+	if _awaiting_console:
+		return _submit_console_password(line)
 	if _awaiting_password:
 		return _submit_password(line)
 	_record(line)
@@ -240,7 +256,7 @@ func _literal_question_mark(_before: String) -> bool:
 func help(line: String) -> String:
 	if _remote != null:
 		return _remote.help(line)
-	if _awaiting_password or not _ssh.is_empty():
+	if _asking_locally():
 		return ""
 	return _registry.help(mode(), line)
 
@@ -249,7 +265,7 @@ func help(line: String) -> String:
 func complete(line: String) -> String:
 	if _remote != null:
 		return _remote.complete(line)
-	if _awaiting_password or not _ssh.is_empty():
+	if _asking_locally():
 		return line
 	return _registry.complete(mode(), line)
 
@@ -298,6 +314,28 @@ func _record(line: String) -> void:
 	_history_pos = _history.size()
 
 
+## Asks for the console password when the device wants one. NetworkSim calls this
+## on a session opened at the console, not on one that came in over SSH.
+func start_console_login() -> void:
+	var d: Device = _sim.get_device(_device_id)
+	_awaiting_console = d != null and d.console_locked()
+	_password_tries = 0
+
+
+## There is no user EXEC to fall back to, so after the third wrong password the
+## line starts over, as an IOS console does.
+func _submit_console_password(line: String) -> CliResult:
+	var d: Device = _sim.get_device(_device_id)
+	if d != null and line == d.console_password:
+		_awaiting_console = false
+		return CliResult.ok_output("")
+	_password_tries += 1
+	if _password_tries >= MAX_PASSWORD_TRIES:
+		_password_tries = 0
+		return CliResult.failure(ERR_BAD_PASSWORDS + "\n\n" + CONSOLE_BANNER)
+	return CliResult.ok_output("")
+
+
 func _submit_password(line: String) -> CliResult:
 	var d: Device = _sim.get_device(_device_id)
 	if d != null and line == d.enable_secret:
@@ -331,7 +369,7 @@ func _submit_ssh_password(line: String) -> CliResult:
 	var r: SshResult = _sim.ssh_login(_device_id, ip, user, line)
 	if r.ok:
 		_ssh.clear()
-		_remote = _sim.open_session(r.target_id)
+		_remote = _sim.open_session(r.target_id, true)
 		_remote._vty = true
 		_remote_ip = ip
 		return CliResult.ok_output("")
