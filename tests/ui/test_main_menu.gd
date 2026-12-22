@@ -209,3 +209,36 @@ func test_the_panel_follows_changes_made_elsewhere() -> void:
 	Progress.set_volume(0.1)
 	assert_float(panel.volume_slider().value).is_equal(0.1)
 	assert_str(panel.volume_value_text()).is_equal("10%")
+
+
+# --- the build's version ------------------------------------------------------------
+
+
+func test_version_text_names_a_stamped_build_and_a_checkout() -> void:
+	assert_str(MainMenu.version_text("1.0.0")).is_equal("v1.0.0")
+	assert_str(MainMenu.version_text("1.0.0-rc.2")).is_equal("v1.0.0-rc.2")
+	assert_str(MainMenu.version_text("")).is_equal("Development build")
+	assert_str(MainMenu.version_text("  ")).is_equal("Development build")
+
+
+func test_the_menu_shows_the_version_the_release_stamped() -> void:
+	var before: Variant = ProjectSettings.get_setting(MainMenu.VERSION_SETTING, "")
+	ProjectSettings.set_setting(MainMenu.VERSION_SETTING, "1.2.3-rc.4")
+	var menu: MainMenu = _menu()
+	ProjectSettings.set_setting(MainMenu.VERSION_SETTING, before)
+	assert_str(menu.version_label().text).is_equal("v1.2.3-rc.4")
+
+
+func test_the_version_sits_in_the_bottom_right_corner() -> void:
+	var window: SubViewport = auto_free(SubViewport.new()) as SubViewport
+	window.size = Vector2i(1280, 720)
+	add_child(window)
+	var menu: MainMenu = MENU_SCENE.instantiate() as MainMenu
+	window.add_child(menu)
+	for frame: int in 4:
+		await get_tree().process_frame
+	var rect: Rect2 = menu.version_label().get_global_rect()
+	assert_bool(Rect2(0, 0, 1280, 720).encloses(rect)).is_true()
+	assert_float(rect.position.x).is_greater(640.0)
+	assert_float(rect.position.y).is_greater(600.0)
+	assert_bool(rect.intersects(menu.quit_button().get_global_rect())).is_false()

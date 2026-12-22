@@ -23,6 +23,8 @@ on:
       - export_presets.cfg
       - tools/export_all.sh
       - tools/package_release.sh
+      - tools/set_version.sh
+      - tools/changelog_notes.sh
       - tools/web_smoke.js
   workflow_dispatch:
     inputs:
@@ -62,6 +64,10 @@ jobs:
             version="v0.0.0-dev.${GITHUB_RUN_NUMBER}"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A release needs its CHANGELOG.md section; fail before the long build.
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tools/changelog_notes.sh "$version" > /dev/null
+          fi
           # The web demo follows stable tags only, or a manual run that asks for it.
           pages=false
           case "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE:$version" in
@@ -74,6 +80,12 @@ jobs:
       - uses: ./.github/actions/setup-godot
         with:
           export-templates: "true"
+
+      # The main menu shows it; this checkout's project.godot is never committed.
+      - name: Stamp the version into the game
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: tools/set_version.sh "$RELEASE_VERSION"
 
       - name: Export Windows, Linux and Web
         run: |
@@ -132,6 +144,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           name: NetSecSim-${{ needs.build.outputs.version }}
@@ -142,7 +156,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.version }}
         run: |
-          flags=(--verify-tag --title "NetSec 3D Simulator $TAG" --generate-notes)
+          # The tag's CHANGELOG.md section comes first, then GitHub's list of
+          # the pull requests merged since the last release.
+          tools/changelog_notes.sh "$TAG" > release-notes.md
+          flags=(--verify-tag --title "NetSec 3D Simulator $TAG" --notes-file release-notes.md --generate-notes)
           # A tag with a suffix (v1.0.0-rc.1) is a pre-release.
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"

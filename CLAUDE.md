@@ -232,6 +232,11 @@ Dependencies only point inward: `world/` and `ui/` → `game/` (the `Sim` autolo
   Never touch `.godot/` or `*.import`.
 - Line endings are LF everywhere except `*.cmd`/`*.bat`/`*.ps1` (CRLF, see
   `.gitattributes`).
+- A change a player would notice adds a line under "Unreleased" in
+  `CHANGELOG.md`. A release tag needs its own section there, or the release
+  workflow fails (`tools/changelog_notes.sh`). Never commit a
+  `config/version` in `project.godot`: the release job stamps it
+  (`tools/set_version.sh`) and the main menu shows it.
 - Before finishing any task, run the purity check and the full test suite and
   report the results.
 

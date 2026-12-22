@@ -14,6 +14,8 @@ signal start_requested(scenario_id: String)
 
 const GAME_SCENE: String = "res://game/main.tscn"
 const GAME_TITLE: String = "NetSec 3D Simulator"
+## Where the release workflow stamps the version tag (tools/set_version.sh).
+const VERSION_SETTING: String = "application/config/version"
 const BACKGROUND: Color = Color(0.07, 0.08, 0.10)
 const PANEL: Color = Color(0.12, 0.14, 0.17)
 const TEXT: Color = Color(0.85, 0.88, 0.90)
@@ -36,6 +38,7 @@ var _credits_button: Button
 var _credits: VBoxContainer
 var _credits_panel: CreditsPanel
 var _credits_back: Button
+var _version: Label
 
 
 func _ready() -> void:
@@ -43,6 +46,7 @@ func _ready() -> void:
 	if not Progress.is_open():
 		Progress.open()
 	_build()
+	_add_version_label()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	refresh_missions()
 	_focus_first_open_mission()
@@ -176,6 +180,17 @@ func start_button(index: int = 0) -> Button:
 
 func quit_button() -> Button:
 	return _quit
+
+
+## The build's version in the corner, so a bug report can say which build it was.
+func version_label() -> Label:
+	return _version
+
+
+## How the menu shows `version` (the project's application/config/version):
+## "v1.0.0" for a stamped build, "Development build" for one made from a checkout.
+static func version_text(version: String) -> String:
+	return "Development build" if version.strip_edges().is_empty() else "v" + version.strip_edges()
 
 
 # --- internals ------------------------------------------------------------------
@@ -331,3 +346,13 @@ func _label(text: String, color: Color, size: int) -> Label:
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_font_size_override("font_size", size)
 	return label
+
+
+## Bottom right, outside the centred column, so it never moves the mission rows.
+func _add_version_label() -> void:
+	_version = _label(version_text(str(ProjectSettings.get_setting(VERSION_SETTING, ""))), MUTED, 12)
+	_version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	_version.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_version.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(_version)

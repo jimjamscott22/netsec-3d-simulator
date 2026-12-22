@@ -962,6 +962,13 @@ web demo.
   (with `-i` in any order: `-i -c`, `-c -i`, `-ic`, `-ci`) prints the number
   of matching lines, and `wc -l <file>` prints `<N> <file>`; `help` lists `wc`.
   Tests in `tests/cli/test_server_shell.gd`.
+- [x] Version tracking: `CHANGELOG.md` (Keep a Changelog, an Unreleased
+  section on top), `tools/changelog_notes.sh` prints a tag's section, and the
+  release workflow refuses a tag without one and puts it first in the release
+  notes. `tools/set_version.sh` stamps the tag into `project.godot` in the
+  release job's checkout, and the main menu shows it bottom right
+  (`MainMenu.version_label()`, "Development build" when unstamped). Tests in
+  `tests/tools/test_versioning.gd` and `tests/ui/test_main_menu.gd`.
 
 ---
 
