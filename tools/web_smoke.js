@@ -10,7 +10,8 @@
 // failed check, console error or page error. Screenshots go to screenshot-dir.
 //
 // The game draws into a WebGL canvas, so the checks probe screenshot pixels at
-// the 1280x720 layout: the focused Start button's light border, a mission row,
+// the 1280x720 layout: mission 1's row (the first one down the menu, so adding
+// missions doesn't break this), the focused Start button's light border in it,
 // and the briefing card's paper colour. A build with no missions shows "No
 // missions found" and focuses Settings, so the first check fails on it.
 const { chromium } = require('playwright');
@@ -19,8 +20,8 @@ const path = require('path');
 const url = process.argv[2] || 'http://127.0.0.1:8060/';
 const out = process.argv[3] || '.';
 
-const MENU_START_BORDER = [813, 272];   // left edge of mission 1's focused Start
-const MENU_ROW = [500, 272];            // inside mission 1's row
+const MENU_ROW_X = 366;                  // in every mission row's left padding
+const MENU_START_X = [790, 820];        // Start's left edge, with or without a scroll bar
 const CARD_CENTRE = [640, 330];         // middle of the briefing card
 const PAPER = [242, 237, 222];          // MissionCard.PAPER
 const ROW = [31, 36, 43];               // a mission row's panel
@@ -50,6 +51,16 @@ async function pixels(page, png, points) {
   }, { data: png.toString('base64'), points });
 }
 
+// The y range [top, bottom] of the first mission row down the menu, or null.
+async function firstRow(page, png) {
+  const ys = Array.from({ length: 720 }, (_, y) => y);
+  const column = await pixels(page, png, ys.map((y) => [MENU_ROW_X, y]));
+  const top = column.findIndex((c) => near(c, ROW, 3));
+  if (top < 0) return null;
+  const length = column.slice(top).findIndex((c) => !near(c, ROW, 3));
+  return [top, length < 0 ? 719 : top + length - 1];
+}
+
 (async () => {
   // SwiftShader gives WebGL 2 on machines without a GPU (CI, containers).
   const browser = await chromium.launch({
@@ -67,9 +78,15 @@ async function pixels(page, png, points) {
   console.log(`booted in ${Date.now() - started} ms`);
   await page.waitForTimeout(3000);
   const menu = await page.screenshot({ path: path.join(out, 'web-menu.png') });
-  const [border, row] = await pixels(page, menu, [MENU_START_BORDER, MENU_ROW]);
-  check(border.every((v) => v > 170), `menu: mission 1's Start button has focus (border ${border})`);
-  check(near(row, ROW), `menu: mission 1's row is listed (row ${row})`);
+  const row = await firstRow(page, menu);
+  check(row !== null && row[1] - row[0] > 40, `menu: mission 1's row is listed (y ${row})`);
+  if (row !== null) {
+    const y = Math.round((row[0] + row[1]) / 2);
+    const xs = [];
+    for (let x = MENU_START_X[0]; x <= MENU_START_X[1]; x++) xs.push([x, y]);
+    const edge = await pixels(page, menu, xs);
+    check(edge.some((c) => c.every((v) => v > 170)), `menu: mission 1's Start button has focus (y ${y})`);
+  }
 
   await page.keyboard.press('Enter');          // Start mission 1
   await page.waitForTimeout(4000);
