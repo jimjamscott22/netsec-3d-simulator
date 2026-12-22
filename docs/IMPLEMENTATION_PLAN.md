@@ -962,6 +962,13 @@ web demo.
   (with `-i` in any order: `-i -c`, `-c -i`, `-ic`, `-ci`) prints the number
   of matching lines, and `wc -l <file>` prints `<N> <file>`; `help` lists `wc`.
   Tests in `tests/cli/test_server_shell.gd`.
+- [x] Mission select scrolls (needed before a sixth mission): the list takes
+  its full height, or what the window leaves after the title and buttons, so
+  Quit and Settings' Back stay on a 1280×720 screen (`MainMenu._fit_missions`;
+  with five missions Back had already slid off). Focusing a row scrolls all of
+  it into view. `tools/web_smoke.js` now looks for mission 1's row instead of
+  a fixed pixel, which had been wrong since the list grew past three missions
+  and would have failed the next release. Tests in `tests/ui/test_main_menu.gd`.
 
 ---
 
@@ -1000,8 +1007,6 @@ Ideas that are out of scope until a milestone pulls them in:
   ISP, PROVIDER-SW and CPE, M5's ISP) opens at `>`, and `show ip route` there
   would print the route to M2's attacker. A scenario `console_password` (IOS
   `line console 0`, `password`, `login`) would ask before user EXEC.
-- The main menu fits four missions at 1280×720; a fifth row would push Quit off
-  the screen, so the mission list will need to scroll (found in the M4 playtest).
 - ACL extras left out of task 5.1: match counts in `show access-lists`
   (`(5 matches)`; the core would have to count pings), named and extended
   ACLs, `remark`, sequence-numbered edits, and IOS's warning when an entry is
@@ -1014,9 +1019,6 @@ Ideas that are out of scope until a milestone pulls them in:
 - An ACL that permits only the one other internet host (`permit host
   203.0.113.80`) also passes the M2 bonus; it needs that address, which
   nothing in the game shows, so it was left (from the M2 bonus).
-- Mission select scrolling: with five missions the menu fits 1280×720 with
-  about 30 px to spare; a sixth row would push Quit off the screen, so the
-  mission list needs a `ScrollContainer` (or a smaller row) before M6.
 - PC `ping` blocked by an ACL prints "Request timed out." Windows shows
   "Reply from <router>: Destination net unreachable." when the router sends
   ICMP administratively-prohibited; the core would need to say which device

@@ -139,7 +139,8 @@ From the parking lot, the pause menu is done (`ui/pause_menu.tscn`,
 cancel opens Resume / Settings / Main menu; the plan records such items
 under "Done from the parking lot". So is IOS dropping back to `(config)#`
 after a global command typed in a sub-mode (`CliSession.leave_sub_mode`), and
-`grep -c` / `wc -l` in the server shell.
+`grep -c` / `wc -l` in the server shell. Mission select scrolls when
+the rows don't fit the window (`MainMenu._fit_missions`).
 
 ## Source of truth (read before working)
 
