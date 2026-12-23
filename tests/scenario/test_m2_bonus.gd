@@ -16,6 +16,7 @@ const ATTACKER: String = "203.0.113.45"
 const VISITOR: String = "203.0.113.80"
 const WEB1_IP: String = "198.18.10.10"
 const ISP_SECRET: String = "Tr4nsit-Only-8823"
+const ISP_CONSOLE: String = "Tr4nsit-Con-5530"
 
 
 func _data() -> Dictionary:
@@ -235,16 +236,19 @@ func test_a_nat_alias_does_not_bring_back_the_probe() -> void:
 
 func test_no_other_console_can_probe_or_shows_an_address() -> void:
 	var sim: NetworkSim = _sim()
-	# The provider's router and switch are locked behind a secret the player
-	# never sees, and ping needs privileged mode.
+	# The provider's gear asks for a console password the player never sees, so
+	# not even user mode's `show ip route` (it holds the route to the attacker)
+	# is in reach.
 	for id: String in ["ISP", "NET-SW", "CPE"]:
 		var session: CliSession = sim.open_session(id)
+		assert_bool(session.is_password_prompt()).override_failure_message(id).is_true()
+		for guess: String in ["cisco", "class", "admin", "enable", "show ip route", "show ip interface brief"]:
+			assert_str(session.submit(guess).output).override_failure_message(id).not_contains("203.0.113")
+		assert_str(session.prompt()).override_failure_message(id).is_equal("Password:")
+		# Behind it, `enable` still wants its own secret.
+		session.submit(ISP_CONSOLE)
 		session.submit("enable")
 		assert_bool(session.is_password_prompt()).override_failure_message(id).is_true()
-		for guess: String in ["cisco", "class", "admin"]:
-			session.submit(guess)
-		assert_str(session.prompt()).override_failure_message(id).ends_with(">")
-		assert_bool(session.submit("ping " + ATTACKER).ok).override_failure_message(id).is_false()
 	# Servers have no ping or ipconfig, and their names give nothing away.
 	for id: String in ["INET1", "INET2"]:
 		var session: CliSession = sim.open_session(id)
@@ -254,4 +258,5 @@ func test_no_other_console_can_probe_or_shows_an_address() -> void:
 	var seen: String = str(sim.scenario_view().devices()) + sim.scenario_view().briefing() + str(sim.scenario_view().hints())
 	assert_str(seen).not_contains(ATTACKER)
 	assert_str(seen).not_contains(ISP_SECRET)
+	assert_str(seen).not_contains(ISP_CONSOLE)
 	assert_str(str(sim.device_view("ISP").interface_names())).not_contains(ISP_SECRET)

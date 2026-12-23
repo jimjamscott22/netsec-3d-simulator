@@ -4,6 +4,7 @@ extends Control
 ## select, Settings, Credits and Quit. One row per mission from `Sim.scenario_catalog()`, in
 ## `sequence` order, each with its status (Completed, Not started, or Locked until
 ## the mission before it is completed in the saved progress) and a Start button.
+## The rows scroll once they no longer fit the window, so Quit stays on screen.
 ##
 ## It opens the player's save (`Progress.open()`) the first time it appears,
 ## unless something opened one already (tests open a temp file first).
@@ -23,9 +24,18 @@ const MUTED: Color = Color(0.55, 0.58, 0.62)
 const DONE: Color = Color(0.35, 0.75, 0.40)
 const ERROR: Color = Color(0.90, 0.40, 0.35)
 const WIDTH: float = 560.0
+## Space kept free above and below the menu before the mission list scrolls.
+const SCREEN_MARGIN: float = 12.0
+## The mission list never shrinks below about one row and a half.
+const MISSIONS_MIN_HEIGHT: float = 120.0
+## Room between the rows and the scroll bar, while there is one.
+const SCROLL_BAR_GAP: int = 8
 
 ## One entry per listed mission: `{id, title, locked, title_label, status_label, button}`.
 var _rows: Array[Dictionary] = []
+var _column: VBoxContainer
+var _missions_scroll: ScrollContainer
+var _missions_margin: MarginContainer
 var _missions_box: VBoxContainer
 var _error: Label
 var _buttons: VBoxContainer
@@ -121,16 +131,20 @@ func settings_panel() -> SettingsPanel:
 	return _settings_panel
 
 
+func settings_back_button() -> Button:
+	return _back
+
+
 func open_credits() -> void:
 	_buttons.hide()
-	_missions_box.hide()
+	_missions_scroll.hide()
 	_credits.show()
 	_credits_back.grab_focus.call_deferred()
 
 
 func close_credits() -> void:
 	_credits.hide()
-	_missions_box.show()
+	_missions_scroll.show()
 	_buttons.show()
 	_credits_button.grab_focus.call_deferred()
 
@@ -145,6 +159,10 @@ func credits_panel() -> CreditsPanel:
 
 func credits_button() -> Button:
 	return _credits_button
+
+
+func missions_scroll() -> ScrollContainer:
+	return _missions_scroll
 
 
 ## The ids of the listed missions, in order.
@@ -211,6 +229,16 @@ func _focus_first_open_mission() -> void:
 	_settings_button.grab_focus.call_deferred()
 
 
+## Gives the mission list its full height, or what the window leaves once the
+## title, any error and the buttons (or the open settings) have theirs.
+func _fit_missions() -> void:
+	var others: float = _column.get_combined_minimum_size().y - _missions_scroll.get_combined_minimum_size().y
+	var available: float = maxf(size.y - 2.0 * SCREEN_MARGIN - others, MISSIONS_MIN_HEIGHT)
+	var wanted: float = _missions_box.get_combined_minimum_size().y
+	_missions_scroll.custom_minimum_size.y = minf(wanted, available)
+	_missions_margin.add_theme_constant_override("margin_right", SCROLL_BAR_GAP if wanted > available else 0)
+
+
 func _show_error(heading: String, lines: Array[String]) -> void:
 	_error.text = "\n".join([heading] + lines)
 	_error.show()
@@ -230,6 +258,7 @@ func _build() -> void:
 	column.custom_minimum_size.x = WIDTH
 	column.add_theme_constant_override("separation", 18)
 	center.add_child(column)
+	_column = column
 
 	var title := _label(GAME_TITLE, TEXT, 40)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -240,7 +269,14 @@ func _build() -> void:
 
 	_missions_box = VBoxContainer.new()
 	_missions_box.add_theme_constant_override("separation", 10)
-	column.add_child(_missions_box)
+	_missions_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_missions_margin = MarginContainer.new()
+	_missions_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_missions_margin.add_child(_missions_box)
+	_missions_scroll = ScrollContainer.new()
+	_missions_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_missions_scroll.add_child(_missions_margin)
+	column.add_child(_missions_scroll)
 
 	_error = _label("", ERROR, 14)
 	_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -250,8 +286,7 @@ func _build() -> void:
 	_buttons = VBoxContainer.new()
 	_buttons.add_theme_constant_override("separation", 10)
 	column.add_child(_buttons)
-	# Settings and Credits share a row, so the menu is no taller than before and
-	# the mission rows stay where tools/web_smoke.js looks for them.
+	# Settings and Credits share a row, which leaves more height for the missions.
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	_buttons.add_child(row)
@@ -292,6 +327,10 @@ func _build() -> void:
 	_credits_back.pressed.connect(close_credits)
 	_credits.add_child(_credits_back)
 
+	_missions_box.minimum_size_changed.connect(_fit_missions)
+	column.minimum_size_changed.connect(_fit_missions)
+	resized.connect(_fit_missions)
+
 
 func _add_row(mission: ScenarioSummary, index: int, locked: bool, completed: Array[String]) -> void:
 	var panel := PanelContainer.new()
@@ -323,6 +362,8 @@ func _add_row(mission: ScenarioSummary, index: int, locked: bool, completed: Arr
 	button.custom_minimum_size = Vector2(90.0, 36.0)
 	button.disabled = locked
 	button.pressed.connect(start_mission.bind(mission.id))
+	# Not `follow_focus`: that shows only the button, and cuts the row's edge off.
+	button.focus_entered.connect(_missions_scroll.ensure_control_visible.bind(panel))
 	row.add_child(button)
 
 	_rows.append({

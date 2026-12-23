@@ -18,6 +18,7 @@
       } },
     { "id": "ISP", "type": "router", "model": "router_2port", "hostname": "ISP", "rack": "rack_b", "slot": 1,
       "config": {
+        "console_password": "Tr4nsit-Con-5530",
         "enable_secret": "Tr4nsit-Only-8823",
         "interfaces": {
           "Gi0/0": { "admin_up": true, "ip": "198.18.0.1", "mask": "255.255.255.252", "acl_in": 1 },
@@ -36,6 +37,7 @@
       } },
     { "id": "NET-SW", "type": "switch", "model": "switch_24", "hostname": "PROVIDER-SW", "rack": "rack_b", "slot": 3,
       "config": {
+        "console_password": "Tr4nsit-Con-5530",
         "enable_secret": "Tr4nsit-Only-8823",
         "vlans": { "10": "CUST-A", "20": "CUST-B" },
         "interfaces": {
@@ -46,6 +48,7 @@
       } },
     { "id": "CPE", "type": "router", "model": "router_2port", "hostname": "CPE", "rack": "rack_b", "slot": 8,
       "config": {
+        "console_password": "Tr4nsit-Con-5530",
         "enable_secret": "Tr4nsit-Only-8823",
         "interfaces": {
           "Gi0/0": { "admin_up": true, "ip": "100.64.20.2", "mask": "255.255.255.252" },

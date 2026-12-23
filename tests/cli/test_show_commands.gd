@@ -112,12 +112,12 @@ func test_show_vlan_brief_is_not_a_router_command() -> void:
 	assert_str(res.output).is_equal(_caret(_r, "show ".length()))
 
 
-func test_show_commands_need_privileged_exec() -> void:
+## The other `show` commands also work in user EXEC (test_console_password.gd).
+func test_show_running_config_needs_privileged_exec() -> void:
 	var user := _open("R1")
-	for line: String in ["show running-config", "show ip interface brief"]:
-		var res: CliResult = user.submit(line)
-		assert_bool(res.ok).is_false()
-		assert_str(res.output).is_equal(_caret(user, 0))
+	var res: CliResult = user.submit("show running-config")
+	assert_bool(res.ok).is_false()
+	assert_str(res.output).is_equal(_caret(user, "show ".length()))
 
 
 # --- from config modes -----------------------------------------------------

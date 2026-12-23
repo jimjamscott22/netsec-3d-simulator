@@ -9,6 +9,7 @@ const SAVE: String = TEMP_DIR + "/progress.json"
 const MISSION: String = "m1_vlan_ping"
 const SECOND: String = "m2_log_triage"
 const EMPTY_DIR: String = "user://main_menu_test_no_scenarios"
+const MANY_DIR: String = "user://main_menu_test_many_scenarios"
 
 
 func before_test() -> void:
@@ -20,6 +21,8 @@ func before_test() -> void:
 
 func after_test() -> void:
 	Sim.scenario_dir = Sim.SCENARIO_DIR
+	for file: String in DirAccess.get_files_at(MANY_DIR) if DirAccess.dir_exists_absolute(MANY_DIR) else PackedStringArray():
+		DirAccess.remove_absolute(MANY_DIR.path_join(file))
 	Progress.close()
 	if FileAccess.file_exists(SAVE):
 		DirAccess.remove_absolute(SAVE)
@@ -30,6 +33,39 @@ func _menu() -> MainMenu:
 	var menu: MainMenu = auto_free(MENU_SCENE.instantiate()) as MainMenu
 	add_child(menu)
 	return menu
+
+
+## The menu laid out in a window of `window_size`.
+func _menu_in(window_size: Vector2i) -> MainMenu:
+	var window: SubViewport = auto_free(SubViewport.new()) as SubViewport
+	window.size = window_size
+	add_child(window)
+	var menu: MainMenu = MENU_SCENE.instantiate() as MainMenu
+	window.add_child(menu)
+	for frame: int in 4:
+		await get_tree().process_frame
+	return menu
+
+
+## Points the catalog at `count` copies of mission 1, all but the last completed.
+func _use_missions(count: int) -> void:
+	DirAccess.make_dir_recursive_absolute(MANY_DIR)
+	var data: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string(Sim.SCENARIO_DIR.path_join(MISSION + ".json"))
+	)
+	for number: int in range(1, count + 1):
+		data["id"] = "copy_%d" % number
+		data["sequence"] = number
+		var file := FileAccess.open(MANY_DIR.path_join("copy_%d.json" % number), FileAccess.WRITE)
+		file.store_string(JSON.stringify(data))
+		file.close()
+		if number < count:
+			Progress.mark_completed("copy_%d" % number)
+	Sim.scenario_dir = MANY_DIR
+
+
+func _is_inside(inner: Control, outer: Rect2) -> bool:
+	return outer.encloses(inner.get_global_rect())
 
 
 func test_keeps_a_save_that_is_already_open() -> void:
@@ -126,6 +162,55 @@ func test_with_no_scenario_files_the_menu_says_so() -> void:
 	assert_object(menu.start_button()).is_null()
 
 
+# --- a long mission list ----------------------------------------------------------
+
+
+func test_the_shipped_missions_fit_a_720p_screen_without_scrolling() -> void:
+	var menu: MainMenu = await _menu_in(Vector2i(1280, 720))
+	assert_bool(menu.missions_scroll().get_v_scroll_bar().visible).is_false()
+	assert_bool(_is_inside(menu.quit_button(), Rect2(0, 0, 1280, 720))).is_true()
+
+
+func test_a_long_mission_list_scrolls_and_keeps_every_button_on_screen() -> void:
+	_use_missions(9)
+	var menu: MainMenu = await _menu_in(Vector2i(1280, 720))
+	var screen := Rect2(0, 0, 1280, 720)
+	assert_int(menu.mission_ids().size()).is_equal(9)
+	assert_bool(menu.missions_scroll().get_v_scroll_bar().visible).is_true()
+	assert_bool(_is_inside(menu.missions_scroll(), screen)).is_true()
+	assert_bool(_is_inside(menu.quit_button(), screen)).is_true()
+	# Settings takes the place of the buttons and is taller than they are.
+	menu.open_settings()
+	for frame: int in 4:
+		await get_tree().process_frame
+	assert_bool(_is_inside(menu.settings_panel(), screen)).is_true()
+	assert_bool(_is_inside(menu.settings_back_button(), screen)).is_true()
+	assert_bool(_is_inside(menu.missions_scroll(), screen)).is_true()
+
+
+func test_focusing_a_mission_below_the_fold_scrolls_to_it() -> void:
+	_use_missions(9)
+	var menu: MainMenu = await _menu_in(Vector2i(1280, 720))
+	var view: Rect2 = menu.missions_scroll().get_global_rect()
+	# The whole row, not just its button: the row's panel holds both.
+	var row: Control = menu.start_button(8).get_parent().get_parent()
+	assert_bool(_is_inside(row, view)).is_false()
+	menu.start_button(8).grab_focus()
+	for frame: int in 4:
+		await get_tree().process_frame
+	assert_bool(_is_inside(row, view)).is_true()
+
+
+func test_the_mission_list_follows_the_window_size() -> void:
+	_use_missions(9)
+	var menu: MainMenu = await _menu_in(Vector2i(1280, 720))
+	(menu.get_viewport() as SubViewport).size = Vector2i(1920, 1200)
+	for frame: int in 4:
+		await get_tree().process_frame
+	assert_bool(menu.missions_scroll().get_v_scroll_bar().visible).is_false()
+	assert_bool(_is_inside(menu.quit_button(), Rect2(0, 0, 1920, 1200))).is_true()
+
+
 func test_settings_open_and_close() -> void:
 	var menu: MainMenu = _menu()
 	menu.open_settings()
@@ -165,8 +250,7 @@ func test_esc_closes_credits() -> void:
 	assert_bool(menu.credits_open()).is_false()
 
 
-## tools/web_smoke.js finds the mission rows by pixel, so adding Credits must not
-## make the menu taller: it shares the Settings row.
+## A row of its own would take height from the mission list.
 func test_credits_share_the_settings_row() -> void:
 	var row: Node = _menu().credits_button().get_parent()
 	assert_object(row).is_instanceof(HBoxContainer)

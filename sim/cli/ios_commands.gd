@@ -6,7 +6,8 @@ extends RefCounted
 ## ssh` and `login local` (task 4.2), and the router's `ip route` with
 ## `show ip route` (task 4.3), and the `ssh -l` client (task 4.4), and standard
 ## ACLs with `ip access-group` and `show access-lists` (task 5.1), and static
-## NAT with `show ip nat translations` (task 5.2). Routers and
+## NAT with `show ip nat translations` (task 5.2), and console passwords
+## (`line console 0`, `password`, `login`). Routers and
 ## switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
@@ -17,6 +18,8 @@ const G: CliMode.Id = CliMode.Id.GLOBAL_CONFIG
 const IFACE: CliMode.Id = CliMode.Id.INTERFACE_CONFIG
 const VLAN: CliMode.Id = CliMode.Id.VLAN_CONFIG
 const LINE: CliMode.Id = CliMode.Id.LINE_CONFIG
+## `context_line()` in `line console 0`.
+const CONSOLE_LINE: String = "console 0"
 
 static var _router_registry: CommandRegistry = null
 static var _switch_registry: CommandRegistry = null
@@ -50,7 +53,7 @@ static func build_router_registry() -> CommandRegistry:
 	# two-argument form is a pattern of its own.
 	_add(reg, G, "ip route <ipv4> <mask>", _h_ip_route, "Establish static routes", true)
 	_add(reg, G, "ip route <ipv4> <mask> <ipv4>", _h_ip_route, "Forwarding router's address", true)
-	_add(reg, PRIV, "show ip route", _h_show_ip_route, "IP routing table", false)
+	_add_show(reg, "show ip route", _h_show_ip_route, "IP routing table")
 	_register_acls(reg)
 	_register_nat(reg)
 	return reg
@@ -75,7 +78,7 @@ static func _register_acls(reg: CommandRegistry) -> void:
 	_add(reg, IFACE, "ip access-group <acl-std> out", _h_access_group_out, "outbound packets", true)
 	reg.describe(IFACE, "ip access-group", "Specify access control for packets")
 	reg.describe(IFACE, "ip access-group <acl-std>", "IP standard access list")
-	_add(reg, PRIV, "show access-lists", _h_show_access_lists, "List access lists", false)
+	_add_show(reg, "show access-lists", _h_show_access_lists, "List access lists")
 
 
 ## Static NAT (task 5.2): the interface roles, the one-to-one mapping and
@@ -90,8 +93,8 @@ static func _register_nat(reg: CommandRegistry) -> void:
 	reg.describe(G, "ip nat inside source", "Source address translation")
 	reg.describe(G, "ip nat inside source static", "Specify static local->global mapping")
 	reg.describe(G, "ip nat inside source static <ipv4>", "Inside local IP address")
-	_add(reg, PRIV, "show ip nat translations", _h_show_nat_translations, "Translation entries", false)
-	reg.describe(PRIV, "show ip nat", "IP NAT information")
+	_add_show(reg, "show ip nat translations", _h_show_nat_translations, "Translation entries")
+	_describe_show(reg, "show ip nat", "IP NAT information")
 
 
 static func build_switch_registry() -> CommandRegistry:
@@ -108,8 +111,8 @@ static func build_switch_registry() -> CommandRegistry:
 	reg.describe(IFACE, "switchport mode", "Set trunking mode of the interface")
 	reg.describe(IFACE, "switchport access", "Set access mode characteristics of the interface")
 	reg.describe(IFACE, "switchport access vlan", "Set VLAN when interface is in access mode")
-	_add(reg, PRIV, "show vlan brief", _h_show_vlan_brief, "VTP all VLAN status in brief", false)
-	reg.describe(PRIV, "show vlan", "VTP VLAN status")
+	_add_show(reg, "show vlan brief", _h_show_vlan_brief, "VTP all VLAN status in brief")
+	_describe_show(reg, "show vlan", "VTP VLAN status")
 	return reg
 
 
@@ -128,24 +131,28 @@ static func _register_common(reg: CommandRegistry) -> void:
 	reg.describe(G, "crypto key", "Long term key operations")
 	reg.describe(G, "crypto key generate", "Generate new keys")
 	_add(reg, G, "line vty <line-range>", _h_line_vty, "Virtual terminal", false)
+	_add(reg, G, "line console 0", _h_line_console, "First Line number", false)
+	reg.describe(G, "line console", "Primary terminal line")
+	_add(reg, LINE, "password <word>", _h_line_password, "The UNENCRYPTED (cleartext) line password", true)
+	reg.describe(LINE, "password", "Set a password")
+	_add(reg, LINE, "login", _h_login, "Enable password checking", true)
 	reg.describe(G, "line", "Configure a terminal line")
 	_add(reg, LINE, "transport input ssh", _h_transport_ssh, "TCP/IP SSH protocol", true)
 	reg.describe(LINE, "transport", "Define transport protocols for line")
 	reg.describe(LINE, "transport input", "Define which protocols to use when connecting to the terminal server")
 	_add(reg, LINE, "login local", _h_login_local, "Local password checking", true)
-	reg.describe(LINE, "login", "Enable password checking")
 	_add(reg, G, "interface <interface>", _h_interface, "Select an interface to configure", false)
 	_add(reg, IFACE, "shutdown", _h_shutdown, "Shutdown the selected interface", true)
 	_add(reg, PRIV, "show running-config", _h_show_running_config, "Current operating configuration", false)
-	_add(reg, PRIV, "show ip interface brief", _h_show_ip_interface_brief, "Brief summary of IP status and configuration", false)
+	_add_show(reg, "show ip interface brief", _h_show_ip_interface_brief, "Brief summary of IP status and configuration")
 	_add(reg, PRIV, "ping <ipv4>", _h_ping, "Target IP address", false)
 	_add(reg, PRIV, "ssh -l <word> <ipv4>", _h_ssh, "IP address of a remote system", false)
 	reg.describe(PRIV, "ssh", "Open a secure shell client connection")
 	reg.describe(PRIV, "ssh -l", "Log in using this user name")
 	reg.describe(PRIV, "ping", "Send echo messages")
-	reg.describe(PRIV, "show", "Show running system information")
-	reg.describe(PRIV, "show ip", "IP information")
-	reg.describe(PRIV, "show ip interface", "IP interface status and configuration")
+	_describe_show(reg, "show", "Show running system information")
+	_describe_show(reg, "show ip", "IP information")
+	_describe_show(reg, "show ip interface", "IP interface status and configuration")
 
 
 ## Command tables are built from code, so a rejected pattern is a programming
@@ -153,6 +160,17 @@ static func _register_common(reg: CommandRegistry) -> void:
 static func _add(reg: CommandRegistry, mode: CliMode.Id, pattern: String, handler: Callable, help: String, negatable: bool) -> void:
 	var registered: bool = reg.register(mode, pattern, handler, help, negatable)
 	assert(registered, "IosCommands: could not register '%s'" % pattern)
+
+
+## A `show` command IOS allows in both user and privileged EXEC.
+static func _add_show(reg: CommandRegistry, pattern: String, handler: Callable, help: String) -> void:
+	for mode: CliMode.Id in [CliMode.Id.USER_EXEC, PRIV]:
+		_add(reg, mode, pattern, handler, help, false)
+
+
+static func _describe_show(reg: CommandRegistry, prefix: String, help: String) -> void:
+	for mode: CliMode.Id in [CliMode.Id.USER_EXEC, PRIV]:
+		reg.describe(mode, prefix, help)
 
 
 # --- handlers -------------------------------------------------------------------
@@ -219,6 +237,36 @@ static func _h_line_vty(ctx: CliSession, args: Array, _negated: bool) -> CliResu
 	return CliResult.ok_output("")
 
 
+static func _h_line_console(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	ctx.enter_line(CONSOLE_LINE)
+	return CliResult.ok_output("")
+
+
+static func _h_line_password(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	var password: String = "" if negated else str(args[0])
+	var r: ConfigResult
+	if ctx.context_line() == CONSOLE_LINE:
+		r = ctx.sim().set_console_password(ctx.device_id(), password)
+	else:
+		var lines: Vector2i = _vty_range(ctx)
+		r = ctx.sim().set_vty_password(ctx.device_id(), lines.x, lines.y, password)
+	return _rejected(r, _first_word(negated))
+
+
+## `login` asks for the line password. On a vty line it replaces `login local`,
+## and `no login` turns either off.
+static func _h_login(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
+	if ctx.context_line() != CONSOLE_LINE:
+		if negated:
+			_vty_option(ctx, VtyLine.Option.LOGIN_LOCAL, true)
+		return _vty_option(ctx, VtyLine.Option.LOGIN, negated)
+	var r: ConfigResult = ctx.sim().set_console_login(ctx.device_id(), not negated)
+	var device: Device = ctx.sim().get_device(ctx.device_id())
+	if r.ok and not negated and device.console_password.is_empty():
+		return CliResult.ok_output("% Login disabled on line 0, until 'password' is set")
+	return _rejected(r, _first_word(negated))
+
+
 static func _h_transport_ssh(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
 	return _vty_option(ctx, VtyLine.Option.TRANSPORT_SSH, negated)
 
@@ -229,11 +277,18 @@ static func _h_login_local(ctx: CliSession, _args: Array, negated: bool) -> CliR
 
 ## The line range comes from the `line vty <first> <last>` the session is in.
 static func _vty_option(ctx: CliSession, option: VtyLine.Option, negated: bool) -> CliResult:
+	var lines: Vector2i = _vty_range(ctx)
+	var r: ConfigResult = ctx.sim().set_vty_option(ctx.device_id(), lines.x, lines.y, option, not negated)
+	return _rejected(r, _first_word(negated))
+
+
+## The session's `line vty <first> <last>`, or (-1, -1), which the sim rejects,
+## on the console line.
+static func _vty_range(ctx: CliSession) -> Vector2i:
 	var words: PackedStringArray = ctx.context_line().split(" ", false)
 	if words.size() != 3 or words[0] != "vty":
-		return CliResult.invalid_input(_first_word(negated))
-	var r: ConfigResult = ctx.sim().set_vty_option(ctx.device_id(), words[1].to_int(), words[2].to_int(), option, not negated)
-	return _rejected(r, _first_word(negated))
+		return Vector2i(-1, -1)
+	return Vector2i(words[1].to_int(), words[2].to_int())
 
 
 static func _h_interface(ctx: CliSession, args: Array, _negated: bool) -> CliResult:
