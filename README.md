@@ -312,7 +312,10 @@ node tools/web_smoke.js http://localhost:8000/
 
 ### Making a release
 
-Push a version tag and CI does the rest (`.github/workflows/release.yml`):
+First give the version its section in [`CHANGELOG.md`](CHANGELOG.md): rename
+"Unreleased" to the version and date, start a new empty Unreleased section and
+add the version's link at the bottom. Then push a version tag and CI does the
+rest (`.github/workflows/release.yml`):
 
 ```sh
 git tag v1.0.0
@@ -322,7 +325,11 @@ git push origin v1.0.0
 It runs the full test suite, exports all three builds with the pinned Godot and
 its export templates (both checked against Godot's published SHA-512 sums),
 smoke-tests the web build in Chromium, and creates a GitHub release for the tag
-with release notes generated from the merged pull requests. Attached are
+with the tag's changelog section as its notes, followed by the list of merged
+pull requests. A tag with no changelog section fails before anything is built.
+The build stamps the version into the game (`tools/set_version.sh`), and the
+main menu shows it in the corner; a build from a checkout says "Development
+build". Attached are
 `NetSecSim-<tag>-windows.zip`, `NetSecSim-<tag>-linux.tar.gz`,
 `NetSecSim-<tag>-web.zip` and `SHA256SUMS.txt`. A tag with a suffix, such as
 `v1.0.0-rc.1`, makes a pre-release. If any step fails, no release is made.

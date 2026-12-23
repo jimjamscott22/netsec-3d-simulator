@@ -977,6 +977,13 @@ web demo.
   PROVIDER-SW and CPE and M5's ISP have one, because `show ip route` at `>`
   would print the route to M2's attacker. `password` and `login` also work on
   vty lines, for show. Tests in `tests/cli/test_console_password.gd`.
+- [x] Version tracking: `CHANGELOG.md` (Keep a Changelog, an Unreleased
+  section on top), `tools/changelog_notes.sh` prints a tag's section, and the
+  release workflow refuses a tag without one and puts it first in the release
+  notes. `tools/set_version.sh` stamps the tag into `project.godot` in the
+  release job's checkout, and the main menu shows it bottom right
+  (`MainMenu.version_label()`, "Development build" when unstamped). Tests in
+  `tests/tools/test_versioning.gd` and `tests/ui/test_main_menu.gd`.
 
 ---
 
