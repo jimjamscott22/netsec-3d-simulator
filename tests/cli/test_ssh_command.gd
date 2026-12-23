@@ -62,8 +62,8 @@ func test_ios_login_runs_the_far_end_cli() -> void:
 	assert_bool(_r1.in_ssh()).is_true()
 	assert_bool(_r1.is_password_prompt()).is_false()
 	assert_str(_r1.prompt()).is_equal("R2>")
-	# Commands now run on R2, in user EXEC: show commands need `enable` there.
-	_fails(_r1, "show running-config", " ".repeat("R2>".length()) + "^\n" + INVALID)
+	# Commands now run on R2, in user EXEC, where the running config is off limits.
+	_fails(_r1, "show running-config", " ".repeat("R2>show ".length()) + "^\n" + INVALID)
 
 
 func test_ios_ssh_abbreviations_and_help() -> void:

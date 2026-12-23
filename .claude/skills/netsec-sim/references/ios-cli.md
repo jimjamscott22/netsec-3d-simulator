@@ -17,7 +17,7 @@ enum CliMode { USER_EXEC, PRIV_EXEC, GLOBAL_CONFIG, INTERFACE_CONFIG, VLAN_CONFI
 | GLOBAL_CONFIG | `R1(config)#` | `configure terminal` | `exit` / `end` → PRIV_EXEC |
 | INTERFACE_CONFIG | `R1(config-if)#` (`R1(config-subif)#` for a subinterface) | `interface <name>` | `exit` → GLOBAL_CONFIG, `end` → PRIV_EXEC |
 | VLAN_CONFIG | `S1(config-vlan)#` | `vlan <id>` (switches only) | same as above |
-| LINE_CONFIG | `R1(config-line)#` | `line vty <first> <last>` (`line console 0` is not implemented) | same as above |
+| LINE_CONFIG | `R1(config-line)#` | `line vty <first> <last>`, `line console 0` | same as above |
 
 - The prompt uses the device's **current** hostname, so it updates immediately after `hostname`.
 - `end` from any config mode goes to PRIV_EXEC. Ctrl+Z in the terminal UI maps to `end`.
@@ -114,8 +114,8 @@ parse tests, state tests, and (for `show`) golden output tests.
 | PRIV_EXEC | `disable` | → USER_EXEC |
 | PRIV_EXEC | `configure terminal` | → GLOBAL_CONFIG |
 | PRIV_EXEC | `show running-config` | config formatter |
-| PRIV_EXEC | `show ip interface brief` | table: Interface, IP-Address, OK?, Method, Status, Protocol |
-| PRIV_EXEC | `show vlan brief` | switches: VLAN, Name, Status, Ports |
+| USER_EXEC, PRIV_EXEC | `show ip interface brief` | table: Interface, IP-Address, OK?, Method, Status, Protocol |
+| USER_EXEC, PRIV_EXEC | `show vlan brief` | switches: VLAN, Name, Status, Ports |
 | PRIV_EXEC | `ping <ipv4>` | runs resolver, prints `!!!!!` or `.....` + success rate line |
 | GLOBAL_CONFIG | `hostname <word>` | sets hostname |
 | GLOBAL_CONFIG | `interface <interface>` | → INTERFACE_CONFIG |
@@ -335,7 +335,7 @@ Task 4.3 adds static routes, on routers only (a switch rejects `ip route` at
 - `no ip route <network> <mask> [<next-hop>]` (`remove_static_route`) removes
   that route, or every route to the prefix without a next hop. Nothing to
   remove prints `%No matching route to delete`.
-- `show ip route` (PRIV_EXEC, `CliFormatters.ip_route`), IOS 15 style: the
+- `show ip route` (USER_EXEC and PRIV_EXEC, `CliFormatters.ip_route`), IOS 15 style: the
   `Codes:` block, a blank line, `Gateway of last resort is not set` (or
   `is <next-hop> to network 0.0.0.0` with a default route), a blank line, then
   the routes sorted by address and prefix length. Routes inside a classful
@@ -394,6 +394,26 @@ connection and returns to the local prompt instead of closing the terminal.
 Over SSH, `enable` on a device without an `enable secret` prints
 `% No password set` and stays in user EXEC, as on IOS.
 
+Console passwords (from the parking lot), on routers and switches:
+
+- `line console 0` enters LINE_CONFIG (`context_line()` is `console 0`; there is
+  no other console line). `password <word>` and `login`, and their `no` forms,
+  set it (`NetworkSim.set_console_password`, `set_console_login`). `login`
+  with no password set prints `% Login disabled on line 0, until 'password' is
+  set`; until one is set the console asks for nothing.
+- With both set, a terminal opened on the device shows `User Access
+  Verification` (`CliSession.greeting()`) and `Password:` before USER_EXEC.
+  The third wrong password prints `% Bad passwords` and the login starts over;
+  Esc is the way out. An SSH session uses a vty line, so it isn't asked.
+- On vty lines `password <word>` (`set_vty_password`) and `login`
+  (`VtyLine.Option.LOGIN`) are kept and shown, but nothing logs in with them:
+  there is no telnet, and SSH needs `login local`. `login` and `login local`
+  replace each other; `no login` turns off either.
+- `login local` and `transport input ssh` on the console line are invalid input
+  here (IOS allows the first, with a `Username:` prompt).
+- `show running-config` prints line passwords as typed, as IOS does without
+  `service password-encryption`.
+
 ### M5 — NAT and ACLs (post-v1)
 
 `ip nat inside` / `ip nat outside` (INTERFACE_CONFIG),
@@ -423,7 +443,7 @@ word with the `^` marker).**
   one replaces the old. The list need not exist; until it does it permits
   everything. `no ip access-group <n> {in|out}` clears that direction whatever
   the number.
-- `show access-lists` (PRIV_EXEC, `CliFormatters.access_lists`): each list,
+- `show access-lists` (USER_EXEC and PRIV_EXEC, `CliFormatters.access_lists`): each list,
   lowest number first, with sequence numbers 10, 20, ...; nothing at all when
   there are no lists. Match counts are not shown.
 
@@ -467,7 +487,7 @@ first.
   other NAT forms are not supported (`^` at the word).
 - `no ip nat inside source static <local> <global>` removes that exact
   mapping (`NetworkSim.remove_static_nat`), or prints `% Translation not found`.
-- `show ip nat translations` (PRIV_EXEC, `CliFormatters.nat_translations`):
+- `show ip nat translations` (USER_EXEC and PRIV_EXEC, `CliFormatters.nat_translations`):
   one line per static mapping, in the order entered, with `---` for the
   protocol and outside columns (static entries are always listed; there is no
   per-flow state). Nothing at all when there are no mappings.
@@ -500,7 +520,8 @@ untranslated) is dropped by the sender: `HOST_UNREACHABLE` at the sender.
 ## Show commands (M1)
 
 `show running-config`, `show ip interface brief` (routers and switches) and
-`show vlan brief` (switches only) live in PRIV_EXEC, so they also run from any
+`show vlan brief` (switches only) live in PRIV_EXEC (every `show` but
+`running-config` in USER_EXEC too, as on IOS), so they also run from any
 config mode as `do show ...`. Registered in `IosCommands`; every line of output
 comes from `CliFormatters` (`cli/cli_formatters.gd`). They read state and never
 emit `config_changed`.

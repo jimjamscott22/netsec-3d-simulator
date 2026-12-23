@@ -139,7 +139,10 @@ From the parking lot, the pause menu is done (`ui/pause_menu.tscn`,
 cancel opens Resume / Settings / Main menu; the plan records such items
 under "Done from the parking lot". So is IOS dropping back to `(config)#`
 after a global command typed in a sub-mode (`CliSession.leave_sub_mode`), and
-`grep -c` / `wc -l` in the server shell.
+`grep -c` / `wc -l` in the server shell. Mission select scrolls when
+the rows don't fit the window (`MainMenu._fit_missions`). Consoles can ask for a password (`line console 0`,
+`password`, `login`; scenario `console_password`), and every `show` but
+`running-config` works in user EXEC.
 
 ## Source of truth (read before working)
 
@@ -262,5 +265,6 @@ Dependencies only point inward: `world/` and `ui/` → `game/` (the `Sim` autolo
   were shortcuts. Before opening a mission PR, try what a player could type
   on *every* console they can reach, not just the intended one (a "provider"
   router with an open console let NAT be done there in M5). Lock such devices
-  with a scenario `enable_secret` the player isn't given, and turn each
+  with a scenario `console_password` and `enable_secret` the player isn't given
+  (the secret alone leaves `show ip route` open in user EXEC), and turn each
   bypass into a test.

@@ -235,12 +235,16 @@ func test_config_change_through_the_terminal_reaches_the_sim() -> void:
 
 
 func _load_with_enable_secret(secret: String) -> void:
+	_load_with_r1_config("enable_secret", secret)
+
+
+func _load_with_r1_config(key: String, value: String) -> void:
 	var json := JSON.new()
 	assert_int(json.parse(FileAccess.get_file_as_string("res://scenarios/%s.json" % MISSION))).is_equal(OK)
 	var data: Dictionary = json.data
 	for device: Dictionary in data["devices"]:
 		if device["id"] == "R1":
-			device["config"]["enable_secret"] = secret
+			device["config"][key] = value
 	DirAccess.make_dir_recursive_absolute(TEMP_DIR)
 	var file := FileAccess.open("%s/%s.json" % [TEMP_DIR, MISSION], FileAccess.WRITE)
 	file.store_string(JSON.stringify(data))
@@ -263,6 +267,20 @@ func test_password_is_hidden_and_never_echoed() -> void:
 	term.submit_line("class")
 	assert_str(term.transcript()).is_equal("Router>enable\nPassword:\n")
 	assert_str(term.prompt_text()).is_equal("Router#")
+	assert_bool(input.secret).is_false()
+
+
+func test_a_console_password_is_asked_for_when_the_terminal_opens() -> void:
+	_load_with_r1_config("console_password", "cisco")
+	var term: Terminal = _terminal()
+	term.open("R1")
+	assert_str(term.transcript()).is_equal("User Access Verification\n\n")
+	assert_str(term.prompt_text()).is_equal("Password:")
+	var input: LineEdit = term.find_child("Input", true, false) as LineEdit
+	assert_bool(input.secret).is_true()
+	term.submit_line("cisco")
+	assert_str(term.transcript()).is_equal("User Access Verification\n\nPassword:\n")
+	assert_str(term.prompt_text()).is_equal("Router>")
 	assert_bool(input.secret).is_false()
 
 

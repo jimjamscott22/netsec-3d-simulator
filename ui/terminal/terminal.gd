@@ -83,6 +83,8 @@ func open(device_id: String) -> bool:
 	session.restore_history(kept)
 	_session = session
 	_device_id = device_id
+	if not session.greeting().is_empty():
+		_append(session.greeting() + "\n")
 	show()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh()

@@ -3,7 +3,7 @@
   "id": "m5_nat_acl",
   "sequence": 5,
   "title": "Front Door",
-  "briefing": "Our office finally has an internet line. R1 (EDGE) is cabled to the provider's router (ISP) on 203.0.113.0/24, and its default route already points at the provider. ISP is the provider's router: we can look, but we don't have its enable secret. The provider gave us one public address for the staff PC: 203.0.113.10.\n\n1. Staff PC-A (192.168.10.10) must reach the partner web server WEB at 198.51.100.10. The provider won't route our private 192.168.10.0/24 back to us.\n2. WEB must be able to reach PC-A at its public address, 203.0.113.10.\n3. The guest kiosk PC-B (192.168.10.50) must not get out to the internet. Block it with an access list on R1, without cutting off PC-A.",
+  "briefing": "Our office finally has an internet line. R1 (EDGE) is cabled to the provider's router (ISP) on 203.0.113.0/24, and its default route already points at the provider. ISP is the provider's router: its console asks for a password, and we don't have it. The provider gave us one public address for the staff PC: 203.0.113.10.\n\n1. Staff PC-A (192.168.10.10) must reach the partner web server WEB at 198.51.100.10. The provider won't route our private 192.168.10.0/24 back to us.\n2. WEB must be able to reach PC-A at its public address, 203.0.113.10.\n3. The guest kiosk PC-B (192.168.10.50) must not get out to the internet. Block it with an access list on R1, without cutting off PC-A.",
   "devices": [
     { "id": "R1", "type": "router", "model": "router_2port", "hostname": "EDGE", "rack": "rack_a", "slot": 1,
       "config": {
@@ -13,7 +13,7 @@
         "routes": [ { "network": "0.0.0.0", "mask": "0.0.0.0", "next_hop": "203.0.113.254" } ] } },
     { "id": "S1", "type": "switch", "model": "switch_24", "hostname": "OFFICE-SW", "rack": "rack_a", "slot": 3, "config": {} },
     { "id": "ISP", "type": "router", "model": "router_2port", "hostname": "ISP", "rack": "rack_b", "slot": 1,
-      "config": { "enable_secret": "Upstr3am-Only-4417", "interfaces": {
+      "config": { "console_password": "Upstr3am-Con-9061", "enable_secret": "Upstr3am-Only-4417", "interfaces": {
         "Gi0/0": { "admin_up": true, "ip": "203.0.113.254", "mask": "255.255.255.0" },
         "Gi0/1": { "admin_up": true, "ip": "198.51.100.1", "mask": "255.255.255.0" } } } },
     { "id": "WEB", "type": "server", "model": "server", "hostname": "web", "rack": "rack_b", "slot": 3,

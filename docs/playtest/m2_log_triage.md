@@ -99,7 +99,7 @@ should not open it.
 - [ ] Blocking `203.0.113.0 0.0.0.255`, or leaving out `permit any`, unticks
       "Everyone else…"; H then shows the access-list hint.
 - [ ] Shutting EDGE Gi0/1 does not tick the block line; H shows the shutdown hint.
-- [ ] ISP, PROVIDER-SW and CPE ask for an enable secret that isn't in the
+- [ ] ISP, PROVIDER-SW and CPE ask for a console password that isn't in the
       briefing; `ping` from EDGE to any address in the logs fails the same way,
       even after re-addressing EDGE as web1.
 - [ ] Filing the last report field ends the mission; the debrief lists both

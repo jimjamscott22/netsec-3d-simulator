@@ -55,6 +55,8 @@ new-player run should not open it.
       message; after it, it prints the key name `BRANCH.corp.local`.
 - [ ] Once set up, `ssh -l netadmin 172.16.20.1` asks for a password without
       echoing it; a wrong one says so and the right one gives `BRANCH>`.
+- [ ] At `BRANCH>`, `show ip interface brief` and `show ip route` work;
+      `show running-config` needs `enable`.
 - [ ] On BRANCH, `enable` without an enable secret says `% No password set`;
       with one set, it asks for it. `exit` closes the connection and returns to
       `C:\>`.
