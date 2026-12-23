@@ -15,6 +15,10 @@ workflow uses the section as the release notes and refuses a tag that has none
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-23
+
+Five missions: the second release candidate adds missions 4 and 5.
+
 ### Added
 
 - Mission 4, "Remote Hands": a second router in rack B, static routes both
@@ -32,13 +36,17 @@ workflow uses the section as the release notes and refuses a tag that has none
 - A pause menu: Esc in the room opens Resume, Settings and Main menu (#48).
 - `grep -c` and `wc -l` in the server shell (#50).
 - A credits screen on the main menu (#37).
-- The build's version in the corner of the main menu.
+- Console passwords (`line console 0`, `password`, `login`), and `show`
+  commands in user EXEC mode (#52).
+- The build's version in the corner of the main menu (#53).
 - The web demo deploys to GitHub Pages on a stable release tag (#36).
 
 ### Changed
 
 - A global command typed in an interface, VLAN or line sub-mode now drops back
   to `(config)#`, as IOS does (#49).
+- The mission list on the main menu scrolls when it no longer fits the
+  window (#52).
 - The README has a GIF of mission 1, play and download links, and credits (#36).
 
 ### Fixed
@@ -61,5 +69,6 @@ The first release candidate, with three missions.
   and debrief cards; the mission HUD.
 - Windows, Linux and Web builds.
 
-[Unreleased]: https://github.com/jimjamscott22/netsec-3d-simulator/compare/v1.0.0-rc.1...HEAD
+[Unreleased]: https://github.com/jimjamscott22/netsec-3d-simulator/compare/v1.0.0-rc.2...HEAD
+[1.0.0-rc.2]: https://github.com/jimjamscott22/netsec-3d-simulator/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/jimjamscott22/netsec-3d-simulator/releases/tag/v1.0.0-rc.1
