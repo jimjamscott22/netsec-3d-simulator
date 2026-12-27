@@ -31,9 +31,10 @@ flowchart LR
   M3 --> R1[R1 v1 release]
   R1 -.-> M4[M4 SSH + routing]
   M4 -.-> M5[M5 NAT + ACLs]
+  M5 -.-> M6[M6 Rogue DHCP]
 ```
 
-M0–M3 + R1 are v1. M4 and M5 come after v1.
+M0–M3 + R1 are v1. M4 to M6 come after v1.
 
 ---
 
@@ -940,7 +941,69 @@ web demo.
     attacker's /24, so a /24 block cuts it off) answers EDGE, so a full scan
     of 203.0.113.0/24 would show that network is live.
 
-### Done from the parking lot
+---
+
+## M6 — Rogue DHCP (post-v1)
+
+`m6_rogue_dhcp`, "Wrong Turn": a home router hands out addresses on the staff
+network, and the player stops it with DHCP snooping. The rules, layout and
+known shortcuts are in the
+[design](superpowers/specs/2026-12-27-m6-rogue-dhcp-design.md).
+
+- [x] **6.1 DHCP servers and leases (sim).** `DhcpPool`, `DhcpLease` and
+  `DhcpResult` in `sim/devices` and `sim/net`; `Router.dhcp_pool` and its
+  bindings; `Host.dhcp`, its lease and a display-only MAC;
+  `NetworkSim.dhcp_renew`, `dhcp_release` and the read-only `dhcp_check`.
+  Server search floods through `L2`; `answers_first`, then device id, decides.
+  `set_host_network` ends a lease. Scenario keys for a router's pool and a
+  host's `dhcp: true`, with validation; the loader gives DHCP hosts their first
+  lease once every device and link exists. `locked` still allows renewing.
+  *Done when:* tests cover two servers (the rogue wins), a server in another
+  VLAN, a full pool, excluded addresses, renewing to the same address, no
+  server, a cable down, and every validation error; loading a scenario twice
+  gives the same leases.
+  - The search is `Dhcp` (`sim/net/dhcp.gd`); `NetworkSim.host_mac` gives the
+    display-only MAC. A pool serves only through a router interface with the
+    pool's own network and mask. A server with no free address stays silent, so
+    the next one answers; it also skips addresses that something on its network
+    already uses. A release the server can't hear leaves its binding.
+  - Tests: `tests/net/test_dhcp.gd`, `tests/scenario/test_scenario_dhcp.gd`.
+- [ ] **6.2 DHCP commands.** PC shell: `ipconfig /all`, `/release`, `/renew`,
+  with Windows' wording for a static adapter, a disconnected one and a timeout.
+  IOS routers: `show ip dhcp binding` in user EXEC, and the pool in
+  `show running-config`. Update `ios-cli.md`.
+  *Done when:* parse, state and golden tests pass, and `ipconfig` output for
+  static hosts is unchanged.
+- [ ] **6.3 DHCP snooping.** `ip dhcp snooping`, `ip dhcp snooping vlan <n>`,
+  `ip dhcp snooping trust` and their `no` forms on switches; offers dropped on
+  untrusted ports; the binding table; `show ip dhcp snooping`,
+  `show ip dhcp snooping binding` and running-config lines;
+  `DeviceView` `dhcp_snooping` (enabled, VLANs, trusted ports). Update
+  `ios-cli.md`.
+  *Done when:* tests show the rogue blocked with only the right port trusted,
+  the real server blocked with none trusted, no effect until both global and
+  VLAN commands are set or in another VLAN, existing leases kept, and pings
+  never affected.
+- [ ] **6.4 `dhcp_lease` objective.** `ObjectiveState.Type.DHCP_LEASE` with
+  `from` and `server`, passing only if a renew now would get `server` again; the
+  four `DHCP_*` reasons as hint keys; `config` paths under `dhcp_snooping`,
+  including a list of port names. Update `scenario-schema.md`.
+  *Done when:* each reason has a test, shut / renew / `no shutdown` does not
+  pass, and the HUD shows the matching hint.
+- [ ] **6.5 Mission, smoke test and playtest.** `scenarios/m6_rogue_dhcp.json`,
+  one test per shortcut in the design's table, a scripted run
+  (`tools/playtest/m6_rogue_dhcp.txt`), the checklist
+  `docs/playtest/m6_rogue_dhcp.md`, room views in `docs/perf.md`, and
+  `CHANGELOG.md`, README and SPEC §7.1.
+  *Done when:* the smoke test and every shortcut test pass, both cards fit
+  1280×720, and a human has done the new-player run and the lowest-spec check.
+
+**Exit criteria:** the mission can be finished only by snooping VLAN 10 with
+R1's port as the one trusted port.
+
+---
+
+## Done from the parking lot
 
 - [x] Pause menu over the game (`ui/pause_menu.tscn`, `PauseMenu`): Esc in
   the room opens it once no cable end is in hand, also when the mouse got
@@ -1008,6 +1071,10 @@ Ideas that are out of scope until a milestone pulls them in:
 - Rack interior depth: move the slot markers and device origins back so devices
   sit between the rails instead of in front of them.
 - Score / timer / hint penalties.
+- Building a DHCP pool on IOS (`ip dhcp pool`, `network`, `default-router`,
+  `ip dhcp excluded-address`) and DHCP relay; M6's pools come from the scenario.
+- Mission 7: ARP spoofing stopped by Dynamic ARP Inspection, which builds on
+  M6's snooping binding table.
 - Localization.
 - Server shell `ls`/`cat`/`grep` of M3 source files: `ServerFiles` lists only
   log files today; it could merge `NetworkSim.source_paths` and `read_file`.

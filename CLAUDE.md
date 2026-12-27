@@ -132,8 +132,12 @@ without them; `ObjectiveState.bonus`, "Bonus: " on the HUD and debrief),
 routers can start with access lists (scenario `acls`, interface
 `acl_in`/`acl_out`), and M2 gained EDGE and a locked provider side in rack B
 so the player can block the attacker with an ACL once the IP is reported
-(`tests/scenario/test_m2_bonus.gd`). The plan has no task after M5; what is
-left needs the owner (playtests, R1 checks) or comes from the parking lot.
+(`tests/scenario/test_m2_bonus.gd`). The plan's next tasks are M6's
+(6.1 to 6.5, a rogue DHCP server stopped with DHCP snooping; design in
+`docs/superpowers/specs/2026-12-27-m6-rogue-dhcp-design.md`); DHCP servers
+and leases (`Dhcp`, `DhcpPool`, `DhcpLease`, `DhcpResult`,
+`NetworkSim.dhcp_check`/`dhcp_renew`/`dhcp_release`, scenario `dhcp_pool` and
+`dhcp`, task 6.1) are done, with no commands for them yet. The other open tasks need the owner (playtests, R1 checks).
 From the parking lot, the pause menu is done (`ui/pause_menu.tscn`,
 `PauseMenu`, `Player.pause_requested`): Esc in the room with nothing to
 cancel opens Resume / Settings / Main menu; the plan records such items

@@ -56,6 +56,14 @@ const REPORT_FIELD_KEYS: Array[String] = ["id", "label", "kind", "options", "evi
 const REPORT_KINDS: Array[String] = ["ipv4", "choice", "text"]
 const EVIDENCE_KEYS: Array[String] = ["source", "file", "line"]
 const ROUTE_KEYS: Array[String] = ["network", "mask", "next_hop"]
+const DHCP_POOL_FIELDS: Dictionary = {
+	"name": ScenarioFields.Kind.NAME,
+	"network": ScenarioFields.Kind.IPV4,
+	"mask": ScenarioFields.Kind.MASK,
+	"default_router": ScenarioFields.Kind.IPV4,
+	"answers_first": ScenarioFields.Kind.BOOL,
+}
+const DHCP_RANGE_KEYS: Array[String] = ["from", "to"]
 const ACL_ENTRY_KEYS: Array[String] = ["action", "source", "wildcard"]
 const ACL_ACTIONS: Array[String] = ["permit", "deny"]
 const HOST_CONFIG_PATHS: Array[String] = ["hostname", "ip", "mask", "gateway", "locked"]
@@ -360,8 +368,8 @@ func _check_device_config(value: Variant, path: String, type: String, model: Str
 
 
 func _check_net_config(cfg: Dictionary, path: String, type: String, model: String) -> void:
-	_check_keys(cfg, path, ["interfaces", "enable_secret", "console_password", "vlans", "routes", "acls"], FUTURE_NET_CONFIG)
-	for key: String in (["routes", "acls"] if type == "switch" else ["vlans"]):
+	_check_keys(cfg, path, ["interfaces", "enable_secret", "console_password", "vlans", "routes", "acls", "dhcp_pool"], FUTURE_NET_CONFIG)
+	for key: String in (["routes", "acls", "dhcp_pool"] if type == "switch" else ["vlans"]):
 		if cfg.has(key):
 			_err(_key(path, key), "only %s have %s" % [("routers" if key != "vlans" else "switches"), key])
 	if cfg.has("enable_secret"):
@@ -378,6 +386,8 @@ func _check_net_config(cfg: Dictionary, path: String, type: String, model: Strin
 		_check_vlans(cfg["vlans"], _key(path, "vlans"))
 	if type == "router" and cfg.has("routes"):
 		_check_routes(cfg["routes"], _key(path, "routes"))
+	if type == "router" and cfg.has("dhcp_pool"):
+		_check_dhcp_pool(cfg["dhcp_pool"], _key(path, "dhcp_pool"), cfg.get("interfaces", {}))
 	if type == "router":
 		var lists: Dictionary = {}
 		if cfg.has("acls"):
@@ -551,6 +561,78 @@ func _check_routes(value: Variant, path: String) -> void:
 				_err(_key(p, "network"), "%s is not a network address for mask %s" % [good["network"], good["mask"]])
 
 
+## A router's DHCP pool: `{name, network, mask, default_router, excluded?:
+## [{from, to}], answers_first?}`. One of its `interfaces` must be on that network.
+func _check_dhcp_pool(value: Variant, path: String, interfaces: Variant) -> void:
+	if not _expect_dict(value, path):
+		return
+	var pool: Dictionary = value
+	_check_keys(pool, path, DHCP_POOL_FIELDS.keys() + ["excluded"])
+	var good: Dictionary = {}
+	for key: String in DHCP_POOL_FIELDS:
+		if not pool.has(key) and key == "answers_first":
+			continue
+		if not _need(pool, key, path):
+			continue
+		var bad: String = ScenarioFields.check_value(DHCP_POOL_FIELDS[key], pool[key])
+		if bad.is_empty():
+			good[key] = pool[key]
+		else:
+			_err(_key(path, key), "must " + bad)
+	var net: int = IPv4.INVALID  # INVALID while the network itself is wrong
+	var mask: int = IPv4.INVALID
+	if good.has("network") and good.has("mask"):
+		net = IPv4.parse(good["network"])
+		mask = IPv4.parse_mask(good["mask"])
+		if IPv4.network(net, mask) != net:
+			_err(_key(path, "network"), "%s is not a network address for mask %s" % [good["network"], good["mask"]])
+			net = IPv4.INVALID
+		elif IPv4.mask_to_prefix(mask) > 30:
+			_err(_key(path, "mask"), "leaves no addresses for hosts")
+			net = IPv4.INVALID
+	if net != IPv4.INVALID:
+		if good.has("default_router") and not IPv4.same_subnet(IPv4.parse(good["default_router"]), net, mask):
+			_err(_key(path, "default_router"), "must be inside the pool's network")
+		if interfaces is Dictionary and not _has_interface_in(interfaces, net, mask):
+			_err(path, "no interface of this router has an address in %s %s" % [good["network"], good["mask"]])
+	if pool.has("excluded") and _expect_array(pool["excluded"], _key(path, "excluded")):
+		var ranges: Array = pool["excluded"]
+		for i in ranges.size():
+			_check_dhcp_range(ranges[i], "%s[%d]" % [_key(path, "excluded"), i], net, mask)
+
+
+func _check_dhcp_range(value: Variant, path: String, net: int, mask: int) -> void:
+	if not _expect_dict(value, path):
+		return
+	var entry: Dictionary = value
+	_check_keys(entry, path, DHCP_RANGE_KEYS)
+	var ends: Array[int] = []
+	for key in DHCP_RANGE_KEYS:
+		if not _need(entry, key, path):
+			continue
+		var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.IPV4, entry[key])
+		if not bad.is_empty():
+			_err(_key(path, key), "must " + bad)
+			continue
+		var addr: int = IPv4.parse(entry[key])
+		if net != IPv4.INVALID and not IPv4.same_subnet(addr, net, mask):
+			_err(_key(path, key), "must be inside the pool's network")
+			continue
+		ends.append(addr)
+	if ends.size() == 2 and ends[0] > ends[1]:
+		_err(path, "from must not be after to")
+
+
+func _has_interface_in(interfaces: Dictionary, net: int, mask: int) -> bool:
+	for fields: Variant in interfaces.values():
+		if not fields is Dictionary or not fields.get("ip") is String or not fields.get("mask") is String:
+			continue
+		if IPv4.parse_mask(fields["mask"]) == mask and IPv4.is_valid(fields["ip"]) \
+				and IPv4.same_subnet(IPv4.parse(fields["ip"]), net, mask):
+			return true
+	return false
+
+
 func _check_host_config(cfg: Dictionary, path: String, type: String) -> void:
 	_check_keys(cfg, path, ScenarioFields.HOST_FIELDS.keys() + SERVER_KEYS)
 	if type != "server":
@@ -565,6 +647,10 @@ func _check_host_config(cfg: Dictionary, path: String, type: String) -> void:
 				_err(_key(path, name), "must " + bad)
 	if cfg.has("ip") != cfg.has("mask"):
 		_err(path, "ip and mask must be given together")
+	if cfg.get("dhcp") is bool and cfg["dhcp"]:
+		for key: String in ["ip", "mask", "gateway"]:
+			if cfg.has(key):
+				_err(_key(path, key), "a dhcp host gets this from its lease")
 
 
 # --- server files, services and vulns (M3) ---------------------------------------

@@ -50,6 +50,11 @@ func load_scenario(data: Dictionary, file_id: String = "") -> LoadResult:
 	# The validator already guarantees every start link joins two free, real ports.
 	for link: Dictionary in ScenarioLoader.start_links(data):
 		add_fixed_link(link["a"], link["b"], link["locked"])
+	# DHCP hosts booted before the player came in: whoever answers, configured them.
+	for id: String in device_ids():
+		var host: Host = _devices[id] as Host
+		if host != null and host.dhcp:
+			_take_offer(host)
 	_spare_cables = ScenarioLoader.spare_cables(data)
 	_report = ScenarioLoader.build_report(data)
 	_scenario_view = ScenarioLoader.build_view(data)
@@ -1121,7 +1126,8 @@ func set_access_vlan(port: String, vlan_id: int) -> ConfigResult:
 
 ## PC shell `ipconfig /set`. A host the scenario locked refuses every change
 ## (checked first, so a refusal says nothing about the values). The gateway need
-## not be on the host's subnet: WRONG_SUBNET is a fault the player can make.
+## not be on the host's subnet: WRONG_SUBNET is a fault the player can make. A
+## DHCP host becomes static and its lease ends.
 func set_host_network(device_id: String, ip: String, mask: String, gateway: String) -> ConfigResult:
 	var d: Device = get_device(device_id)
 	if d == null:
@@ -1136,13 +1142,81 @@ func set_host_network(device_id: String, ip: String, mask: String, gateway: Stri
 		return ConfigResult.failure(ConfigResult.Reason.UNKNOWN_INTERFACE)
 	if not IPv4.is_valid(ip) or IPv4.parse_mask(mask) == IPv4.INVALID or not IPv4.is_valid(gateway):
 		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
-	if nic.ip == ip and nic.mask == mask and host.gateway == gateway:
+	if not host.dhcp and nic.ip == ip and nic.mask == mask and host.gateway == gateway:
 		return ConfigResult.success(false)
 	nic.ip = ip
 	nic.mask = mask
 	host.gateway = gateway
+	host.dhcp = false
+	host.lease = null
 	_emit_config_changed(host.id)
 	return ConfigResult.success(true)
+
+
+## What `ipconfig /renew` on this host would get right now. Changes nothing.
+func dhcp_check(host_id: String) -> DhcpResult:
+	return Dhcp.discover(self, host_id)
+
+
+## PC shell `ipconfig /renew`: asks every server that can hear the host and takes
+## the first answer. With no answer the host keeps the lease it had. Works on a
+## `locked` host, whose addressing is still its server's to give.
+func dhcp_renew(host_id: String) -> DhcpResult:
+	var host: Host = get_device(host_id) as Host
+	if host == null:
+		return DhcpResult.failure(DhcpResult.Reason.NOT_A_HOST)
+	var r: DhcpResult = _take_offer(host)
+	if r.changed:
+		_emit_config_changed(host.id)
+	return r
+
+
+## Applies the best offer to `host` without signalling (loading is silent).
+func _take_offer(host: Host) -> DhcpResult:
+	var r: DhcpResult = Dhcp.discover(self, host.id)
+	if not r.ok:
+		return r
+	(_devices[r.lease.server_id] as Router).dhcp_pool.bindings[host.id] = r.lease.ip
+	r.changed = not r.lease.same_as(host.lease)
+	host.lease = r.lease.copy()
+	var nic: Interface = host.nic()
+	nic.ip = r.lease.ip
+	nic.mask = r.lease.mask
+	host.gateway = r.lease.gateway
+	return r
+
+
+## PC shell `ipconfig /release`: the host gives its lease up. The server frees
+## the address only if it can hear the host.
+func dhcp_release(host_id: String) -> DhcpResult:
+	var problem: DhcpResult.Reason = Dhcp.client_problem(self, host_id)
+	if problem != DhcpResult.Reason.NONE:
+		return DhcpResult.failure(problem)
+	var host: Host = get_device(host_id)
+	if host.lease == null:
+		return DhcpResult.failure(DhcpResult.Reason.NO_LEASE)
+	if Dhcp.hears(self, host, host.lease.server_id):
+		(_devices[host.lease.server_id] as Router).dhcp_pool.bindings.erase(host.id)
+	host.lease = null
+	host.gateway = ""
+	host.nic().ip = ""
+	host.nic().mask = ""
+	_emit_config_changed(host.id)
+	return DhcpResult.released()
+
+
+## A host's or server's MAC address as 12 hex digits, or "" for anything else:
+## locally administered, numbered in device id order. For display only; frames
+## are not addressed by MAC in this sim.
+func host_mac(device_id: String) -> String:
+	var n: int = 0
+	for id: String in device_ids():
+		if not _devices[id] is Host:
+			continue
+		n += 1
+		if id == device_id:
+			return "02%010x" % n
+	return ""
 
 
 func _valid_vlan(vlan_id: int) -> bool:
