@@ -18,7 +18,7 @@ workflow uses the section as the release notes and refuses a tag that has none
 ### Added
 
 - `ipconfig /all`, `/release` and `/renew` on PCs, and `show ip dhcp binding` on
-  routers. No mission uses DHCP yet; mission 6 will (#55).
+  routers. No mission uses DHCP yet; mission 6 will (#56).
 
 ## [1.0.0-rc.2] - 2026-12-23
 
