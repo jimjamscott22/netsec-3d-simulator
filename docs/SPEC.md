@@ -36,7 +36,7 @@ Where this spec and the skill disagree on scope or ordering, this spec wins.
 
 - Real packets, real timing, packet loss, or real network access. Nothing
   leaves the game.
-- STP, dynamic routing (OSPF, EIGRP), IPv6, DHCP.
+- STP, dynamic routing (OSPF, EIGRP), IPv6, DHCP (planned for M6, §10).
 - Multiplayer, voice, or a level editor.
 - A full IOS clone. Only the commands the missions need.
 - Copying the reference game's name, branding, or assets. It is inspiration
@@ -706,6 +706,8 @@ Run tests:
   M2 with an optional "block the attacker with an ACL" bonus objective (done:
   M2 gained an edge router EDGE and a locked provider side; the bonus unlocks
   once the attacker's IP is reported).
+- **M6 Rogue DHCP (planned):** DHCP leases, DHCP snooping, a `dhcp_lease`
+  objective ([design](superpowers/specs/2026-12-27-m6-rogue-dhcp-design.md)).
 - **Real backend (stretch):** a `NetworkBackend` interface so a terminal can
   attach to real FRRouting or VyOS containers in a homelab instead of the sim.
   The core stays the default backend.

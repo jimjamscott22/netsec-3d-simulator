@@ -140,7 +140,7 @@ Two hosts in the same VLAN and subnet must ping each other with no router in
 the topology at all.
 
 Out of scope unless the plan adds it: STP, dynamic routing protocols, IPv6,
-DHCP, timing, packet loss.
+timing, packet loss. DHCP is planned for M6 (plan tasks 6.1 to 6.3).
 
 ## Scenarios (sim/scenario)
 
