@@ -1,7 +1,7 @@
 class_name HostCommands
 extends RefCounted
-## The PC's Windows-style command set (SPEC §5.1): `ipconfig`, `ipconfig /set`,
-## `ping`, `curl`, `help` and `exit`. Commands run by their full name only. Handlers
+## The PC's Windows-style command set (SPEC §5.1): `ipconfig`, with `/all`,
+## `/release`, `/renew` and `/set`, `ping`, `curl`, `ssh`, `help` and `exit`. Commands run by their full name only. Handlers
 ## change state through NetworkSim; the text comes from CliFormatters.
 
 const USER: CliMode.Id = CliMode.Id.USER_EXEC
@@ -27,6 +27,9 @@ static func build_registry() -> CommandRegistry:
 	reg.allow_quotes = true
 	reg.allow_abbreviations = false
 	_add(reg, "ipconfig", _h_ipconfig, "Display the IP configuration")
+	_add(reg, "ipconfig /all", _h_ipconfig_all, "Display the full configuration")
+	_add(reg, "ipconfig /release", _h_ipconfig_release, "Give up the address leased from DHCP")
+	_add(reg, "ipconfig /renew", _h_ipconfig_renew, "Ask a DHCP server for an address")
 	_add(reg, "ipconfig /set <ipv4> <mask> <ipv4>", _h_ipconfig_set, "Set the address, mask and gateway")
 	_add(reg, "ping <word>", _h_ping, "Target IP address")
 	_add(reg, "curl <word>", _h_curl, "URL, such as http://10.0.10.5/login.php?user=bob")
@@ -55,6 +58,25 @@ static func _host(ctx: CliSession) -> Host:
 
 static func _h_ipconfig(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
 	return CliResult.ok_output(CliFormatters.ipconfig(ctx.sim(), _host(ctx)))
+
+
+static func _h_ipconfig_all(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.ipconfig_all(ctx.sim(), _host(ctx)))
+
+
+static func _h_ipconfig_release(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return _dhcp_output(ctx, ctx.sim().dhcp_release(ctx.device_id()))
+
+
+static func _h_ipconfig_renew(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return _dhcp_output(ctx, ctx.sim().dhcp_renew(ctx.device_id()))
+
+
+## The adapter as it now stands, or Windows' error.
+static func _dhcp_output(ctx: CliSession, r: DhcpResult) -> CliResult:
+	if r.ok:
+		return CliResult.ok_output(CliFormatters.ipconfig(ctx.sim(), _host(ctx)))
+	return CliResult.failure(CliFormatters.dhcp_error(_host(ctx), r.reason))
 
 
 static func _h_ipconfig_set(ctx: CliSession, args: Array, _negated: bool) -> CliResult:

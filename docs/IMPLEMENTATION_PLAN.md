@@ -968,12 +968,15 @@ known shortcuts are in the
     the next one answers; it also skips addresses that something on its network
     already uses. A release the server can't hear leaves its binding.
   - Tests: `tests/net/test_dhcp.gd`, `tests/scenario/test_scenario_dhcp.gd`.
-- [ ] **6.2 DHCP commands.** PC shell: `ipconfig /all`, `/release`, `/renew`,
+- [x] **6.2 DHCP commands.** PC shell: `ipconfig /all`, `/release`, `/renew`,
   with Windows' wording for a static adapter, a disconnected one and a timeout.
   IOS routers: `show ip dhcp binding` in user EXEC, and the pool in
   `show running-config`. Update `ios-cli.md`.
   *Done when:* parse, state and golden tests pass, and `ipconfig` output for
   static hosts is unchanged.
+  - A successful `/release` or `/renew` prints the adapter as `ipconfig` does.
+    The pool's `answers_first` is a sim rule, so running-config leaves it out.
+  - Tests: `tests/cli/test_dhcp_commands.gd`.
 - [ ] **6.3 DHCP snooping.** `ip dhcp snooping`, `ip dhcp snooping vlan <n>`,
   `ip dhcp snooping trust` and their `no` forms on switches; offers dropped on
   untrusted ports; the binding table; `show ip dhcp snooping`,

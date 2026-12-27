@@ -189,6 +189,20 @@ owns `submit`; each shell supplies its prompt and its error text.
   (`ConfigResult.Reason.LOCKED`). The sim enforces this, and checks it before it
   looks at the values. The gateway may be off the host's subnet (that is the
   `WRONG_SUBNET` fault). No other config call can readdress a host.
+- `ipconfig /all` (M6) adds the host name, `Physical Address` (the display-only
+  `NetworkSim.host_mac`), `DHCP Enabled`, and `DHCP Server` while there is a
+  lease; the address reads `<ip>(Preferred)`. A disconnected NIC shows its media
+  state, MAC and DHCP setting only.
+- `ipconfig /release` and `/renew` (M6) call `NetworkSim.dhcp_release` and
+  `dhcp_renew`, then print the adapter as `ipconfig` does. They work on a
+  `locked` PC. Failures (`CliFormatters.dhcp_error`) follow a `Windows IP
+  Configuration` heading: a static adapter is `The operation failed as no adapter
+  is in the state permissible for` / `this operation.`; a disconnected one `No
+  operation can be performed on Ethernet0 while it has its media disconnected.`;
+  a renew nobody answers `An error occurred while renewing interface Ethernet0 :
+  unable to contact your DHCP server. Request has timed out.` (the old lease
+  stays); a release with no lease `An error occurred while releasing interface
+  Ethernet0 : An address has not yet been associated with the network endpoint.`
 - `ping <ip>` is Windows-style: `Pinging ... with 32 bytes of data:`, four
   `Reply from <ip>: bytes=32 time<1ms TTL=128` lines or four `Request timed out.`,
   a blank line, then `Ping statistics for <ip>:` and the packet line (plus the
@@ -516,6 +530,26 @@ same steps, so an inside host can ping the outside and the outside can reach
 the inside host at its global address. A reply from another address than the one pinged
 (say, the outside port marked but not the inside one, so the reply leaves
 untranslated) is dropped by the sender: `HOST_UNREACHABLE` at the sender.
+
+### M6 — DHCP (post-v1)
+
+`show ip dhcp binding` (USER_EXEC and PRIV_EXEC, routers only,
+`CliFormatters.dhcp_bindings`): one line per lease, in address order. The client
+id is `01` and the MAC; leases never expire. With no leases, or no pool, only
+the four heading lines print.
+
+```
+Bindings from all pools not associated with VRF:
+IP address          Client-ID/              Lease expiration        Type
+                    Hardware address/
+                    User name
+192.168.10.21       0102.0000.0000.01       Infinite                Automatic
+```
+
+No command builds a pool. A scenario's pool shows in `show running-config`
+after the users: an `ip dhcp excluded-address <first> [<last>]` line per range,
+`!`, then `ip dhcp pool <name>` with ` network`, ` default-router` and
+` lease infinite`, then `!`.
 
 ## Show commands (M1)
 

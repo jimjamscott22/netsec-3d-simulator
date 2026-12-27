@@ -245,7 +245,7 @@ Full grammar, prompts and error strings: `references/ios-cli.md`. Key behavior:
 | Device | Shell | Commands (v1) |
 | --- | --- | --- |
 | Router, switch | IOS-style | Per milestone, see `ios-cli.md` |
-| PC (`host`) | Mini Windows-style shell | `ipconfig`, `ipconfig /set <ip> <mask> <gw>` (refused with `Access is denied. Network settings are managed by IT.` when the scenario sets the host's `locked: true`), `ping <ip>`, `curl <url>` (M3), `help` |
+| PC (`host`) | Mini Windows-style shell | `ipconfig`, `ipconfig /all`, `/release` and `/renew` (M6), `ipconfig /set <ip> <mask> <gw>` (refused with `Access is denied. Network settings are managed by IT.` when the scenario sets the host's `locked: true`), `ping <ip>`, `curl <url>` (M3), `help` |
 | Server | Mini Linux-style shell | `ls [path]`, `cat <file>`, `grep [-i] [-c] <pattern> <file>`, `tail [-n N] <file>`, `wc -l <file>`, `edit <file>` (M3), `service <name> status`, `help` |
 
 The host and server shells are separate small command registries that share

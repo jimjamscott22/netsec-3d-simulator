@@ -207,7 +207,8 @@ Router# ping 192.168.20.10
 - The commands supported in each mission are listed in
   [`.claude/skills/netsec-sim/references/ios-cli.md`](.claude/skills/netsec-sim/references/ios-cli.md).
 
-**PCs** have a small Windows-style shell: `ipconfig`, `ping <ip>`,
+**PCs** have a small Windows-style shell: `ipconfig` (with `/all`,
+`/release` and `/renew`), `ping <ip>`,
 `curl <url>` (mission 3) and `help`.
 
 **Servers** have a small Linux-style shell: `ls`, `cat`, `grep [-i]`,
