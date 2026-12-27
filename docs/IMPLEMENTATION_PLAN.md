@@ -977,7 +977,7 @@ known shortcuts are in the
   - A successful `/release` or `/renew` prints the adapter as `ipconfig` does.
     The pool's `answers_first` is a sim rule, so running-config leaves it out.
   - Tests: `tests/cli/test_dhcp_commands.gd`.
-- [ ] **6.3 DHCP snooping.** `ip dhcp snooping`, `ip dhcp snooping vlan <n>`,
+- [x] **6.3 DHCP snooping.** `ip dhcp snooping`, `ip dhcp snooping vlan <n>`,
   `ip dhcp snooping trust` and their `no` forms on switches; offers dropped on
   untrusted ports; the binding table; `show ip dhcp snooping`,
   `show ip dhcp snooping binding` and running-config lines;
@@ -987,6 +987,10 @@ known shortcuts are in the
   the real server blocked with none trusted, no effect until both global and
   VLAN commands are set or in another VLAN, existing leases kept, and pings
   never affected.
+  - `L2.find(..., dhcp_offer)` drops the offer and lists the switches crossed
+    (`L2Hop`). `Dhcp.hears` ignores snooping, so 6.4 can tell "blocked" from
+    "not there". Scenarios can't start with snooping on: no mission needs it.
+  - Tests: `tests/net/test_dhcp_snooping.gd`, `tests/cli/test_snooping_commands.gd`.
 - [ ] **6.4 `dhcp_lease` objective.** `ObjectiveState.Type.DHCP_LEASE` with
   `from` and `server`, passing only if a renew now would get `server` again; the
   four `DHCP_*` reasons as hint keys; `config` paths under `dhcp_snooping`,

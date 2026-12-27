@@ -98,3 +98,44 @@ static func stick() -> TopoBuilder:
 	t.set_host("PC-A", "192.168.10.10", "255.255.255.0", "192.168.10.1")
 	t.set_host("PC-B", "192.168.20.10", "255.255.255.0", "192.168.20.1")
 	return t
+
+
+## The M6 layout without the intranet server: R1 (the real server) and two PCs
+## on S1's VLAN 10, and the home router behind SW2, which is in VLAN 1.
+static func rogue_dhcp(with_home: bool = true) -> TopoBuilder:
+	var t := TopoBuilder.new()
+	t.add("router_2port", "R1")
+	var s1: Switch = t.add("switch_24", "S1")
+	s1.add_vlan(10, "STAFF")
+	t.add("switch_24", "SW2")
+	for id: String in ["PC-A", "PC-B"]:
+		(t.add("pc", id) as Host).dhcp = true
+	t.cable("R1:GigabitEthernet0/0", "S1:GigabitEthernet0/1")
+	t.cable("S1:FastEthernet0/1", "PC-A:Ethernet0")
+	t.cable("S1:FastEthernet0/2", "PC-B:Ethernet0")
+	t.cable("S1:FastEthernet0/5", "SW2:FastEthernet0/1")
+	for port: String in ["GigabitEthernet0/1", "FastEthernet0/1", "FastEthernet0/2", "FastEthernet0/5"]:
+		t.access("S1:" + port, 10)
+	t.up("R1:GigabitEthernet0/0")
+	t.set_ip("R1:GigabitEthernet0/0", "192.168.10.1", "255.255.255.0")
+	(t.sim.get_device("R1") as Router).dhcp_pool = dhcp_pool("STAFF", "192.168.10.0", "192.168.10.1", "192.168.10.20")
+	if with_home:
+		t.add("router_2port", "HOME")
+		t.cable("SW2:FastEthernet0/2", "HOME:GigabitEthernet0/0")
+		t.up("HOME:GigabitEthernet0/0")
+		t.set_ip("HOME:GigabitEthernet0/0", "192.168.1.1", "255.255.255.0")
+		var home: DhcpPool = dhcp_pool("LAN", "192.168.1.0", "192.168.1.1", "192.168.1.99")
+		home.answers_first = true
+		(t.sim.get_device("HOME") as Router).dhcp_pool = home
+	return t
+
+
+## A /24 pool with `gateway` as default router, excluding it up to `last_excluded`.
+static func dhcp_pool(pool_name: String, network: String, gateway: String, last_excluded: String) -> DhcpPool:
+	var p := DhcpPool.new()
+	p.name = pool_name
+	p.network = network
+	p.mask = "255.255.255.0"
+	p.default_router = gateway
+	p.exclude(gateway, last_excluded)
+	return p

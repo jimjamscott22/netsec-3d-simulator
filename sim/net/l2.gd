@@ -9,8 +9,10 @@ enum Mode { CABLES, OPER, VLAN }
 
 
 ## Non-switch ports reached from `start_port`'s link (the start port itself is
-## excluded), deduplicated by port+tag, in deterministic order.
-static func reach(net: NetworkSim, start_port: String, start_tag: int, mode: Mode) -> Array[L2Endpoint]:
+## excluded), deduplicated by port+tag, in deterministic order. `dhcp_offer`
+## (VLAN mode only) floods a DHCP server's message instead of ordinary traffic: a
+## switch snooping in that VLAN drops it on an untrusted port.
+static func reach(net: NetworkSim, start_port: String, start_tag: int, mode: Mode, dhcp_offer: bool = false) -> Array[L2Endpoint]:
 	var found: Array[L2Endpoint] = []
 	var start: Interface = net.interface_at(start_port)
 	if start == null:
@@ -19,17 +21,22 @@ static func reach(net: NetworkSim, start_port: String, start_tag: int, mode: Mod
 	var seen: Dictionary[String, bool] = {}
 	var visited: Dictionary[String, bool] = {}
 	var queue: Array[Array] = []
-	_cross(net, start, start_tag, mode, start_key, found, seen, queue)
+	var no_trail: Array[L2Hop] = []
+	_cross(net, start, start_tag, mode, start_key, no_trail, found, seen, queue)
 	var head: int = 0
 	while head < queue.size():
 		var ingress: Interface = queue[head][0]
 		var tag: int = queue[head][1]
+		var trail: Array[L2Hop] = queue[head][2]
 		head += 1
 		var sw: Switch = net.get_device(ingress.device_id)
 		var vlan: int = 0
 		if mode == Mode.VLAN:
 			vlan = _ingress_vlan(sw, ingress, tag)
 			if vlan == 0:
+				continue
+			# Before `visited`, so a copy arriving on a trusted port still passes.
+			if dhcp_offer and sw.snoops(vlan) and not ingress.dhcp_trusted:
 				continue
 		var key: String = "%s|%d" % [sw.id, vlan]
 		if visited.has(key):
@@ -43,7 +50,9 @@ static func reach(net: NetworkSim, start_port: String, start_tag: int, mode: Mod
 				out_tag = _egress_tag(egress, vlan)
 				if out_tag < 0:
 					continue
-			_cross(net, egress, out_tag, mode, start_key, found, seen, queue)
+			var onward: Array[L2Hop] = trail.duplicate()
+			onward.append(L2Hop.new(sw.id, vlan, egress.full_name))
+			_cross(net, egress, out_tag, mode, start_key, onward, found, seen, queue)
 	return found
 
 
@@ -58,16 +67,22 @@ static func attachment_port(_net: NetworkSim, iface: Interface) -> String:
 ## must also match: 0 for a physical target, `dot1q_vlan` for a subinterface
 ## (and a subinterface with `dot1q_vlan <= 0` is never reachable).
 static func reaches(net: NetworkSim, start_port: String, start_tag: int, mode: Mode, target: Interface) -> bool:
+	return find(net, start_port, start_tag, mode, target) != null
+
+
+## The endpoint `reaches` looks for, with the switches on the way; null if the
+## flood does not get to `target`.
+static func find(net: NetworkSim, start_port: String, start_tag: int, mode: Mode, target: Interface, dhcp_offer: bool = false) -> L2Endpoint:
 	var want_tag: int = 0
 	if mode == Mode.VLAN and target.is_sub():
 		if target.dot1q_vlan <= 0:
-			return false
+			return null
 		want_tag = target.dot1q_vlan
 	var attach: String = attachment_port(net, target)
-	for e: L2Endpoint in reach(net, start_port, start_tag, mode):
+	for e: L2Endpoint in reach(net, start_port, start_tag, mode, dhcp_offer):
 		if e.port == attach and (mode != Mode.VLAN or e.tag == want_tag):
-			return true
-	return false
+			return e
+	return null
 
 
 ## Sends a frame out of `from` across its cable. A switch on the far side is
@@ -78,6 +93,7 @@ static func _cross(
 	tag: int,
 	mode: Mode,
 	start_key: String,
+	trail: Array[L2Hop],
 	found: Array[L2Endpoint],
 	seen: Dictionary[String, bool],
 	queue: Array[Array]
@@ -90,13 +106,13 @@ static func _cross(
 	if mode != Mode.CABLES and not (from.admin_up and peer.admin_up):
 		return
 	if net.get_device(peer.device_id) is Switch:
-		queue.append([peer, tag])
+		queue.append([peer, tag, trail])
 		return
 	var key: String = "%s|%d" % [peer.port(), tag]
 	if peer.port() == start_key or seen.has(key):
 		return
 	seen[key] = true
-	found.append(L2Endpoint.new(peer.port(), tag))
+	found.append(L2Endpoint.new(peer.port(), tag, trail))
 
 
 ## The VLAN a frame joins on entering `port`, or 0 if the switch drops it.

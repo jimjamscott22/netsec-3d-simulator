@@ -8,7 +8,7 @@ extends RefCounted
 ## ACLs with `ip access-group` and `show access-lists` (task 5.1), and static
 ## NAT with `show ip nat translations` (task 5.2), and console passwords
 ## (`line console 0`, `password`, `login`), and a router's
-## `show ip dhcp binding` (task 6.2). Routers and switches get separate command tables, so a command that only exists on the
+## `show ip dhcp binding` (task 6.2), and DHCP snooping on switches (task 6.3). Routers and switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
 ## are checked in the handlers. Handlers change state only through NetworkSim.
@@ -115,7 +115,22 @@ static func build_switch_registry() -> CommandRegistry:
 	reg.describe(IFACE, "switchport access vlan", "Set VLAN when interface is in access mode")
 	_add_show(reg, "show vlan brief", _h_show_vlan_brief, "VTP all VLAN status in brief")
 	_describe_show(reg, "show vlan", "VTP VLAN status")
+	_register_snooping(reg)
 	return reg
+
+
+static func _register_snooping(reg: CommandRegistry) -> void:
+	_add(reg, G, "ip dhcp snooping", _h_snooping, "DHCP Snooping", true)
+	_add(reg, G, "ip dhcp snooping vlan <vlan-id>", _h_snooping_vlan, "DHCP Snooping vlan", true)
+	reg.describe(G, "ip dhcp", "Configure DHCP server and relay parameters")
+	reg.describe(G, "ip dhcp snooping vlan", "DHCP Snooping vlan")
+	_add(reg, IFACE, "ip dhcp snooping trust", _h_snooping_trust, "DHCP Snooping trust config", true)
+	reg.describe(IFACE, "ip", "Interface Internet Protocol config commands")
+	reg.describe(IFACE, "ip dhcp", "Configure DHCP parameters for this interface")
+	reg.describe(IFACE, "ip dhcp snooping", "DHCP Snooping")
+	_add_show(reg, "show ip dhcp snooping", _h_show_snooping, "DHCP snooping")
+	_add_show(reg, "show ip dhcp snooping binding", _h_show_snooping_binding, "DHCP snooping bindings")
+	_describe_show(reg, "show ip dhcp", "Show items in the DHCP database")
 
 
 static func _register_common(reg: CommandRegistry) -> void:
@@ -434,6 +449,26 @@ static func _h_show_nat_translations(ctx: CliSession, _args: Array, _negated: bo
 
 static func _h_show_dhcp_binding(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
 	return CliResult.ok_output(CliFormatters.dhcp_bindings(ctx.sim(), ctx.sim().get_device(ctx.device_id()) as Router))
+
+
+static func _h_snooping(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
+	return _rejected(ctx.sim().set_dhcp_snooping(ctx.device_id(), not negated), _first_word(negated))
+
+
+static func _h_snooping_vlan(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	return _rejected(ctx.sim().set_dhcp_snooping_vlan(ctx.device_id(), args[0], not negated), _first_word(negated))
+
+
+static func _h_snooping_trust(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
+	return _rejected(ctx.sim().set_dhcp_trust(_port(ctx), not negated), _first_word(negated))
+
+
+static func _h_show_snooping(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.dhcp_snooping(ctx.sim().get_device(ctx.device_id()) as Switch))
+
+
+static func _h_show_snooping_binding(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.dhcp_snooping_bindings(ctx.sim(), ctx.sim().get_device(ctx.device_id()) as Switch))
 
 
 static func _h_encapsulation(ctx: CliSession, args: Array, _negated: bool) -> CliResult:

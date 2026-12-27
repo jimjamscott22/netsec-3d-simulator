@@ -3,6 +3,11 @@ extends Device
 
 ## VLAN 1 always exists.
 var vlans: Dictionary[int, String] = {1: "default"}
+## `ip dhcp snooping` (task 6.3) and the VLANs it is set for. It takes both.
+var dhcp_snooping: bool = false
+var snooping_vlans: Array[int] = []
+## The binding table: host id -> the lease seen for it.
+var snooping_bindings: Dictionary[String, SnoopBinding] = {}
 
 
 func _init(p_id: String) -> void:
@@ -30,3 +35,15 @@ func remove_vlan(vlan_id: int) -> bool:
 		return false
 	vlans.erase(vlan_id)
 	return true
+
+
+## Whether DHCP snooping acts in this VLAN.
+func snoops(vlan_id: int) -> bool:
+	return dhcp_snooping and snooping_vlans.has(vlan_id)
+
+
+## Forgets the bindings of VLANs that are no longer snooped.
+func prune_snooping_bindings() -> void:
+	for host_id: String in snooping_bindings.keys():
+		if not snoops(snooping_bindings[host_id].vlan):
+			snooping_bindings.erase(host_id)

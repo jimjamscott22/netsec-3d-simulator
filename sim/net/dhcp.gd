@@ -3,7 +3,8 @@ extends RefCounted
 ## Stateless DHCP over a NetworkSim (task 6.1): which server answers a host's
 ## request, and with what. NetworkSim applies the result. No packets and no
 ## clock: a server is a router whose pool matches the interface it hears the
-## host on, and the order they answer in is fixed.
+## host on, and the order they answer in is fixed. A switch that snoops DHCP
+## drops an offer that arrives on an untrusted port (task 6.3).
 
 
 ## The offer `host_id` would take now: from a pool that `answers_first` if one
@@ -15,7 +16,7 @@ static func discover(net: NetworkSim, host_id: String) -> DhcpResult:
 	var host: Host = net.get_device(host_id)
 	var best: DhcpLease = null
 	for id: String in net.device_ids():
-		var iface: Interface = _serving_interface(net, host, id)
+		var iface: Interface = _serving_interface(net, host, id, true)
 		if iface == null:
 			continue
 		var pool: DhcpPool = (net.get_device(id) as Router).dhcp_pool
@@ -47,14 +48,23 @@ static func client_problem(net: NetworkSim, host_id: String) -> DhcpResult.Reaso
 	return DhcpResult.Reason.NONE
 
 
-## Whether DHCP server `server_id` and the host can talk.
+## Whether DHCP server `server_id` and the host can talk, whatever a snooping
+## switch would do to an offer.
 static func hears(net: NetworkSim, host: Host, server_id: String) -> bool:
-	return _serving_interface(net, host, server_id) != null
+	return _serving_interface(net, host, server_id, false) != null
 
 
-## The router's interface on its pool's network that can get an offer to
-## the host over L2; null if there is none.
-static func _serving_interface(net: NetworkSim, host: Host, router_id: String) -> Interface:
+## The switches between the server and the host, in order. `as_offer` follows
+## a server's message, which snooping can drop. Empty if it doesn't get through.
+static func trail(net: NetworkSim, host: Host, server_id: String, as_offer: bool) -> Array[L2Hop]:
+	var none: Array[L2Hop] = []
+	var iface: Interface = _serving_interface(net, host, server_id, as_offer)
+	return none if iface == null else _path(net, iface, host, as_offer).trail
+
+
+## The router's interface on its pool's network that can get a frame (an offer,
+## with `as_offer`) to the host over L2; null if there is none.
+static func _serving_interface(net: NetworkSim, host: Host, router_id: String, as_offer: bool) -> Interface:
 	var router: Router = net.get_device(router_id) as Router
 	if router == null or router.dhcp_pool == null:
 		return null
@@ -63,9 +73,13 @@ static func _serving_interface(net: NetworkSim, host: Host, router_id: String) -
 			continue
 		if not net.is_oper_up(iface.port()):
 			continue
-		if L2.reaches(net, L2.attachment_port(net, iface), iface.dot1q_vlan, L2.Mode.VLAN, host.nic()):
+		if _path(net, iface, host, as_offer) != null:
 			return iface
 	return null
+
+
+static func _path(net: NetworkSim, iface: Interface, host: Host, as_offer: bool) -> L2Endpoint:
+	return L2.find(net, L2.attachment_port(net, iface), iface.dot1q_vlan, L2.Mode.VLAN, host.nic(), as_offer)
 
 
 ## The server's own address and every one that answers it on that network, apart

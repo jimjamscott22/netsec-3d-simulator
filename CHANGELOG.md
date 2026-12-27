@@ -19,6 +19,8 @@ workflow uses the section as the release notes and refuses a tag that has none
 
 - `ipconfig /all`, `/release` and `/renew` on PCs, and `show ip dhcp binding` on
   routers. No mission uses DHCP yet; mission 6 will (#56).
+- DHCP snooping on switches: `ip dhcp snooping`, `ip dhcp snooping vlan`,
+  `ip dhcp snooping trust`, `show ip dhcp snooping` and its `binding` table (#PRNUM).
 
 ## [1.0.0-rc.2] - 2026-12-23
 

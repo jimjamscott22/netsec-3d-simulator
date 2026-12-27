@@ -1183,11 +1183,16 @@ func _take_offer(host: Host) -> DhcpResult:
 	nic.ip = r.lease.ip
 	nic.mask = r.lease.mask
 	host.gateway = r.lease.gateway
+	for hop: L2Hop in Dhcp.trail(self, host, r.lease.server_id, true):
+		var sw: Switch = _devices[hop.switch_id]
+		if sw.snoops(hop.vlan) and not sw.interface(hop.out_port).dhcp_trusted:
+			sw.snooping_bindings[host.id] = SnoopBinding.new(host.id, r.lease.ip, hop.vlan, hop.out_port)
 	return r
 
 
 ## PC shell `ipconfig /release`: the host gives its lease up. The server frees
-## the address only if it can hear the host.
+## the address only if it can hear the host, and the switches the message crosses
+## drop their snooping bindings for it.
 func dhcp_release(host_id: String) -> DhcpResult:
 	var problem: DhcpResult.Reason = Dhcp.client_problem(self, host_id)
 	if problem != DhcpResult.Reason.NONE:
@@ -1197,12 +1202,59 @@ func dhcp_release(host_id: String) -> DhcpResult:
 		return DhcpResult.failure(DhcpResult.Reason.NO_LEASE)
 	if Dhcp.hears(self, host, host.lease.server_id):
 		(_devices[host.lease.server_id] as Router).dhcp_pool.bindings.erase(host.id)
+		for hop: L2Hop in Dhcp.trail(self, host, host.lease.server_id, false):
+			(_devices[hop.switch_id] as Switch).snooping_bindings.erase(host.id)
 	host.lease = null
 	host.gateway = ""
 	host.nic().ip = ""
 	host.nic().mask = ""
 	_emit_config_changed(host.id)
 	return DhcpResult.released()
+
+
+## Switch `[no] ip dhcp snooping`. It acts only in the VLANs set with
+## `set_dhcp_snooping_vlan`. Leases already given out are left alone.
+func set_dhcp_snooping(device_id: String, enabled: bool) -> ConfigResult:
+	var sw: Switch = _switch(device_id)
+	if sw == null:
+		return _switch_failure(device_id)
+	if sw.dhcp_snooping == enabled:
+		return ConfigResult.success(false)
+	sw.dhcp_snooping = enabled
+	sw.prune_snooping_bindings()
+	_emit_config_changed(device_id)
+	return ConfigResult.success(true)
+
+
+## Switch `[no] ip dhcp snooping vlan <id>`. The VLAN need not exist yet.
+func set_dhcp_snooping_vlan(device_id: String, vlan_id: int, enabled: bool) -> ConfigResult:
+	var sw: Switch = _switch(device_id)
+	if sw == null:
+		return _switch_failure(device_id)
+	if not _valid_vlan(vlan_id):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if sw.snooping_vlans.has(vlan_id) == enabled:
+		return ConfigResult.success(false)
+	if enabled:
+		sw.snooping_vlans.append(vlan_id)
+		sw.snooping_vlans.sort()
+	else:
+		sw.snooping_vlans.erase(vlan_id)
+	sw.prune_snooping_bindings()
+	_emit_config_changed(device_id)
+	return ConfigResult.success(true)
+
+
+## Switch port `[no] ip dhcp snooping trust`.
+func set_dhcp_trust(port: String, trusted: bool) -> ConfigResult:
+	var i: Interface = _switch_interface(port)
+	if i == null:
+		return _switch_interface_failure(port)
+	if i.dhcp_trusted == trusted:
+		return ConfigResult.success(false)
+	i.dhcp_trusted = trusted
+	_emit_config_changed(i.device_id)
+	return ConfigResult.success(true)
 
 
 ## A host's or server's MAC address as 12 hex digits, or "" for anything else:
