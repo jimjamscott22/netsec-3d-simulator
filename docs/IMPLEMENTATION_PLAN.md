@@ -950,7 +950,7 @@ network, and the player stops it with DHCP snooping. The rules, layout and
 known shortcuts are in the
 [design](superpowers/specs/2026-12-27-m6-rogue-dhcp-design.md).
 
-- [ ] **6.1 DHCP servers and leases (sim).** `DhcpPool`, `DhcpLease` and
+- [x] **6.1 DHCP servers and leases (sim).** `DhcpPool`, `DhcpLease` and
   `DhcpResult` in `sim/devices` and `sim/net`; `Router.dhcp_pool` and its
   bindings; `Host.dhcp`, its lease and a display-only MAC;
   `NetworkSim.dhcp_renew`, `dhcp_release` and the read-only `dhcp_check`.
@@ -962,6 +962,12 @@ known shortcuts are in the
   VLAN, a full pool, excluded addresses, renewing to the same address, no
   server, a cable down, and every validation error; loading a scenario twice
   gives the same leases.
+  - The search is `Dhcp` (`sim/net/dhcp.gd`); `NetworkSim.host_mac` gives the
+    display-only MAC. A pool serves only through a router interface with the
+    pool's own network and mask. A server with no free address stays silent, so
+    the next one answers; it also skips addresses that something on its network
+    already uses. A release the server can't hear leaves its binding.
+  - Tests: `tests/net/test_dhcp.gd`, `tests/scenario/test_scenario_dhcp.gd`.
 - [ ] **6.2 DHCP commands.** PC shell: `ipconfig /all`, `/release`, `/renew`,
   with Windows' wording for a static adapter, a disconnected one and a timeout.
   IOS routers: `show ip dhcp binding` in user EXEC, and the pool in

@@ -136,6 +136,7 @@ static func _apply_host(host: Host, cfg: Dictionary) -> void:
 		nic.mask = cfg["mask"]
 	host.gateway = cfg.get("gateway", "")
 	host.locked = cfg.get("locked", false)
+	host.dhcp = cfg.get("dhcp", false)  # NetworkSim gets the lease once the links exist
 	if host is Server:
 		_apply_server(host as Server, cfg)
 
@@ -187,6 +188,8 @@ static func _apply_router(r: Router, cfg: Dictionary) -> void:
 				AclEntry.ANY_WILDCARD if any else e.get("wildcard", AclEntry.HOST_WILDCARD),
 			))
 		r.acls[ScenarioFields.parse_acl_key(key)] = entries
+	if cfg.has("dhcp_pool"):
+		r.dhcp_pool = _build_dhcp_pool(cfg["dhcp_pool"])
 	var interfaces: Dictionary = cfg.get("interfaces", {})
 	for written: String in interfaces:
 		if not IfName.is_subinterface(IfName.normalize(written)):
@@ -194,6 +197,18 @@ static func _apply_router(r: Router, cfg: Dictionary) -> void:
 	for written: String in interfaces:
 		if IfName.is_subinterface(IfName.normalize(written)):
 			_apply_interface(r.add_subinterface(written), interfaces[written])
+
+
+static func _build_dhcp_pool(entry: Dictionary) -> DhcpPool:
+	var pool := DhcpPool.new()
+	pool.name = entry["name"]
+	pool.network = entry["network"]
+	pool.mask = entry["mask"]
+	pool.default_router = entry["default_router"]
+	pool.answers_first = entry.get("answers_first", false)
+	for r: Dictionary in entry.get("excluded", []):
+		pool.exclude(r["from"], r["to"])
+	return pool
 
 
 ## `fields` holds only keys the validator allows for this device type.

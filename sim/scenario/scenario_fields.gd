@@ -32,6 +32,7 @@ const HOST_FIELDS: Dictionary = {
 	"mask": Kind.MASK,
 	"gateway": Kind.IPV4,
 	"locked": Kind.BOOL,
+	"dhcp": Kind.BOOL,
 }
 
 

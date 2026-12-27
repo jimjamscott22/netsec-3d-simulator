@@ -7,6 +7,8 @@ var static_routes: Array[Dictionary] = []
 var nat_rules: Array = []
 ## Standard ACL number (1-99) -> Array of AclEntry, in the order entered.
 var acls: Dictionary = {}
+## Null when this router is no DHCP server.
+var dhcp_pool: DhcpPool = null
 var ip_routing: bool = true
 
 

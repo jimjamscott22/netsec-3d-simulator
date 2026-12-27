@@ -3,6 +3,10 @@ extends Device
 
 var gateway: String = ""
 var locked: bool = false
+## The NIC gets its addressing from DHCP. `lease` is null until a server answers
+## and after a release; the NIC and `gateway` always hold the lease's values.
+var dhcp: bool = false
+var lease: DhcpLease = null
 
 
 func kind() -> Kind:

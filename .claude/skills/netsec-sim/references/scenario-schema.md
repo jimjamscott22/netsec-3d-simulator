@@ -78,7 +78,7 @@ options}` and `report_max_attempts()`; never objectives, report answers or
   Hosts use `desk` instead, never `rack`/`slot`. Two devices can't share a
   rack slot or a desk.
 - `config` is the **starting** state, which is often deliberately broken:
-  - Router: `interfaces`, `routes`, `acls`, `enable_secret`,
+  - Router: `interfaces`, `routes`, `acls`, `dhcp_pool`, `enable_secret`,
     `console_password`. Switch: `interfaces`, `vlans`, `enable_secret`,
     `console_password`. (`users`, `domain_name`, `lines` arrive in M4.)
     `console_password` (one word) means `line console 0` has it and `login`.
@@ -86,6 +86,8 @@ options}` and `report_max_attempts()`; never objectives, report answers or
     user EXEC still runs `show ip route` and most other `show` commands.
   - Host: `ip`, `mask`, `gateway`, and `locked` (default false; true means
     the player can't change the host's addressing). `ip` and `mask` come together.
+    `dhcp: true` instead of those three: the host asks for a lease once the
+    scenario's links exist, and `locked` still lets the player renew it.
   - Server: as host, plus `files`, `services` and `vulns` (M3; see Patch
     regions below and docs/SPEC.md §7.5). Hosts may not have them.
 - Interface names in the file may be short form; the loader normalizes them.
@@ -127,6 +129,19 @@ uses it on the locked provider router:
 "acls": { "1": [ { "action": "permit", "source": "198.18.10.10" } ] },
 "interfaces": { "Gi0/0": { "ip": "198.18.0.1", "mask": "255.255.255.252", "acl_in": 1 } }
 ```
+
+`dhcp_pool` (routers, M6) makes the router a DHCP server:
+
+```json
+"dhcp_pool": { "name": "STAFF", "network": "192.168.10.0", "mask": "255.255.255.0", "default_router": "192.168.10.1",
+               "excluded": [ { "from": "192.168.10.1", "to": "192.168.10.20" } ], "answers_first": false }
+```
+
+`excluded` and `answers_first` are optional. One of the router's `interfaces`
+must have an address in that network with that mask; only hosts that share its
+VLAN are served. When a host can hear several servers, one with
+`answers_first` wins (a home router beats IOS, which pings an address before
+offering it), then device id order. Leases never expire.
 
 ## Links
 
