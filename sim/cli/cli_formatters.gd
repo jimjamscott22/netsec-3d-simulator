@@ -36,9 +36,13 @@ const WIN_PING_TTL: int = 128
 ## Column width of `show ip nat translations`.
 const NAT_COLUMN: int = 19
 
+## Column widths of `show ip dhcp binding`.
+const DHCP_IP_COL: int = 20
+const DHCP_COL: int = 24
+
 ## Windows-style shell. Each entry: summary for `help`, then usage lines.
 const HOST_COMMAND_HELP: Dictionary = {
-	"ipconfig": ["Displays the IP configuration of this computer.", ["ipconfig", "ipconfig /set <ip> <mask> <gateway>"]],
+	"ipconfig": ["Displays the IP configuration of this computer.", ["ipconfig", "ipconfig /all", "ipconfig /release", "ipconfig /renew", "ipconfig /set <ip> <mask> <gateway>"]],
 	"ping": ["Tests the connection to another computer.", ["ping <ip address>"]],
 	"curl": ["Requests a web page and prints what the server sends back.", ["curl <url>", "curl \"<url with spaces>\""]],
 	"ssh": ["Opens a secure shell to a router or switch.", ["ssh -l <user> <ip address>"]],
@@ -107,6 +111,56 @@ static func ipconfig(sim: NetworkSim, host: Host) -> String:
 	lines.append(_win_field("Subnet Mask . . . . . . . . . . . ", nic.mask if nic.has_address() else ""))
 	lines.append(_win_field("Default Gateway . . . . . . . . . ", host.gateway))
 	return "\n".join(lines)
+
+
+## `ipconfig /all`: the host name, then the adapter with its MAC address and how
+## it gets its addressing. The DHCP server line appears only with a lease.
+static func ipconfig_all(sim: NetworkSim, host: Host) -> String:
+	var nic: Interface = host.nic()
+	var up: bool = sim.is_oper_up(nic.port())
+	var lines: PackedStringArray = [
+		"Windows IP Configuration", "",
+		_win_field("Host Name . . . . . . . . . . . . ", host.hostname), "",
+		"Ethernet adapter %s:" % nic.full_name, "",
+	]
+	if not up:
+		lines.append(_win_field("Media State . . . . . . . . . . . ", "Media disconnected"))
+	lines.append(_win_field("Connection-specific DNS Suffix  . ", ""))
+	lines.append(_win_field("Physical Address. . . . . . . . . ", _grouped(sim.host_mac(host.id), 2, "-").to_upper()))
+	lines.append(_win_field("DHCP Enabled. . . . . . . . . . . ", "Yes" if host.dhcp else "No"))
+	if not up:
+		return "\n".join(lines)
+	lines.append(_win_field("IPv4 Address. . . . . . . . . . . ", (nic.ip + "(Preferred)") if nic.has_address() else ""))
+	lines.append(_win_field("Subnet Mask . . . . . . . . . . . ", nic.mask if nic.has_address() else ""))
+	lines.append(_win_field("Default Gateway . . . . . . . . . ", host.gateway))
+	if host.lease != null:
+		lines.append(_win_field("DHCP Server . . . . . . . . . . . ", host.lease.server_ip))
+	return "\n".join(lines)
+
+
+## What a failed `ipconfig /renew` or `/release` prints, in Windows' words.
+static func dhcp_error(host: Host, reason: DhcpResult.Reason) -> String:
+	var adapter: String = host.nic().full_name
+	var text: String = ""
+	match reason:
+		DhcpResult.Reason.NO_SERVER:
+			text = "An error occurred while renewing interface %s : unable to contact your DHCP server. Request has timed out." % adapter
+		DhcpResult.Reason.NO_LEASE:
+			text = "An error occurred while releasing interface %s : An address has not yet been associated with the network endpoint." % adapter
+		DhcpResult.Reason.MEDIA_DISCONNECTED:
+			text = "No operation can be performed on %s while it has its media disconnected." % adapter
+		_:
+			text = "The operation failed as no adapter is in the state permissible for\nthis operation."
+	return "Windows IP Configuration\n\n" + text
+
+
+## `text` cut into groups of `size` characters: a MAC address in the style of
+## Windows (02-00-...) or IOS (0200.0000...).
+static func _grouped(text: String, size: int, separator: String) -> String:
+	var parts := PackedStringArray()
+	for i in range(0, text.length(), size):
+		parts.append(text.substr(i, size))
+	return separator.join(parts)
 
 
 static func _win_field(label: String, value: String) -> String:
@@ -425,6 +479,8 @@ static func running_config(device: Device) -> String:
 		for username: String in device.users:
 			body.append("username %s secret 5 %s" % [username, secret_hash(str(device.users[username]))])
 		body.append("!")
+	if device is Router:
+		body.append_array(_dhcp_section(device as Router))
 	if not device.domain_name.is_empty():
 		body.append_array(["ip domain-name " + device.domain_name, "!"])
 	if device is Switch:
@@ -543,6 +599,48 @@ static func _nat_section(router: Router) -> PackedStringArray:
 		out.append(rule.config_text())
 	if not out.is_empty():
 		out.append("!")
+	return out
+
+
+## `show ip dhcp binding` (task 6.2): the heading, then one line per lease in
+## address order. The client id is IOS's: hardware type 01, then the MAC.
+static func dhcp_bindings(sim: NetworkSim, router: Router) -> String:
+	var out: PackedStringArray = [
+		"Bindings from all pools not associated with VRF:",
+		"IP address".rpad(DHCP_IP_COL) + "Client-ID/".rpad(DHCP_COL) + "Lease expiration".rpad(DHCP_COL) + "Type",
+		" ".repeat(DHCP_IP_COL) + "Hardware address/",
+		" ".repeat(DHCP_IP_COL) + "User name",
+	]
+	if router == null or router.dhcp_pool == null:
+		return "\n".join(out)
+	var bindings: Dictionary[String, String] = router.dhcp_pool.bindings
+	var clients: Array[String] = bindings.keys()
+	clients.sort_custom(func(a: String, b: String) -> bool: return IPv4.parse(bindings[a]) < IPv4.parse(bindings[b]))
+	for id in clients:
+		var client_id: String = _grouped("01" + sim.host_mac(id), 4, ".")
+		out.append(bindings[id].rpad(DHCP_IP_COL) + client_id.rpad(DHCP_COL) + "Infinite".rpad(DHCP_COL) + "Automatic")
+	return "\n".join(out)
+
+
+## The excluded addresses, then the pool, each followed by `!`.
+static func _dhcp_section(router: Router) -> PackedStringArray:
+	var out := PackedStringArray()
+	var pool: DhcpPool = router.dhcp_pool
+	if pool == null:
+		return out
+	for r in pool.excluded:
+		var first: String = IPv4.format(r[0])
+		var last: String = IPv4.format(r[1])
+		out.append("ip dhcp excluded-address " + (first if first == last else first + " " + last))
+	if not out.is_empty():
+		out.append("!")
+	out.append_array([
+		"ip dhcp pool " + pool.name,
+		" network %s %s" % [pool.network, pool.mask],
+		" default-router " + pool.default_router,
+		" lease infinite",
+		"!",
+	])
 	return out
 
 

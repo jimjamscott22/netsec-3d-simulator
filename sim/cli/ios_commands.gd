@@ -7,8 +7,8 @@ extends RefCounted
 ## `show ip route` (task 4.3), and the `ssh -l` client (task 4.4), and standard
 ## ACLs with `ip access-group` and `show access-lists` (task 5.1), and static
 ## NAT with `show ip nat translations` (task 5.2), and console passwords
-## (`line console 0`, `password`, `login`). Routers and
-## switches get separate command tables, so a command that only exists on the
+## (`line console 0`, `password`, `login`), and a router's
+## `show ip dhcp binding` (task 6.2). Routers and switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
 ## are checked in the handlers. Handlers change state only through NetworkSim.
@@ -56,6 +56,8 @@ static func build_router_registry() -> CommandRegistry:
 	_add_show(reg, "show ip route", _h_show_ip_route, "IP routing table")
 	_register_acls(reg)
 	_register_nat(reg)
+	_add_show(reg, "show ip dhcp binding", _h_show_dhcp_binding, "DHCP address bindings")
+	_describe_show(reg, "show ip dhcp", "Show items in the DHCP database")
 	return reg
 
 
@@ -428,6 +430,10 @@ static func _h_nat_static(ctx: CliSession, args: Array, negated: bool) -> CliRes
 
 static func _h_show_nat_translations(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
 	return CliResult.ok_output(CliFormatters.nat_translations(ctx.sim().get_device(ctx.device_id()) as Router))
+
+
+static func _h_show_dhcp_binding(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.dhcp_bindings(ctx.sim(), ctx.sim().get_device(ctx.device_id()) as Router))
 
 
 static func _h_encapsulation(ctx: CliSession, args: Array, _negated: bool) -> CliResult:

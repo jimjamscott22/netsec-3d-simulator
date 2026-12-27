@@ -196,6 +196,9 @@ func test_host_help_for_a_command_and_for_an_unknown_one() -> void:
 		"Displays the IP configuration of this computer.",
 		"",
 		"ipconfig",
+		"ipconfig /all",
+		"ipconfig /release",
+		"ipconfig /renew",
 		"ipconfig /set <ip> <mask> <gateway>",
 	]))
 	assert_str(CliFormatters.host_help_for("dir")).is_equal('This command is not supported by the help utility.  Try "dir /?".')
@@ -203,7 +206,7 @@ func test_host_help_for_a_command_and_for_an_unknown_one() -> void:
 
 func test_host_usage_lines() -> void:
 	assert_str(CliFormatters.host_usage("ping")).is_equal("Usage: ping <ip address>")
-	assert_str(CliFormatters.host_usage("IPCONFIG")).is_equal("Usage: ipconfig\n       ipconfig /set <ip> <mask> <gateway>")
+	assert_str(CliFormatters.host_usage("IPCONFIG")).is_equal("Usage: ipconfig\n       ipconfig /all\n       ipconfig /release\n       ipconfig /renew\n       ipconfig /set <ip> <mask> <gateway>")
 	assert_str(CliFormatters.host_usage("dir")).is_empty()
 
 

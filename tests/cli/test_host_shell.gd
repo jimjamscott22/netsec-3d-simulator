@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const NOT_RECOGNIZED: String = "'%s' is not recognized as an internal or external command,\noperable program or batch file."
 const LOCKED: String = "Access is denied. Network settings are managed by IT."
-const USAGE_IPCONFIG: String = "Usage: ipconfig\n       ipconfig /set <ip> <mask> <gateway>"
+const USAGE_IPCONFIG: String = "Usage: ipconfig\n       ipconfig /all\n       ipconfig /release\n       ipconfig /renew\n       ipconfig /set <ip> <mask> <gateway>"
 const USAGE_PING: String = "Usage: ping <ip address>"
 
 var _t: TopoBuilder
@@ -174,7 +174,7 @@ func test_ipconfig_set_bad_arguments_print_the_usage() -> void:
 		"ipconfig /set 10.1.2.3 255.0.255.0 10.1.0.1",
 		"ipconfig /set 10.1.2.3 255.255.0.0 gateway",
 		"ipconfig /set 10.1.2.3 255.255.0.0 10.1.0.1 extra",
-		"ipconfig /renew",
+		"ipconfig /flushdns",
 		"ipconfig extra",
 	]:
 		var r: CliResult = _a.submit(line)
