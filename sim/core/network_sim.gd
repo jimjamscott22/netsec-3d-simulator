@@ -1185,6 +1185,7 @@ func _take_offer(host: Host) -> DhcpResult:
 	host.gateway = r.lease.gateway
 	for hop: L2Hop in Dhcp.trail(self, host, r.lease.server_id, true):
 		var sw: Switch = _devices[hop.switch_id]
+		sw.snooping_bindings.erase(host.id)
 		if sw.snoops(hop.vlan) and not sw.interface(hop.out_port).dhcp_trusted:
 			sw.snooping_bindings[host.id] = SnoopBinding.new(host.id, r.lease.ip, hop.vlan, hop.out_port)
 	return r

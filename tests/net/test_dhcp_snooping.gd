@@ -160,6 +160,40 @@ func test_a_lease_on_a_trusted_port_is_not_recorded() -> void:
 	assert_dict(_switch().snooping_bindings).is_empty()
 
 
+func test_a_renew_after_the_port_is_trusted_drops_the_old_binding() -> void:
+	_lease_through_r1()
+	_sim.set_dhcp_trust("S1:FastEthernet0/1", true)
+	_sim.dhcp_renew("PC-A")
+	assert_dict(_switch().snooping_bindings).is_empty()
+
+
+func test_each_switch_on_a_trunk_path_checks_and_records() -> void:
+	# R1 serves VLAN 10 from a subinterface, through trunks on S1 and S2.
+	var t := TopoBuilder.new()
+	t.add("router_2port", "R1")
+	(t.add("pc", "PC-A") as Host).dhcp = true
+	for id: String in ["S1", "S2"]:
+		(t.add("switch_24", id) as Switch).add_vlan(10, "STAFF")
+	t.cable("R1:GigabitEthernet0/0", "S1:GigabitEthernet0/1")
+	t.cable("S1:GigabitEthernet0/2", "S2:GigabitEthernet0/1")
+	t.cable("S2:FastEthernet0/1", "PC-A:Ethernet0")
+	for port: String in ["S1:GigabitEthernet0/1", "S1:GigabitEthernet0/2", "S2:GigabitEthernet0/1"]:
+		t.trunk(port)
+	t.access("S2:FastEthernet0/1", 10)
+	t.up("R1:GigabitEthernet0/0")
+	t.subif("R1", "GigabitEthernet0/0.10", 10, "192.168.10.1", "255.255.255.0")
+	(t.sim.get_device("R1") as Router).dhcp_pool = TopoBuilder.dhcp_pool("STAFF", "192.168.10.0", "192.168.10.1", "192.168.10.20")
+	for id: String in ["S1", "S2"]:
+		t.sim.set_dhcp_snooping(id, true)
+		t.sim.set_dhcp_snooping_vlan(id, 10, true)
+	t.sim.set_dhcp_trust("S1:GigabitEthernet0/1", true)
+	assert_bool(t.sim.dhcp_renew("PC-A").ok).is_false()
+	t.sim.set_dhcp_trust("S2:GigabitEthernet0/1", true)
+	assert_bool(t.sim.dhcp_renew("PC-A").ok).is_true()
+	assert_str((t.sim.get_device("S1") as Switch).snooping_bindings["PC-A"].port).is_equal("GigabitEthernet0/2")
+	assert_str((t.sim.get_device("S2") as Switch).snooping_bindings["PC-A"].port).is_equal("FastEthernet0/1")
+
+
 func test_a_release_removes_the_binding() -> void:
 	_lease_through_r1()
 	_sim.dhcp_release("PC-A")

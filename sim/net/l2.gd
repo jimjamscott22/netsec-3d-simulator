@@ -43,7 +43,7 @@ static func reach(net: NetworkSim, start_port: String, start_tag: int, mode: Mod
 			continue
 		visited[key] = true
 		for egress: Interface in sw.interfaces.values():
-			if egress == ingress:
+			if egress == ingress or egress.peer_port.is_empty():
 				continue
 			var out_tag: int = 0
 			if mode == Mode.VLAN:
