@@ -316,7 +316,7 @@ once, the first time all pass. Loading signals nothing; reloading resets this.
   | --- | --- | --- |
   | `DHCP_BLOCKED` | no offer arrives, and snooping dropped one from `server` | `a switch drops R1's offers` |
   | `DHCP_NO_SERVER` | no offer arrives for another reason | `no DHCP server answers PC-A`, `PC-A is not connected` or `PC-A has a static address` |
-  | `DHCP_WRONG_SERVER` | a renew now would get another server | `192.168.1.1 answers first, not R1` |
+  | `DHCP_WRONG_SERVER` | a renew now would get another server | `a renew now would not get it from R1` |
   | `DHCP_STALE_LEASE` | a renew now would get `server`, but the host has no lease from it | `PC-A has not renewed its address yet` |
 - `config` values: "not set" reads as null (no `ip`, `dot1q_vlan` 0, a trunk
   that allows every VLAN, an empty host gateway), so `equals: null` passes

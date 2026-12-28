@@ -165,10 +165,27 @@ func test_with_no_scenario_files_the_menu_says_so() -> void:
 # --- a long mission list ----------------------------------------------------------
 
 
-func test_the_shipped_missions_fit_a_720p_screen_without_scrolling() -> void:
+func test_the_shipped_missions_keep_every_button_on_a_720p_screen() -> void:
+	# Six missions no longer fit without scrolling.
 	var menu: MainMenu = await _menu_in(Vector2i(1280, 720))
-	assert_bool(menu.missions_scroll().get_v_scroll_bar().visible).is_false()
-	assert_bool(_is_inside(menu.quit_button(), Rect2(0, 0, 1280, 720))).is_true()
+	var screen := Rect2(0, 0, 1280, 720)
+	assert_bool(_is_inside(menu.missions_scroll(), screen)).is_true()
+	assert_bool(_is_inside(menu.quit_button(), screen)).is_true()
+
+
+func test_the_menu_opens_on_the_next_mission_to_play() -> void:
+	_use_missions(9)
+	var menu: MainMenu = await _menu_in(Vector2i(1280, 720))
+	assert_bool(menu.start_button(8).has_focus()).is_true()
+	var row: Control = menu.start_button(8).get_parent().get_parent()
+	assert_bool(_is_inside(row, menu.missions_scroll().get_global_rect())).is_true()
+
+
+func test_the_menu_opens_on_the_first_mission_when_all_are_completed() -> void:
+	_use_missions(3)
+	Progress.mark_completed("copy_3")
+	var menu: MainMenu = await _menu_in(Vector2i(1280, 720))
+	assert_bool(menu.start_button(0).has_focus()).is_true()
 
 
 func test_a_long_mission_list_scrolls_and_keeps_every_button_on_screen() -> void:
@@ -194,6 +211,9 @@ func test_focusing_a_mission_below_the_fold_scrolls_to_it() -> void:
 	var view: Rect2 = menu.missions_scroll().get_global_rect()
 	# The whole row, not just its button: the row's panel holds both.
 	var row: Control = menu.start_button(8).get_parent().get_parent()
+	menu.start_button(0).grab_focus()
+	for frame: int in 4:
+		await get_tree().process_frame
 	assert_bool(_is_inside(row, view)).is_false()
 	menu.start_button(8).grab_focus()
 	for frame: int in 4:

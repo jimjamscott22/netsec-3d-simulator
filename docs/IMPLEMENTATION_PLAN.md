@@ -1007,6 +1007,11 @@ known shortcuts are in the
   `CHANGELOG.md`, README and SPEC §7.1.
   *Done when:* the smoke test and every shortcut test pass, both cards fit
   1280×720, and a human has done the new-player run and the lowest-spec check.
+  - Built, with a first scripted run (`docs/playtest/results/m6_rogue_dhcp/`).
+    Open: the human new-player run and the lowest-spec check.
+  - The HUD no longer names the rogue server: a wrong-server lease reads "a
+    renew now would not get it from R1", so the diagnosis is the player's.
+  - Six missions scroll in the menu, so it now opens on the next one to play.
 
 **Exit criteria:** the mission can be finished only by snooping VLAN 10 with
 R1's port as the one trusted port.

@@ -132,8 +132,8 @@ without them; `ObjectiveState.bonus`, "Bonus: " on the HUD and debrief),
 routers can start with access lists (scenario `acls`, interface
 `acl_in`/`acl_out`), and M2 gained EDGE and a locked provider side in rack B
 so the player can block the attacker with an ACL once the IP is reported
-(`tests/scenario/test_m2_bonus.gd`). The plan's next tasks are M6's
-(6.1 to 6.5, a rogue DHCP server stopped with DHCP snooping; design in
+(`tests/scenario/test_m2_bonus.gd`). M6 is tasks
+6.1 to 6.5 (a rogue DHCP server stopped with DHCP snooping; design in
 `docs/superpowers/specs/2026-12-27-m6-rogue-dhcp-design.md`); DHCP servers
 and leases (`Dhcp`, `DhcpPool`, `DhcpLease`, `DhcpResult`,
 `NetworkSim.dhcp_check`/`dhcp_renew`/`dhcp_release`, scenario `dhcp_pool` and
@@ -142,7 +142,13 @@ router's `show ip dhcp binding` (task 6.2), and DHCP snooping on switches
 (`NetworkSim.set_dhcp_snooping`/`set_dhcp_snooping_vlan`/`set_dhcp_trust`,
 `SnoopBinding`, `DeviceView.dhcp_snooping()`, task 6.3), and the `dhcp_lease`
 objective with `config` paths under `dhcp_snooping` (`LeaseCheck`,
-`NetworkSim.lease_check`, `ObjectiveState.lease_reason`, task 6.4). The other open tasks need the owner (playtests, R1 checks).
+`NetworkSim.lease_check`, `ObjectiveState.lease_reason`, task 6.4). The M6
+mission (`scenarios/m6_rogue_dhcp.json`, "Wrong Turn": DHCP snooping on S1
+against a home router at reception; reception's consoles are locked and R1 is
+read-only) and its playtest checklist (`docs/playtest/m6_rogue_dhcp.md`) with a
+first scripted run are done (task 6.5); like 5.5 it stays unticked until a human
+does the new-player run and the lowest-spec performance check. The main menu
+opens on the next mission to play. The other open tasks need the owner (playtests, R1 checks).
 From the parking lot, the pause menu is done (`ui/pause_menu.tscn`,
 `PauseMenu`, `Player.pause_requested`): Esc in the room with nothing to
 cancel opens Resume / Settings / Main menu; the plan records such items

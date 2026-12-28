@@ -1,0 +1,60 @@
+# Replays the M6 solution ("Wrong Turn") through the terminal, looking at the
+# fault first.
+#   godot --path . --resolution 1280x720 -s tools/playtest/drive_mission.gd -- \
+#       m6_rogue_dhcp tools/playtest/m6_rogue_dhcp.txt /tmp/m6shots
+@states start
+@wait 10
+@shot 01_hud_start
+@open PC-A
+ipconfig /all
+ping 10.0.50.10
+ipconfig /release
+ipconfig /renew
+@shot 02_pca_wrong_server
+@transcript
+@close
+@open R1
+show ip dhcp binding
+@shot 03_r1_no_bindings
+@close
+@open HOME
+@shot 04_home_locked
+@close
+@open S1
+enable
+configure terminal
+ip dhcp snooping
+ip dhcp snooping vlan 10
+end
+@close
+@states nothing trusted
+@open PC-A
+ipconfig /renew
+@shot 05_pca_blocked
+@close
+@open S1
+enable
+configure terminal
+interface g0/1
+ip dhcp snooping trust
+end
+show ip dhcp snooping
+@shot 06_s1_snooping
+@close
+@states before renewing
+@open PC-A
+ipconfig /renew
+ping 10.0.50.10
+ping 192.168.10.20
+@shot 07_pca_fixed
+@close
+@open S1
+show ip dhcp snooping binding
+@shot 08_s1_binding
+@transcript
+@close
+@open PC-B
+ipconfig /renew
+@close
+@wait 30
+@shot 09_debrief

@@ -36,7 +36,7 @@ Where this spec and the skill disagree on scope or ordering, this spec wins.
 
 - Real packets, real timing, packet loss, or real network access. Nothing
   leaves the game.
-- STP, dynamic routing (OSPF, EIGRP), IPv6, DHCP (planned for M6, §10).
+- STP, dynamic routing (OSPF, EIGRP), IPv6. DHCP came after v1, with M6 (§10).
 - Multiplayer, voice, or a level editor.
 - A full IOS clone. Only the commands the missions need.
 - Copying the reference game's name, branding, or assets. It is inspiration
@@ -382,8 +382,9 @@ returns errors with JSON paths before any state is built.
 | 3 | `m3_web_patch` | Patch Tuesday | SQL injection and reflected XSS, and how to fix them | Server files, code editor, simulated HTTP |
 
 After v1: `m4_remote_access` ("Remote Hands": static routes between two
-routers, then SSH to the far one; task 4.5) and `m5_nat_acl` (static NAT +
-ACLs). Their CLI commands are already listed in `ios-cli.md`.
+routers, then SSH to the far one; task 4.5), `m5_nat_acl` ("Front Door":
+static NAT + ACLs; task 5.5) and `m6_rogue_dhcp` ("Wrong Turn": a home router's
+DHCP server stopped with DHCP snooping; task 6.5). Their CLI commands are already listed in `ios-cli.md`.
 
 ### 7.2 Mission flow
 
@@ -710,7 +711,7 @@ Run tests:
   M2 with an optional "block the attacker with an ACL" bonus objective (done:
   M2 gained an edge router EDGE and a locked provider side; the bonus unlocks
   once the attacker's IP is reported).
-- **M6 Rogue DHCP (planned):** DHCP leases, DHCP snooping, a `dhcp_lease`
+- **M6 Rogue DHCP:** DHCP leases, DHCP snooping, a `dhcp_lease`
   objective ([design](superpowers/specs/2026-12-27-m6-rogue-dhcp-design.md)).
 - **Real backend (stretch):** a `NetworkBackend` interface so a terminal can
   attach to real FRRouting or VyOS containers in a homelab instead of the sim.
