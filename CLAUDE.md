@@ -140,7 +140,9 @@ and leases (`Dhcp`, `DhcpPool`, `DhcpLease`, `DhcpResult`,
 `dhcp`, task 6.1) are done, as are `ipconfig /all`, `/release` and `/renew` and the
 router's `show ip dhcp binding` (task 6.2), and DHCP snooping on switches
 (`NetworkSim.set_dhcp_snooping`/`set_dhcp_snooping_vlan`/`set_dhcp_trust`,
-`SnoopBinding`, `DeviceView.dhcp_snooping()`, task 6.3). The other open tasks need the owner (playtests, R1 checks).
+`SnoopBinding`, `DeviceView.dhcp_snooping()`, task 6.3), and the `dhcp_lease`
+objective with `config` paths under `dhcp_snooping` (`LeaseCheck`,
+`NetworkSim.lease_check`, `ObjectiveState.lease_reason`, task 6.4). The other open tasks need the owner (playtests, R1 checks).
 From the parking lot, the pause menu is done (`ui/pause_menu.tscn`,
 `PauseMenu`, `Player.pause_requested`): Esc in the room with nothing to
 cancel opens Resume / Settings / Main menu; the plan records such items

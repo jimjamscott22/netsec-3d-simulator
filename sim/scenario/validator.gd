@@ -45,6 +45,7 @@ const OBJECTIVE_PARAMS: Dictionary = {
 	"exploit_test": ["from", "device", "vuln", "expect"],
 	"ssh": ["from", "to_ip", "user", "to_device"],
 	"no_ping": ["from", "to_ip", "expect_reason", "at"],
+	"dhcp_lease": ["from", "server"],
 }
 ## Objective types a later milestone brings, with that milestone (none now).
 const FUTURE_OBJECTIVES: Dictionary = {}
@@ -66,6 +67,8 @@ const DHCP_POOL_FIELDS: Dictionary = {
 const DHCP_RANGE_KEYS: Array[String] = ["from", "to"]
 const ACL_ENTRY_KEYS: Array[String] = ["action", "source", "wildcard"]
 const ACL_ACTIONS: Array[String] = ["permit", "deny"]
+## `config` paths under a switch's `dhcp_snooping`.
+const SNOOPING_PATHS: Array[String] = ["enabled", "vlans", "trusted_ports"]
 const HOST_CONFIG_PATHS: Array[String] = ["hostname", "ip", "mask", "gateway", "locked"]
 const STEP_KINDS: String = 'a step has either "device" with one of "commands", "patch" or "http", "link", or "report"'
 const DEVICE_STEP_ACTIONS: Array[String] = ["commands", "patch", "http"]
@@ -268,7 +271,12 @@ func _check_device(entry: Variant, path: String, placements: Dictionary) -> void
 	var type: String = _check_device_type(dev, path)
 	var model: String = _check_device_model(dev, path, type)
 	if not id.is_empty():
-		_devices[id] = {"type": type, "model": model}
+		var cfg: Variant = dev.get("config")
+		_devices[id] = {
+			"type": type, "model": model,
+			"dhcp": cfg is Dictionary and cfg.get("dhcp") is bool and cfg["dhcp"],
+			"dhcp_pool": cfg is Dictionary and cfg.has("dhcp_pool"),
+		}
 	if dev.has("hostname"):
 		var hn: String = _hostname_problem(dev["hostname"])
 		if not hn.is_empty():
@@ -1341,6 +1349,8 @@ func _check_objective(entry: Variant, path: String, ids: Dictionary) -> void:
 			_check_ssh_objective(obj, path)
 		"no_ping":
 			_check_no_ping_objective(obj, path)
+		"dhcp_lease":
+			_check_dhcp_lease_objective(obj, path)
 		_:
 			_check_config_objective(obj, path)
 
@@ -1458,6 +1468,16 @@ func _check_ssh_objective(obj: Dictionary, path: String) -> void:
 		var bad_user: String = ScenarioFields.check_value(ScenarioFields.Kind.NAME, obj["user"])
 		if not bad_user.is_empty():
 			_err(_key(path, "user"), "must " + bad_user)
+
+
+## `from` starts on DHCP (no command turns it on) and `server` has a pool (M6).
+func _check_dhcp_lease_objective(obj: Dictionary, path: String) -> void:
+	var from: String = _device_ref(obj, "from", path, true)
+	if not from.is_empty() and not _devices[from]["type"].is_empty() and not _devices[from]["dhcp"]:
+		_err(_key(path, "from"), 'must be a host with "dhcp": true')
+	var server: String = _device_ref(obj, "server", path, true)
+	if not server.is_empty() and not _devices[server]["type"].is_empty() and not _devices[server]["dhcp_pool"]:
+		_err(_key(path, "server"), "must be a router with a dhcp_pool")
 
 
 # --- vuln_patched and exploit_test objectives (M3) ----------------------------------
@@ -1598,7 +1618,8 @@ func _path_keys(value: Variant, path: String) -> Array[String]:
 
 ## Validates the path against the device's config and returns what `equals`
 ## must look like, as {kind, fields?}; null (after reporting) if the path is bad.
-## Valid paths: hostname; interfaces/<name>[/<field>]; vlans/<id> (switch);
+## Valid paths: hostname; interfaces/<name>[/<field>]; vlans/<id> and
+## dhcp_snooping/<enabled|vlans|trusted_ports> (switch);
 ## ip, mask, gateway, locked (host or server).
 func _check_config_path(keys: Array[String], path: String, type: String, model: String) -> Variant:
 	var head: String = keys[0]
@@ -1614,9 +1635,14 @@ func _check_config_path(keys: Array[String], path: String, type: String, model: 
 			_err(path, "VLAN ids are numbers from 1 to 4094")
 			return null
 		return {"kind": "vlan_name"}
+	if head == "dhcp_snooping" and type == "switch":
+		if keys.size() != 2 or not keys[1] in SNOOPING_PATHS:
+			_err(path, "dhcp_snooping needs one of " + ", ".join(SNOOPING_PATHS))
+			return null
+		return {"kind": "snooping_" + keys[1], "model": model}
 	if head == "interfaces" and keys.size() >= 2 and keys.size() <= 3:
 		return _check_interface_path(keys, path, type, model)
-	var options: String = "hostname, interfaces" + (", vlans" if type == "switch" else "")
+	var options: String = "hostname, interfaces" + (", vlans, dhcp_snooping" if type == "switch" else "")
 	_err(path, "unknown config path for a %s (start with one of %s)" % [type, options])
 	return null
 
@@ -1642,14 +1668,18 @@ func _check_interface_path(keys: Array[String], path: String, type: String, mode
 	return {"kind": table[keys[2]]}
 
 
-## `equals` must fit the leaf the path points at. null is always allowed: it
-## means "not set" (or, for an interface or VLAN, "doesn't exist").
+## `equals` must fit the leaf the path points at. null is allowed except under
+## dhcp_snooping, which is never unset: it means "not set" (or, for an interface
+## or VLAN, "doesn't exist").
 func _check_equals(value: Variant, path: String, leaf: Dictionary) -> void:
-	if value == null:
+	if value == null and not str(leaf["kind"]).begins_with("snooping_"):
 		return
 	var kind: Variant = leaf["kind"]
 	if kind is String and kind == "interface":
 		_check_interface_equals(value, path, leaf)
+		return
+	if kind is String and (kind as String).begins_with("snooping_"):
+		_check_snooping_equals(value, path, leaf)
 		return
 	var bad: String
 	if kind is String:
@@ -1658,6 +1688,37 @@ func _check_equals(value: Variant, path: String, leaf: Dictionary) -> void:
 		bad = ScenarioFields.check_value(kind, value)
 	if not bad.is_empty():
 		_err(path, "must " + bad + " (or null)")
+
+
+## A bool, a list of VLAN ids, or a list of the switch's ports; [] is "none".
+func _check_snooping_equals(value: Variant, path: String, leaf: Dictionary) -> void:
+	if leaf["kind"] == "snooping_enabled":
+		if not value is bool:
+			_err(path, "must be true or false")
+		return
+	if not _expect_array(value, path):
+		return
+	var seen: Dictionary = {}
+	for i in (value as Array).size():
+		var v: Variant = value[i]
+		var p: String = "%s[%d]" % [path, i]
+		var id: Variant = null
+		if leaf["kind"] == "snooping_vlans":
+			var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.VLAN_ID, v)
+			if not bad.is_empty():
+				_err(p, "must " + bad)
+				continue
+			id = ScenarioFields.to_int(v)
+		else:
+			var name: String = IfName.normalize(v) if v is String else ""
+			var problem: String = "invalid interface name" if name.is_empty() else _interface_problem(name, "switch", leaf["model"])
+			if not problem.is_empty():
+				_err(p, problem)
+				continue
+			id = name
+		if seen.has(id):
+			_err(p, "listed twice")
+		seen[id] = true
 
 
 func _check_interface_equals(value: Variant, path: String, leaf: Dictionary) -> void:
@@ -1698,7 +1759,7 @@ func _check_hints(d: Dictionary) -> void:
 		if _need(hint, "reason", p):
 			var r: Variant = hint["reason"]
 			if not r is String or not reasons.has(r):
-				_err(_key(p, "reason"), "must be a ping or SSH fail reason (%s)" % ", ".join(reasons))
+				_err(_key(p, "reason"), "must be a ping, SSH or DHCP fail reason (%s)" % ", ".join(reasons))
 			elif seen.has(r):
 				_err(_key(p, "reason"), 'a second hint for "%s"' % r)
 			else:

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "m6_rogue_dhcp",
+  "sequence": 6,
+  "title": "Rogue DHCP fixture",
+  "briefing": "PC-A gets its address from the wrong server.",
+  "devices": [
+    { "id": "R1", "type": "router", "model": "router_2port", "hostname": "R1", "rack": "rack_a", "slot": 1,
+      "config": {
+        "interfaces": { "Gi0/0": { "admin_up": true, "ip": "192.168.10.1", "mask": "255.255.255.0" } },
+        "dhcp_pool": { "name": "STAFF", "network": "192.168.10.0", "mask": "255.255.255.0", "default_router": "192.168.10.1",
+                       "excluded": [{ "from": "192.168.10.1", "to": "192.168.10.20" }] } } },
+    { "id": "S1", "type": "switch", "model": "switch_24", "hostname": "S1", "rack": "rack_a", "slot": 3,
+      "config": { "vlans": { "10": "STAFF" },
+                  "interfaces": { "Fa0/1": { "mode": "access", "access_vlan": 10 },
+                                  "Fa0/5": { "mode": "access", "access_vlan": 10 },
+                                  "Gi0/1": { "mode": "access", "access_vlan": 10 } } } },
+    { "id": "HOME", "type": "router", "model": "router_2port", "hostname": "HOME", "rack": "rack_b", "slot": 1,
+      "config": {
+        "interfaces": { "Gi0/0": { "admin_up": true, "ip": "192.168.1.1", "mask": "255.255.255.0" } },
+        "dhcp_pool": { "name": "LAN", "network": "192.168.1.0", "mask": "255.255.255.0", "default_router": "192.168.1.1",
+                       "answers_first": true } } },
+    { "id": "PC-A", "type": "host", "model": "pc", "hostname": "PC-A", "desk": "desk_1",
+      "config": { "dhcp": true, "locked": true } }
+  ],
+  "links": [
+    { "a": "R1:Gi0/0", "b": "S1:Gi0/1", "locked": true },
+    { "a": "S1:Fa0/1", "b": "PC-A:Eth0", "locked": true },
+    { "a": "S1:Fa0/5", "b": "HOME:Gi0/0", "locked": true }
+  ],
+  "spare_cables": 0,
+  "objectives": [
+    { "id": "lease_a", "type": "dhcp_lease", "from": "PC-A", "server": "R1", "description": "PC-A gets its address from R1" },
+    { "id": "trusted", "type": "config", "device": "S1", "path": ["dhcp_snooping", "trusted_ports"], "equals": ["Gi0/1"],
+      "description": "Only R1's port is trusted" }
+  ],
+  "hints": [
+    { "reason": "DHCP_BLOCKED", "text": "blocked hint" },
+    { "reason": "DHCP_NO_SERVER", "text": "no server hint" },
+    { "reason": "DHCP_WRONG_SERVER", "text": "wrong server hint" },
+    { "reason": "DHCP_STALE_LEASE", "text": "stale hint" }
+  ],
+  "solution": [
+    { "device": "S1", "commands": [
+      "enable", "configure terminal", "ip dhcp snooping", "ip dhcp snooping vlan 10",
+      "interface gi0/1", "ip dhcp snooping trust", "end" ] },
+    { "device": "PC-A", "commands": ["ipconfig /renew"] }
+  ]
+}
