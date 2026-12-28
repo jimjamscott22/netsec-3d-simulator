@@ -300,6 +300,26 @@ func test_a_mission_with_hints_and_a_cable_keeps_those_lines() -> void:
 	assert_bool(hud.is_hint_shown()).is_true()
 
 
+# --- the dhcp_lease objective (task 6.4) ----------------------------------------------
+
+
+func test_a_dhcp_lease_hint_follows_its_reason() -> void:
+	DirAccess.make_dir_recursive_absolute(TEMP_DIR)
+	DirAccess.copy_absolute("res://tests/scenario/fixtures/valid_m6.json", TEMP_DIR + "/m6_rogue_dhcp.json")
+	Sim.scenario_dir = TEMP_DIR
+	assert_bool(Sim.load_scenario_id("m6_rogue_dhcp").ok).is_true()
+	var hud: MissionHud = _hud()
+	hud.toggle_hint()
+	assert_str(hud.hint_text()).contains("wrong server hint")
+	_run("S1", ["enable", "configure terminal", "ip dhcp snooping", "ip dhcp snooping vlan 10"])
+	assert_str(hud.hint_text()).is_empty()
+	hud.toggle_hint()
+	assert_str(hud.hint_text()).contains("blocked hint")
+	_run("S1", ["enable", "configure terminal", "interface gi0/1", "ip dhcp snooping trust"])
+	hud.toggle_hint()
+	assert_str(hud.hint_text()).contains("stale hint")
+
+
 # --- M3 details update on a save or a request (task 3.10 playtest) -----------------
 
 const SQLI_FIX: String = "  $res = $db->prepare(\"SELECT * FROM users WHERE name = ?\");\n  $res->execute([$user]);"

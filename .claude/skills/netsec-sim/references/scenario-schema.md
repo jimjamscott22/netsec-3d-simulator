@@ -235,6 +235,7 @@ type's params, and may have `order` and `bonus` (see below). All objective types
 | `ping` | `from`, `to_ip`, `to_device` (optional), `via` (optional) | `NetworkSim.ping(from, to_ip).success`; if `to_device` is set, it is the last entry in `hops`; if `via` is set, that device is in `hops` |
 | `no_ping` | `from`, `to_ip`, `expect_reason` (required), `at` (optional) | ping fails **with exactly that `fail_reason`**, e.g. `ACL_DENIED` (M5). `expect_reason` is a `FailReason` name other than `NONE`; `from` must not be a switch. While the ping gets through, the detail is "still reachable"; while its request arrives and only the reply is lost (`PingResult.reply_failed`), it is "still gets there; only the reply is lost", with no hint, since the source is not cut off; while it fails for another reason, the objective reports that reason and its hint, with detail "unreachable for another reason". With `at` (a device id), the ping must also fail on that device; a drop elsewhere reads "blocked, but not at <at>", with no hint, so a block on the wrong router does not count. The validator requires a `ping` objective with the same `from` or the same `to_ip` |
 | `ssh` | `from`, `to_ip`, `user`, optional `to_device` | `NetworkSim.ssh_check(from, to_ip, user).ok`: the address answers a ping from `from`, and the router or switch that owns it has a non-factory hostname, a domain name, an RSA key, vty line 0 with `transport input ssh` and `login local`, and the user (M4). `from` must not be a switch; `user` is one word. No password is checked. With `to_device` (a router or switch), the device that answers must be that one, or the objective fails with detail "reached, but X answered, not Y" (so a /32 for `to_ip` on another router is not a way round) |
+| `dhcp_lease` | `from`, `server` | `NetworkSim.lease_check(from, server).ok`: `from` has a lease from `server` **and** a renew right now would get that server again (M6). The second half stops a player shutting a rogue server's port, renewing and opening it again. `from` must be a host with `"dhcp": true`, `server` a router with a `dhcp_pool` |
 | `report` | `field`, `equals` | the player has filed the right answer for report field `field` (M2). `equals` must suit the field's kind: an IPv4 address, exactly one of a `choice`'s `options`, or non-empty text. At most one per field |
 | `config` | `device`, `path`, `equals` | a config value matches. `path` is a key (`"hostname"`) or an array of keys, with interface names normalized (`["interfaces", "Gi0/1", "mode"]`). An object `equals` matches when every key in it matches |
 | `vuln_patched` | `device`, `vuln` | the vuln's patch region fully matches an `accept` pattern (M3; see docs/SPEC.md §7.5). `device` must be a server and `vuln` one of its vulns |
@@ -260,6 +261,8 @@ can send (not a switch), `to_ip` an IPv4 address, `via` a router.
 | router, switch | `["interfaces", <name>]` | an object of interface fields (each may be null), or null for "doesn't exist" |
 | router, switch | `["interfaces", <name>, <field>]` | that field's value, or null for "not set" |
 | switch | `["vlans", <id>]` | the VLAN's name, or null for "doesn't exist" |
+| switch | `["dhcp_snooping", "enabled"]` | true or false |
+| switch | `["dhcp_snooping", "vlans"]`, `["dhcp_snooping", "trusted_ports"]` | a list of VLAN ids, or of port names (short forms allowed), in any order; `[]` for none. Null is not allowed |
 | host, server | `["ip"]`, `["mask"]`, `["gateway"]`, `["locked"]` | the value, or null |
 
 `<name>` may be short form. A router path may name a subinterface that doesn't
@@ -306,6 +309,15 @@ once, the first time all pass. Loading signals nothing; reloading resets this.
   detail `<to_ip> does not answer`. When `to_device` is set and another device
   answers, `ssh_reason` stays `NONE`, there is no hint, and the detail is
   `reached, but <answering> answered, not <to_device>`.
+- `dhcp_lease`: a failure sets `lease_reason` (`LeaseCheck.FailReason`), its hint
+  and a `detail`. The first that fits:
+
+  | Reason | When | `detail` |
+  | --- | --- | --- |
+  | `DHCP_BLOCKED` | no offer arrives, and snooping dropped one from `server` | `a switch drops R1's offers` |
+  | `DHCP_NO_SERVER` | no offer arrives for another reason | `no DHCP server answers PC-A`, `PC-A is not connected` or `PC-A has a static address` |
+  | `DHCP_WRONG_SERVER` | a renew now would get another server | `192.168.1.1 answers first, not R1` |
+  | `DHCP_STALE_LEASE` | a renew now would get `server`, but the host has no lease from it | `PC-A has not renewed its address yet` |
 - `config` values: "not set" reads as null (no `ip`, `dot1q_vlan` 0, a trunk
   that allows every VLAN, an empty host gateway), so `equals: null` passes
   exactly then. A missing interface or VLAN is null too. An object `equals`
@@ -400,10 +412,12 @@ copies only `{id, port, root}` of each service. Views never expose `files`,
 
 When a `ping` objective fails, the HUD can show the hint matching the
 resolver's `fail_reason`; an `ssh` objective shows the hint for its
-`ssh_reason`, or for the ping's reason when the target doesn't answer. Hints are
+`ssh_reason`, or for the ping's reason when the target doesn't answer, and a `dhcp_lease`
+objective the one for its `lease_reason`. Hints are
 optional; reasons without one show nothing. `reason` is a `PingResult.FailReason`
 name other than `NONE`, or an `SshResult.FailReason` name other than `NONE`,
-`UNREACHABLE` and `BAD_PASSWORD` (`ObjectiveEvaluator.hint_reasons()`), with at
+`UNREACHABLE` and `BAD_PASSWORD`, or a `LeaseCheck.FailReason` name other than
+`NONE` (`ObjectiveEvaluator.hint_reasons()`), with at
 most one hint per reason. `ScenarioView.hints()` returns them as
 `{reason: <name>, text}`.
 

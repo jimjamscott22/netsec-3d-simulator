@@ -1158,6 +1158,12 @@ func dhcp_check(host_id: String) -> DhcpResult:
 	return Dhcp.discover(self, host_id)
 
 
+## Whether the host has a lease from `server_id` and a renew right now would get
+## that server again (the `dhcp_lease` objective). Changes nothing.
+func lease_check(host_id: String, server_id: String) -> LeaseCheck:
+	return LeaseCheck.of(self, host_id, server_id)
+
+
 ## PC shell `ipconfig /renew`: asks every server that can hear the host and takes
 ## the first answer. With no answer the host keeps the lease it had. Works on a
 ## `locked` host, whose addressing is still its server's to give.

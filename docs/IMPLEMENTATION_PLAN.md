@@ -991,12 +991,15 @@ known shortcuts are in the
     (`L2Hop`). `Dhcp.hears` ignores snooping, so 6.4 can tell "blocked" from
     "not there". Scenarios can't start with snooping on: no mission needs it.
   - Tests: `tests/net/test_dhcp_snooping.gd`, `tests/cli/test_snooping_commands.gd`.
-- [ ] **6.4 `dhcp_lease` objective.** `ObjectiveState.Type.DHCP_LEASE` with
+- [x] **6.4 `dhcp_lease` objective.** `ObjectiveState.Type.DHCP_LEASE` with
   `from` and `server`, passing only if a renew now would get `server` again; the
   four `DHCP_*` reasons as hint keys; `config` paths under `dhcp_snooping`,
   including a list of port names. Update `scenario-schema.md`.
   *Done when:* each reason has a test, shut / renew / `no shutdown` does not
   pass, and the HUD shows the matching hint.
+  - `NetworkSim.lease_check` returns a `LeaseCheck`; the HUD names a wrong server
+    by its address, as `ipconfig /all` does, so finding the device is left to the
+    player. Tests: `tests/scenario/test_objectives_m6.gd` (fixture `valid_m6.json`).
 - [ ] **6.5 Mission, smoke test and playtest.** `scenarios/m6_rogue_dhcp.json`,
   one test per shortcut in the design's table, a scripted run
   (`tools/playtest/m6_rogue_dhcp.txt`), the checklist

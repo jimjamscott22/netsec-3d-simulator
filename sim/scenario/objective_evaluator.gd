@@ -30,6 +30,9 @@ static func hint_reasons() -> Array:
 	for name: String in SshResult.FailReason.keys():
 		if not name in ["NONE", "UNREACHABLE", "BAD_PASSWORD"]:
 			out.append(name)
+	for name: String in LeaseCheck.FailReason.keys():
+		if name != "NONE":
+			out.append(name)
 	return out
 
 
@@ -94,6 +97,9 @@ func _evaluate_one(sim: NetworkSim, obj: Dictionary) -> ObjectiveState:
 		"no_ping":
 			s.type = ObjectiveState.Type.NO_PING
 			_evaluate_no_ping(sim, obj, s)
+		"dhcp_lease":
+			s.type = ObjectiveState.Type.DHCP_LEASE
+			_evaluate_dhcp_lease(sim, obj, s)
 		_:
 			s.type = ObjectiveState.Type.CONFIG
 			s.passed = _config_matches(sim.device_view(obj["device"]), _path_keys(obj["path"]), obj["equals"])
@@ -228,6 +234,38 @@ func _evaluate_ssh(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:
 	s.detail = ssh_detail(r.reason, r.target_id, obj["user"])
 
 
+## Passes while `from` holds a lease from `server` and a renew right now would get
+## that server again.
+func _evaluate_dhcp_lease(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:
+	var r: LeaseCheck = sim.lease_check(obj["from"], obj["server"])
+	s.passed = r.ok
+	if r.ok:
+		return
+	s.lease_reason = r.reason
+	s.hint = _hints.get(LeaseCheck.reason_name(r.reason), "")
+	s.detail = lease_detail(r, obj["from"], obj["server"])
+
+
+## The status line for a lease that doesn't count. A wrong server is given by the
+## address `ipconfig /all` shows, not by name: finding it is the player's job.
+static func lease_detail(r: LeaseCheck, from: String, server: String) -> String:
+	match r.reason:
+		LeaseCheck.FailReason.DHCP_BLOCKED:
+			return "a switch drops %s's offers" % server
+		LeaseCheck.FailReason.DHCP_WRONG_SERVER:
+			return "%s answers first, not %s" % [r.offered_by, server]
+		LeaseCheck.FailReason.DHCP_STALE_LEASE:
+			return "%s has not renewed its address yet" % from
+		LeaseCheck.FailReason.DHCP_NO_SERVER:
+			match r.problem:
+				DhcpResult.Reason.MEDIA_DISCONNECTED:
+					return "%s is not connected" % from
+				DhcpResult.Reason.NOT_DHCP:
+					return "%s has a static address" % from
+			return "no DHCP server answers %s" % from
+	return ""
+
+
 ## What is missing, by name, for the objective's status line.
 static func ssh_detail(reason: SshResult.FailReason, target: String, user: String) -> String:
 	match reason:
@@ -313,6 +351,8 @@ func _read(view: DeviceView, keys: Array[String]) -> Variant:
 			return null if iface.is_empty() else _field(iface, keys[2])
 		"vlans":
 			return view.vlans().get(ScenarioFields.parse_vlan_key(keys[1]))
+		"dhcp_snooping":
+			return view.dhcp_snooping()[keys[1]]
 		"gateway":
 			return _blank_as_null(view.gateway())
 		"locked":
@@ -342,15 +382,15 @@ func _blank_as_null(text: String) -> Variant:
 	return null if text.is_empty() else text
 
 
-## JSON numbers arrive as floats, so numbers compare as integers and lists of
-## VLANs compare as sets.
+## JSON numbers arrive as floats, so numbers compare as integers. Lists (of VLANs,
+## or of port names in any spelling) compare as sets.
 func _same(actual: Variant, expected: Variant) -> bool:
 	var actual_nil: bool = typeof(actual) == TYPE_NIL
 	var expected_nil: bool = typeof(expected) == TYPE_NIL
 	if actual_nil or expected_nil:
 		return actual_nil and expected_nil
 	if expected is Array:
-		return actual is Array and _vlan_set(actual) == _vlan_set(expected)
+		return actual is Array and _as_set(actual) == _as_set(expected)
 	if expected is int or expected is float:
 		return (actual is int or actual is float) and ScenarioFields.to_int(actual) == ScenarioFields.to_int(expected)
 	if expected is bool:
@@ -358,9 +398,9 @@ func _same(actual: Variant, expected: Variant) -> bool:
 	return actual is String and actual == expected
 
 
-func _vlan_set(list: Array) -> Array[int]:
-	var out: Array[int] = []
+func _as_set(list: Array) -> Array:
+	var out: Array = []
 	for v: Variant in list:
-		out.append(ScenarioFields.to_int(v))
+		out.append(IfName.normalize(v) if v is String else ScenarioFields.to_int(v))
 	out.sort()
 	return out

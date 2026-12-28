@@ -16,24 +16,37 @@ static func discover(net: NetworkSim, host_id: String) -> DhcpResult:
 	var host: Host = net.get_device(host_id)
 	var best: DhcpLease = null
 	for id: String in net.device_ids():
-		var iface: Interface = _serving_interface(net, host, id, true)
-		if iface == null:
+		var router: Router = net.get_device(id) as Router
+		if router == null or router.dhcp_pool == null:
 			continue
-		var pool: DhcpPool = (net.get_device(id) as Router).dhcp_pool
-		if best != null and not pool.answers_first:
+		if best != null and not router.dhcp_pool.answers_first:
 			continue
-		var ip: String = pool.offer(host.id, _addresses_in_use(net, iface, host.id))
-		if ip.is_empty():
+		var offer: DhcpLease = offer_from(net, host, id, true)
+		if offer == null:
 			continue
-		best = DhcpLease.new()
-		best.server_id = id
-		best.server_ip = iface.ip
-		best.ip = ip
-		best.mask = pool.mask
-		best.gateway = pool.default_router
-		if pool.answers_first:
+		best = offer
+		if router.dhcp_pool.answers_first:
 			break
 	return DhcpResult.offered(best) if best != null else DhcpResult.failure(DhcpResult.Reason.NO_SERVER)
+
+
+## What one server offers the host; null if it can't, or has no free address.
+## Without `as_offer`, what it would offer if no switch were snooping.
+static func offer_from(net: NetworkSim, host: Host, server_id: String, as_offer: bool) -> DhcpLease:
+	var iface: Interface = _serving_interface(net, host, server_id, as_offer)
+	if iface == null:
+		return null
+	var pool: DhcpPool = (net.get_device(server_id) as Router).dhcp_pool
+	var ip: String = pool.offer(host.id, _addresses_in_use(net, iface, host.id))
+	if ip.is_empty():
+		return null
+	var lease := DhcpLease.new()
+	lease.server_id = server_id
+	lease.server_ip = iface.ip
+	lease.ip = ip
+	lease.mask = pool.mask
+	lease.gateway = pool.default_router
+	return lease
 
 
 ## Why this device can't use DHCP right now, or NONE.
