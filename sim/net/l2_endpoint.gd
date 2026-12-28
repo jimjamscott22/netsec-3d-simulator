@@ -5,8 +5,11 @@ extends RefCounted
 var port: String
 ## 0 = untagged.
 var tag: int
+## The switches crossed to get here, in order.
+var trail: Array[L2Hop]
 
 
-func _init(p_port: String, p_tag: int) -> void:
+func _init(p_port: String, p_tag: int, p_trail: Array[L2Hop] = []) -> void:
 	port = p_port
 	tag = p_tag
+	trail = p_trail

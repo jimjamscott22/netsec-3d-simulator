@@ -138,7 +138,9 @@ so the player can block the attacker with an ACL once the IP is reported
 and leases (`Dhcp`, `DhcpPool`, `DhcpLease`, `DhcpResult`,
 `NetworkSim.dhcp_check`/`dhcp_renew`/`dhcp_release`, scenario `dhcp_pool` and
 `dhcp`, task 6.1) are done, as are `ipconfig /all`, `/release` and `/renew` and the
-router's `show ip dhcp binding` (task 6.2). The other open tasks need the owner (playtests, R1 checks).
+router's `show ip dhcp binding` (task 6.2), and DHCP snooping on switches
+(`NetworkSim.set_dhcp_snooping`/`set_dhcp_snooping_vlan`/`set_dhcp_trust`,
+`SnoopBinding`, `DeviceView.dhcp_snooping()`, task 6.3). The other open tasks need the owner (playtests, R1 checks).
 From the parking lot, the pause menu is done (`ui/pause_menu.tscn`,
 `PauseMenu`, `Player.pause_requested`): Esc in the room with nothing to
 cancel opens Resume / Settings / Main menu; the plan records such items

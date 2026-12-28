@@ -40,6 +40,10 @@ const NAT_COLUMN: int = 19
 const DHCP_IP_COL: int = 20
 const DHCP_COL: int = 24
 
+## Column widths of `show ip dhcp snooping` and its `binding` table.
+const SNOOP_TRUST_COLS: Array[int] = [23, 7, 16]
+const SNOOP_BINDING_COLS: Array[int] = [18, 15, 10, 13, 4, 20]
+
 ## Windows-style shell. Each entry: summary for `help`, then usage lines.
 const HOST_COMMAND_HELP: Dictionary = {
 	"ipconfig": ["Displays the IP configuration of this computer.", ["ipconfig", "ipconfig /all", "ipconfig /release", "ipconfig /renew", "ipconfig /set <ip> <mask> <gateway>"]],
@@ -484,6 +488,7 @@ static func running_config(device: Device) -> String:
 	if not device.domain_name.is_empty():
 		body.append_array(["ip domain-name " + device.domain_name, "!"])
 	if device is Switch:
+		body.append_array(_snooping_section(device as Switch))
 		body.append_array(_vlan_section(device as Switch))
 	for i in ordered_interfaces(device):
 		body.append("interface " + i.full_name)
@@ -587,6 +592,8 @@ static func _interface_lines(device: Device, i: Interface) -> PackedStringArray:
 		# shown on a port that has been given a VLAN.
 		out.append(" switchport access vlan %d" % i.access_vlan)
 		out.append(" switchport mode access")
+	if i.dhcp_trusted:
+		out.append(" ip dhcp snooping trust")
 	if not i.admin_up:
 		out.append(" shutdown")
 	return out
@@ -620,6 +627,78 @@ static func dhcp_bindings(sim: NetworkSim, router: Router) -> String:
 		var client_id: String = _grouped("01" + sim.host_mac(id), 4, ".")
 		out.append(bindings[id].rpad(DHCP_IP_COL) + client_id.rpad(DHCP_COL) + "Infinite".rpad(DHCP_COL) + "Automatic")
 	return "\n".join(out)
+
+
+## The snooping VLANs, one line each so that every line can be typed back in,
+## then the global command, then `!`.
+static func _snooping_section(sw: Switch) -> PackedStringArray:
+	var out := PackedStringArray()
+	for vlan in sw.snooping_vlans:
+		out.append("ip dhcp snooping vlan %d" % vlan)
+	if sw.dhcp_snooping:
+		out.append("ip dhcp snooping")
+	if not out.is_empty():
+		out.append("!")
+	return out
+
+
+## `show ip dhcp snooping` (task 6.3): on or off, the VLANs, and the trusted
+## ports. Option 82 and the rate limit are not modelled, so IOS's lines about
+## them are left out. A VLAN is operational once snooping is on and it exists.
+static func dhcp_snooping(sw: Switch) -> String:
+	if sw == null:
+		return ""
+	var running: Array[int] = sw.snooping_vlans.filter(func(v: int) -> bool: return sw.snoops(v) and sw.vlans.has(v))
+	var out: PackedStringArray = [
+		"Switch DHCP snooping is " + ("enabled" if sw.dhcp_snooping else "disabled"),
+		"DHCP snooping is configured on following VLANs:",
+		_vlan_list(sw.snooping_vlans),
+		"DHCP snooping is operational on following VLANs:",
+		_vlan_list(running),
+		"",
+		"DHCP snooping trust/rate is configured on the following Interfaces:",
+		"",
+		_row(["Interface", "Trusted", "Rate limit (pps)"], SNOOP_TRUST_COLS, "    "),
+		_rule(SNOOP_TRUST_COLS, "    "),
+	]
+	for i in ordered_interfaces(sw):
+		if i.dhcp_trusted:
+			out.append(_row([i.full_name, "yes", "unlimited"], SNOOP_TRUST_COLS, "    "))
+	return "\n".join(out)
+
+
+## `show ip dhcp snooping binding` (task 6.3): the leases this switch saw while
+## snooping, in address order.
+static func dhcp_snooping_bindings(sim: NetworkSim, sw: Switch) -> String:
+	if sw == null:
+		return ""
+	var out: PackedStringArray = [
+		_row(["MacAddress", "IpAddress", "Lease(sec)", "Type", "VLAN", "Interface"], SNOOP_BINDING_COLS, "  "),
+		_rule(SNOOP_BINDING_COLS, "  "),
+	]
+	var bindings: Array[SnoopBinding] = sw.snooping_bindings.values()
+	bindings.sort_custom(func(a: SnoopBinding, b: SnoopBinding) -> bool: return IPv4.parse(a.ip) < IPv4.parse(b.ip))
+	for b in bindings:
+		var mac: String = _grouped(sim.host_mac(b.host_id), 2, ":").to_upper()
+		out.append(_row([mac, b.ip, "infinite", "dhcp-snooping", str(b.vlan), b.port], SNOOP_BINDING_COLS, "  "))
+	out.append("Total number of bindings: %d" % bindings.size())
+	return "\n".join(out)
+
+
+static func _vlan_list(ids: Array[int]) -> String:
+	return "none" if ids.is_empty() else ",".join(PackedStringArray(ids.map(func(v: int) -> String: return str(v))))
+
+
+## `cells` padded to `widths`, with no trailing spaces.
+static func _row(cells: Array[String], widths: Array[int], gap: String) -> String:
+	var parts := PackedStringArray()
+	for n in cells.size():
+		parts.append(cells[n].rpad(widths[n]))
+	return gap.join(parts).rstrip(" ")
+
+
+static func _rule(widths: Array[int], gap: String) -> String:
+	return gap.join(PackedStringArray(widths.map(func(w: int) -> String: return "-".repeat(w))))
 
 
 ## The excluded addresses, then the pool, each followed by `!`.

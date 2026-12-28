@@ -1,7 +1,7 @@
 # M6 "Wrong Turn": rogue DHCP and DHCP snooping
 
 Design for mission 6, `m6_rogue_dhcp`. The tasks are 6.1 to 6.5 in
-[`IMPLEMENTATION_PLAN.md`](../../IMPLEMENTATION_PLAN.md). Nothing here is built yet.
+[`IMPLEMENTATION_PLAN.md`](../../IMPLEMENTATION_PLAN.md). The plan's ticks say what is built.
 
 ## The mission
 

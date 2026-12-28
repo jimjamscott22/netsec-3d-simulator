@@ -531,7 +531,7 @@ the inside host at its global address. A reply from another address than the one
 (say, the outside port marked but not the inside one, so the reply leaves
 untranslated) is dropped by the sender: `HOST_UNREACHABLE` at the sender.
 
-### M6 — DHCP (post-v1)
+### M6 — DHCP and DHCP snooping (post-v1)
 
 `show ip dhcp binding` (USER_EXEC and PRIV_EXEC, routers only,
 `CliFormatters.dhcp_bindings`): one line per lease, in address order. The client
@@ -550,6 +550,50 @@ No command builds a pool. A scenario's pool shows in `show running-config`
 after the users: an `ip dhcp excluded-address <first> [<last>]` line per range,
 `!`, then `ip dhcp pool <name>` with ` network`, ` default-router` and
 ` lease infinite`, then `!`.
+
+DHCP snooping, on switches only. Every command takes `no`:
+
+| Mode | Command | Notes |
+| --- | --- | --- |
+| GLOBAL_CONFIG | `ip dhcp snooping` | On or off for the switch; does nothing without a VLAN |
+| GLOBAL_CONFIG | `ip dhcp snooping vlan <1-4094>` | One VLAN per command (no lists or ranges); the VLAN need not exist |
+| INTERFACE_CONFIG | `ip dhcp snooping trust` | Ports start untrusted |
+
+With both global commands set, a server's offer that enters the switch on an
+untrusted port in that VLAN is dropped, so trusting nothing blocks the real
+server too. Nothing else is filtered: pings, releases and existing leases are
+untouched. A lease given through a snooping switch is recorded against the
+client's port, unless that port is trusted; a release removes it, and so does
+turning snooping off for the switch or VLAN.
+
+`show ip dhcp snooping` and `show ip dhcp snooping binding` (USER_EXEC and
+PRIV_EXEC). A VLAN is operational once snooping is on and the VLAN exists. IOS's
+option 82 and L3 interface lines are left out (not modelled).
+
+```
+Switch DHCP snooping is enabled
+DHCP snooping is configured on following VLANs:
+10
+DHCP snooping is operational on following VLANs:
+10
+
+DHCP snooping trust/rate is configured on the following Interfaces:
+
+Interface                  Trusted    Rate limit (pps)
+-----------------------    -------    ----------------
+GigabitEthernet0/1         yes        unlimited
+```
+
+```
+MacAddress          IpAddress        Lease(sec)  Type           VLAN  Interface
+------------------  ---------------  ----------  -------------  ----  --------------------
+02:00:00:00:00:01   192.168.10.21    infinite    dhcp-snooping  10    FastEthernet0/1
+Total number of bindings: 1
+```
+
+In `show running-config`, before the VLANs: `ip dhcp snooping vlan <n>`, a line
+per VLAN (IOS joins them; ours can each be typed back in), then
+`ip dhcp snooping`, then `!`. A trusted port shows ` ip dhcp snooping trust`.
 
 ## Show commands (M1)
 
