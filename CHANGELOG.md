@@ -17,10 +17,18 @@ workflow uses the section as the release notes and refuses a tag that has none
 
 ### Added
 
+- Mission 6, "Wrong Turn": staff PCs get their addresses from a home router
+  someone plugged in at reception. Find it with `ipconfig /all` and stop it with
+  DHCP snooping on the staff switch (#59).
 - `ipconfig /all`, `/release` and `/renew` on PCs, and `show ip dhcp binding` on
-  routers. No mission uses DHCP yet; mission 6 will (#56).
+  routers (#56).
 - DHCP snooping on switches: `ip dhcp snooping`, `ip dhcp snooping vlan`,
   `ip dhcp snooping trust`, `show ip dhcp snooping` and its `binding` table (#57).
+
+### Changed
+
+- The main menu opens on the next mission to play, scrolled into view, instead
+  of always on mission 1 (#59).
 
 ## [1.0.0-rc.2] - 2026-12-23
 

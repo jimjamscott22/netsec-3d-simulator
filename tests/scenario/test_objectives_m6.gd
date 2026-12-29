@@ -46,7 +46,7 @@ func _assert_lease(reason: String, hint: String, detail: String) -> void:
 
 
 func test_wrong_server_at_the_start() -> void:
-	_assert_lease("DHCP_WRONG_SERVER", "wrong server hint", "192.168.1.1 answers first, not R1")
+	_assert_lease("DHCP_WRONG_SERVER", "wrong server hint", "a renew now would not get it from R1")
 
 
 func test_blocked_when_snooping_trusts_nothing() -> void:
@@ -98,13 +98,13 @@ func test_shut_renew_and_open_again_does_not_pass() -> void:
 	_sim.dhcp_renew("PC-A")
 	_assert_lease("NONE", "", "")
 	_sim.set_admin_up(ROGUE, true)
-	_assert_lease("DHCP_WRONG_SERVER", "wrong server hint", "192.168.1.1 answers first, not R1")
+	_assert_lease("DHCP_WRONG_SERVER", "wrong server hint", "a renew now would not get it from R1")
 
 
 func test_trusting_the_rogue_as_well_does_not_pass() -> void:
 	_snoop([UPLINK, ROGUE])
 	_sim.dhcp_renew("PC-A")
-	_assert_lease("DHCP_WRONG_SERVER", "wrong server hint", "192.168.1.1 answers first, not R1")
+	_assert_lease("DHCP_WRONG_SERVER", "wrong server hint", "a renew now would not get it from R1")
 
 
 func test_checking_changes_nothing() -> void:

@@ -246,14 +246,14 @@ func _evaluate_dhcp_lease(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -
 	s.detail = lease_detail(r, obj["from"], obj["server"])
 
 
-## The status line for a lease that doesn't count. A wrong server is given by the
-## address `ipconfig /all` shows, not by name: finding it is the player's job.
+## The status line for a lease that doesn't count. It never says that
+## another server answers, or which: finding that out is the player's job.
 static func lease_detail(r: LeaseCheck, from: String, server: String) -> String:
 	match r.reason:
 		LeaseCheck.FailReason.DHCP_BLOCKED:
 			return "a switch drops %s's offers" % server
 		LeaseCheck.FailReason.DHCP_WRONG_SERVER:
-			return "%s answers first, not %s" % [r.offered_by, server]
+			return "a renew now would not get it from %s" % server
 		LeaseCheck.FailReason.DHCP_STALE_LEASE:
 			return "%s has not renewed its address yet" % from
 		LeaseCheck.FailReason.DHCP_NO_SERVER:

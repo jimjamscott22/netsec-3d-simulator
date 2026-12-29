@@ -222,11 +222,17 @@ func _row_for(scenario_id: String) -> Dictionary:
 
 
 func _focus_first_open_mission() -> void:
+	# The next mission to play, which may be below the fold; with every mission
+	# completed, the first one.
+	var first: Button = null
 	for row: Dictionary in _rows:
-		if not row["locked"]:
-			(row["button"] as Button).grab_focus.call_deferred()
-			return
-	_settings_button.grab_focus.call_deferred()
+		if row["locked"]:
+			continue
+		if first == null or not row["completed"]:
+			first = row["button"]
+		if not row["completed"]:
+			break
+	(first if first != null else _settings_button).grab_focus.call_deferred()
 
 
 ## Gives the mission list its full height, or what the window leaves once the
@@ -367,7 +373,7 @@ func _add_row(mission: ScenarioSummary, index: int, locked: bool, completed: Arr
 	row.add_child(button)
 
 	_rows.append({
-		"id": mission.id, "title": mission.title, "locked": locked, "panel": panel,
+		"id": mission.id, "title": mission.title, "locked": locked, "completed": done, "panel": panel,
 		"title_label": title, "status_label": status, "button": button,
 	})
 

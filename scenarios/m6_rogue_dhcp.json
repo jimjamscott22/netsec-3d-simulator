@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "id": "m6_rogue_dhcp",
+  "sequence": 6,
+  "title": "Wrong Turn",
+  "briefing": "Since this morning, staff can't open the intranet server INTRA (10.0.50.10). Nobody on the network team changed anything.\n\nStaff PCs PC-A and PC-B get their addresses by DHCP. R1 (CORE) is the office's DHCP server and gateway, 192.168.10.1. Its console lets you look around, but only the network team can change it. The PCs' addressing is managed too: you can release and renew it, not type it in.\n\nYou look after the staff switch, S1 (STAFF-SW). R1 is on its Gi0/1, the PCs are on Fa0/1 and Fa0/2, and reception's switch is on Fa0/5, all in VLAN 10. Reception's gear asks for a password we don't have, and its print server PRINT (192.168.10.20) must stay reachable.\n\nFind out why the PCs are lost, get them back on the network, and make sure it can't happen again.",
+  "devices": [
+    { "id": "R1", "type": "router", "model": "router_2port", "hostname": "CORE", "rack": "rack_a", "slot": 1,
+      "config": {
+        "enable_secret": "C0re-Team-2280",
+        "interfaces": {
+          "Gi0/0": { "admin_up": true, "ip": "192.168.10.1", "mask": "255.255.255.0" },
+          "Gi0/1": { "admin_up": true, "ip": "10.0.50.1", "mask": "255.255.255.0" } },
+        "dhcp_pool": { "name": "STAFF", "network": "192.168.10.0", "mask": "255.255.255.0", "default_router": "192.168.10.1",
+                       "excluded": [ { "from": "192.168.10.1", "to": "192.168.10.20" } ] } } },
+    { "id": "S1", "type": "switch", "model": "switch_24", "hostname": "STAFF-SW", "rack": "rack_a", "slot": 3,
+      "config": {
+        "vlans": { "10": "STAFF" },
+        "interfaces": {
+          "Gi0/1": { "mode": "access", "access_vlan": 10 },
+          "Fa0/1": { "mode": "access", "access_vlan": 10 },
+          "Fa0/2": { "mode": "access", "access_vlan": 10 },
+          "Fa0/5": { "mode": "access", "access_vlan": 10 } } } },
+    { "id": "INTRA", "type": "server", "model": "server", "hostname": "intra", "rack": "rack_a", "slot": 5,
+      "config": { "ip": "10.0.50.10", "mask": "255.255.255.0", "gateway": "10.0.50.1", "locked": true } },
+    { "id": "SW2", "type": "switch", "model": "switch_24", "hostname": "RECEPTION-SW", "rack": "rack_b", "slot": 1,
+      "config": { "console_password": "Fr0nt-Desk-5512", "enable_secret": "Fr0nt-Only-8096" } },
+    { "id": "HOME", "type": "router", "model": "router_2port", "hostname": "HOMEBOX", "rack": "rack_b", "slot": 3,
+      "config": {
+        "console_password": "H0me-Box-7734", "enable_secret": "H0me-Only-3105",
+        "interfaces": { "Gi0/0": { "admin_up": true, "ip": "192.168.1.1", "mask": "255.255.255.0" } },
+        "dhcp_pool": { "name": "LAN", "network": "192.168.1.0", "mask": "255.255.255.0", "default_router": "192.168.1.1",
+                       "answers_first": true, "excluded": [ { "from": "192.168.1.1", "to": "192.168.1.99" } ] } } },
+    { "id": "PRINT", "type": "server", "model": "server", "hostname": "print", "rack": "rack_b", "slot": 5,
+      "config": { "ip": "192.168.10.20", "mask": "255.255.255.0", "gateway": "192.168.10.1", "locked": true } },
+    { "id": "PC-A", "type": "host", "model": "pc", "hostname": "PC-A", "desk": "desk_1", "config": { "dhcp": true, "locked": true } },
+    { "id": "PC-B", "type": "host", "model": "pc", "hostname": "PC-B", "desk": "desk_2", "config": { "dhcp": true, "locked": true } }
+  ],
+  "links": [
+    { "a": "R1:Gi0/0", "b": "S1:Gi0/1", "locked": true },
+    { "a": "R1:Gi0/1", "b": "INTRA:Eth0", "locked": true },
+    { "a": "S1:Fa0/1", "b": "PC-A:Eth0", "locked": true },
+    { "a": "S1:Fa0/2", "b": "PC-B:Eth0", "locked": true },
+    { "a": "S1:Fa0/5", "b": "SW2:Fa0/1", "locked": true },
+    { "a": "SW2:Fa0/2", "b": "HOME:Gi0/0", "locked": true },
+    { "a": "SW2:Fa0/3", "b": "PRINT:Eth0", "locked": true }
+  ],
+  "spare_cables": 0,
+  "objectives": [
+    { "id": "lease_a", "type": "dhcp_lease", "from": "PC-A", "server": "R1", "description": "PC-A gets its address from R1" },
+    { "id": "lease_b", "type": "dhcp_lease", "from": "PC-B", "server": "R1", "description": "PC-B gets its address from R1" },
+    { "id": "intra_a", "type": "ping", "from": "PC-A", "to_ip": "10.0.50.10", "to_device": "INTRA", "via": "R1",
+      "description": "PC-A can ping INTRA" },
+    { "id": "intra_b", "type": "ping", "from": "PC-B", "to_ip": "10.0.50.10", "to_device": "INTRA", "via": "R1",
+      "description": "PC-B can ping INTRA" },
+    { "id": "printer", "type": "ping", "from": "PC-A", "to_ip": "192.168.10.20", "to_device": "PRINT",
+      "description": "PC-A can ping PRINT at reception" },
+    { "id": "only_r1_trusted", "type": "config", "device": "S1", "path": ["dhcp_snooping", "trusted_ports"], "equals": ["Gi0/1"],
+      "description": "S1 trusts DHCP offers only from R1's port" }
+  ],
+  "hints": [
+    { "reason": "DHCP_WRONG_SERVER", "text": "Run ipconfig /all on the PC and compare the DHCP Server line with R1's address. Something on reception's side answers first. DHCP snooping on S1 can drop its offers: ip dhcp snooping, then ip dhcp snooping vlan 10, and trust only the port that leads to R1." },
+    { "reason": "DHCP_BLOCKED", "text": "Snooping is on, but every port starts untrusted, so S1 drops R1's offers too. On the port that leads to R1, Gi0/1, type ip dhcp snooping trust." },
+    { "reason": "DHCP_STALE_LEASE", "text": "The network is ready, but the PC keeps the address it has until it asks again. Type ipconfig /renew on it." },
+    { "reason": "DHCP_NO_SERVER", "text": "No DHCP server can reach this PC. Check that its port on S1 and Gi0/1 are up and in the same VLAN." },
+    { "reason": "ADMIN_DOWN", "text": "A port on the way is shut down. Reception needs its print server, so Fa0/5 has to stay up: block the DHCP offers, not the whole switch." },
+    { "reason": "VLAN_MISMATCH", "text": "PRINT and the PCs share one network, so Fa0/5 has to stay in the same VLAN as the PCs." }
+  ],
+  "debrief": "Someone plugged a home router into reception's switch. Its DHCP server answered before R1, so the PCs took its addresses and its gateway, which doesn't know the intranet.\n\nDHCP snooping accepts server messages only on trusted ports. Every port starts untrusted, so trust the one that leads to the real server.\n\nA real admin would type, on S1:\n  ip dhcp snooping\n  ip dhcp snooping vlan 10\n  interface Gi0/1 / ip dhcp snooping trust\nthen ipconfig /renew on each PC, and check with show ip dhcp snooping binding.\n\nReal switches also add option 82 to requests, which an IOS server may refuse; the usual fix is no ip dhcp snooping information option. Next, find that router and unplug it: a hostile one could read the traffic, not just lose it.",
+  "solution": [
+    { "device": "S1", "commands": [
+      "enable", "configure terminal",
+      "ip dhcp snooping", "ip dhcp snooping vlan 10",
+      "interface g0/1", "ip dhcp snooping trust", "end" ] },
+    { "device": "PC-A", "commands": [ "ipconfig /renew" ] },
+    { "device": "PC-B", "commands": [ "ipconfig /renew" ] }
+  ]
+}

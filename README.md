@@ -20,9 +20,9 @@ short. Recorded in the game by
 or download the Windows and Linux builds from
 [Releases](https://github.com/jimjamscott22/netsec-3d-simulator/releases).
 
-> **Status: v1 release candidate.** All three missions are playable, and
-> [v1.0.0-rc.1](https://github.com/jimjamscott22/netsec-3d-simulator/releases/tag/v1.0.0-rc.1)
-> has Windows, Linux and Web builds. The rest of the v1 work (the web demo,
+> **Status: v1 release candidate.** Six missions are playable, and
+> [v1.0.0-rc.2](https://github.com/jimjamscott22/netsec-3d-simulator/releases/tag/v1.0.0-rc.2),
+> which has the first five, has Windows, Linux and Web builds. The rest of the v1 work (the web demo,
 > playtests by new players, frame rates on low-end hardware) is tracked in
 > [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md).
 
@@ -77,9 +77,9 @@ packets, HTTP and logs are simulated.
 | 1 | **Day One: Get Them Talking** | VLANs, access and trunk ports, router-on-a-stick |
 | 2 | **Who Knocked?** | Reading auth and web logs, spotting a brute-force attack, writing an incident report |
 | 3 | **Patch Tuesday** | Exploiting and fixing SQL injection and reflected XSS |
-
-Planned after v1: **Remote access and routing** (SSH, static routes) and
-**NAT and ACLs**.
+| 4 | **Remote Hands** | Static routes between two routers, setting up SSH |
+| 5 | **Front Door** | Static NAT, standard access lists |
+| 6 | **Wrong Turn** | How DHCP works, finding a rogue DHCP server, DHCP snooping |
 
 Missions unlock in order. Each one has a briefing at the start, objectives
 that tick off live as you work, optional hints, and a debrief at the end that
@@ -451,7 +451,7 @@ ping, so re-addressing hosts or cabling around the switch can't pass it.
 | M2 | Logs, log viewer, incident report, mission 2 (the threat map was cut) |
 | M3 | Server files, code editor, simulated HTTP, mission 3 |
 | R1 | v1 release: Windows, Linux and Web builds, plus a hosted web demo |
-| M4–M5 | Post-v1: SSH and static routing, NAT and ACLs |
+| M4–M6 | Post-v1: SSH and static routing, NAT and ACLs, rogue DHCP |
 
 Out of scope for v1: STP, dynamic routing protocols, IPv6, DHCP, multiplayer,
 and any real network access.
