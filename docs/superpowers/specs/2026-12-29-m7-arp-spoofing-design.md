@@ -77,6 +77,7 @@ ip arp inspection filter PRINT-ARP vlan 10
 | `ping` PC-A and PC-B to INTRA, `via` R1 | staff still work |
 | `ping` PC-A to PRINT, `to_device` PRINT | the print server is repaired |
 | `config` S1 `arp_inspection.trusted_ports` equals `["Gi0/1"]` | only R1's port skips inspection |
+| `config` S1 `dhcp_snooping.enabled` equals true and `dhcp_snooping.vlans` equals `[10]` | last week's protection is still in place |
 
 ## Rules of the simulation
 
@@ -141,7 +142,7 @@ Each row becomes a test in `tests/scenario/test_m7_arp_spoof.gd`.
 | Trust Fa0/5 | the PC → R1 `arp_entry` and the `config` objective |
 | An access list that permits everything, or IMPLANT's MAC with R1's address | `arp_entry` (only `host` pairs can be written) |
 | Fix only the PCs' view of the gateway | the R1 → PC `arp_entry` pair |
-| Turn DHCP snooping off | the bindings stop applying, so the pings fail |
+| Turn DHCP snooping off (the bindings stop applying), after listing the PCs' own pairs in the access list | the `dhcp_snooping` `config` objectives |
 | Trust every port | `config` and `arp_entry` |
 | Fix it on R1, SW2 or IMPLANT | passwords the player isn't given |
 | Unplug IMPLANT | locked cables |
