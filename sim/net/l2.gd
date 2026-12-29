@@ -11,8 +11,10 @@ enum Mode { CABLES, OPER, VLAN }
 ## Non-switch ports reached from `start_port`'s link (the start port itself is
 ## excluded), deduplicated by port+tag, in deterministic order. `dhcp_offer`
 ## (VLAN mode only) floods a DHCP server's message instead of ordinary traffic: a
-## switch snooping in that VLAN drops it on an untrusted port.
-static func reach(net: NetworkSim, start_port: String, start_tag: int, mode: Mode, dhcp_offer: bool = false) -> Array[L2Endpoint]:
+## switch snooping in that VLAN drops it on an untrusted port. With an `arp`
+## sender (VLAN mode only) it floods that ARP message, which a switch inspecting
+## the VLAN may drop on an untrusted port.
+static func reach(net: NetworkSim, start_port: String, start_tag: int, mode: Mode, dhcp_offer: bool = false, arp: Arp.Sender = null) -> Array[L2Endpoint]:
 	var found: Array[L2Endpoint] = []
 	var start: Interface = net.interface_at(start_port)
 	if start == null:
@@ -37,6 +39,8 @@ static func reach(net: NetworkSim, start_port: String, start_tag: int, mode: Mod
 				continue
 			# Before `visited`, so a copy arriving on a trusted port still passes.
 			if dhcp_offer and sw.snoops(vlan) and not ingress.dhcp_trusted:
+				continue
+			if arp != null and sw.inspects(vlan) and not ingress.arp_trusted and not sw.arp_allows(vlan, arp):
 				continue
 		var key: String = "%s|%d" % [sw.id, vlan]
 		if visited.has(key):
@@ -72,14 +76,14 @@ static func reaches(net: NetworkSim, start_port: String, start_tag: int, mode: M
 
 ## The endpoint `reaches` looks for, with the switches on the way; null if the
 ## flood does not get to `target`.
-static func find(net: NetworkSim, start_port: String, start_tag: int, mode: Mode, target: Interface, dhcp_offer: bool = false) -> L2Endpoint:
+static func find(net: NetworkSim, start_port: String, start_tag: int, mode: Mode, target: Interface, dhcp_offer: bool = false, arp: Arp.Sender = null) -> L2Endpoint:
 	var want_tag: int = 0
 	if mode == Mode.VLAN and target.is_sub():
 		if target.dot1q_vlan <= 0:
 			return null
 		want_tag = target.dot1q_vlan
 	var attach: String = attachment_port(net, target)
-	for e: L2Endpoint in reach(net, start_port, start_tag, mode, dhcp_offer):
+	for e: L2Endpoint in reach(net, start_port, start_tag, mode, dhcp_offer, arp):
 		if e.port == attach and (mode != Mode.VLAN or e.tag == want_tag):
 			return e
 	return null

@@ -130,6 +130,32 @@ static func rogue_dhcp(with_home: bool = true) -> TopoBuilder:
 	return t
 
 
+## M7's layout: R1 serves DHCP on S1 Gi0/1 (trusted, snooping on in VLAN 10),
+## INTRA is behind R1, and reception's SW2 hangs off S1 Fa0/5 with IMPLANT,
+## which impersonates R1 and both PCs, and PRINT, which has a static address.
+## Every DHCP host has its lease, so S1's binding table is full.
+static func arp_spoof() -> TopoBuilder:
+	var t: TopoBuilder = rogue_dhcp(false)
+	var implant: Host = t.add("server", "IMPLANT")
+	implant.dhcp = true
+	implant.arp_spoof = ["R1", "PC-A", "PC-B"]
+	t.add("server", "PRINT")
+	t.add("server", "INTRA")
+	t.cable("SW2:FastEthernet0/2", "IMPLANT:Ethernet0")
+	t.cable("SW2:FastEthernet0/3", "PRINT:Ethernet0")
+	t.cable("R1:GigabitEthernet0/1", "INTRA:Ethernet0")
+	t.up("R1:GigabitEthernet0/1")
+	t.set_ip("R1:GigabitEthernet0/1", "10.0.50.1", "255.255.255.0")
+	t.set_host("INTRA", "10.0.50.10", "255.255.255.0", "10.0.50.1")
+	t.set_host("PRINT", "192.168.10.20", "255.255.255.0", "192.168.10.1")
+	t.sim.set_dhcp_snooping("S1", true)
+	t.sim.set_dhcp_snooping_vlan("S1", 10, true)
+	t.sim.set_dhcp_trust("S1:GigabitEthernet0/1", true)
+	for id: String in ["IMPLANT", "PC-A", "PC-B"]:
+		GdUnitTestSuite.assert_bool(t.sim.dhcp_renew(id).ok).is_true()
+	return t
+
+
 ## A /24 pool with `gateway` as default router, excluding it up to `last_excluded`.
 static func dhcp_pool(pool_name: String, network: String, gateway: String, last_excluded: String) -> DhcpPool:
 	var p := DhcpPool.new()

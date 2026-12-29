@@ -7,6 +7,9 @@ var locked: bool = false
 ## and after a release; the NIC and `gateway` always hold the lease's values.
 var dhcp: bool = false
 var lease: DhcpLease = null
+## Ids of the devices whose addresses this one answers ARP for, passing the
+## traffic on (M7). Scenario data, hidden from views.
+var arp_spoof: Array[String] = []
 
 
 func kind() -> Kind:

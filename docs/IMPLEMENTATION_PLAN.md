@@ -1034,7 +1034,7 @@ from `arp -a` in Windows form; a filter naming a list that no longer exists;
 `arp -a` on a PC with no address; the same entry typed twice; snooping turned
 off and on again, which empties the bindings until the PCs renew.
 
-- [ ] **7.1 ARP and inspection (sim).**
+- [x] **7.1 ARP and inspection (sim).**
   - `NetworkSim.host_mac` also answers for routers, from its own range
     (`0200010000NN`, device id order). Host MACs don't change.
   - `Host.arp_spoof: Array[String]`: ids of the devices it impersonates.

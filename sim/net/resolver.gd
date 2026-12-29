@@ -233,16 +233,24 @@ static func _connected_interface(router: Router, addr: int) -> Interface:
 ## Owner lookup and the three L2 tiers for delivering to `next_hop` over
 ## `egress`. Returns {reason, owner}.
 static func _deliver(net: NetworkSim, sender: Device, egress: Interface, next_hop: int) -> Dictionary:
-	var owners: Array[Interface] = _owners(net, next_hop)
-	for o in owners:
+	var found: Array[Interface] = owners(net, next_hop)
+	for o in found:
 		if o.device_id == sender.id:
 			return {"reason": PingResult.FailReason.HOST_UNREACHABLE, "owner": null}
-	if owners.is_empty():
+	if found.is_empty():
 		return {"reason": PingResult.FailReason.HOST_UNREACHABLE, "owner": null}
-	for o in owners:
-		if _l2_reason(net, egress, o) == _NONE:
+	var blocked: bool = false
+	for o in found:
+		if _l2_reason(net, egress, o) != _NONE:
+			continue
+		# A spoofer passes traffic on, so only an ARP nobody can get an answer to
+		# stops a delivery.
+		if Arp.answer(net, egress, o, IPv4.format(next_hop)).ok:
 			return {"reason": _NONE, "owner": o}
-	return {"reason": _l2_reason(net, egress, owners[0]), "owner": null}
+		blocked = true
+	if blocked:
+		return {"reason": PingResult.FailReason.ARP_BLOCKED, "owner": null}
+	return {"reason": _l2_reason(net, egress, found[0]), "owner": null}
 
 
 ## Why a frame from `egress` does not reach `target`, or NONE if it does.
@@ -268,7 +276,7 @@ static func _l2_reason(net: NetworkSim, egress: Interface, target: Interface) ->
 ## real owners come NAT aliases: as on IOS, a router answers (ARP) for a static
 ## mapping's inside global address on an `ip nat outside` interface whose
 ## subnet holds it.
-static func _owners(net: NetworkSim, addr: int) -> Array[Interface]:
+static func owners(net: NetworkSim, addr: int) -> Array[Interface]:
 	var out: Array[Interface] = []
 	for id in net.device_ids():
 		for iface: Interface in net.get_device(id).interfaces.values():

@@ -252,5 +252,7 @@ func test_macs_are_fixed_and_unique() -> void:
 	var t: TopoBuilder = _topo()
 	assert_str(t.sim.host_mac("PC-A")).is_equal("020000000001")
 	assert_str(t.sim.host_mac("PC-B")).is_equal("020000000002")
-	assert_str(t.sim.host_mac("R1")).is_empty()
+	# Routers have their own range (M7): HOME, then R1.
+	assert_str(t.sim.host_mac("R1")).is_equal("020001000002")
+	assert_str(t.sim.host_mac("S1")).is_empty()
 	assert_str(t.sim.host_mac("nope")).is_empty()

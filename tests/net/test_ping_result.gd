@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 func test_enum_order() -> void:
 	assert_array(PingResult.FailReason.keys()).is_equal([
 		"NONE", "NO_IP", "NO_LINK", "ADMIN_DOWN", "VLAN_MISMATCH",
-		"WRONG_SUBNET", "NO_GATEWAY", "NO_ROUTE", "HOST_UNREACHABLE", "ACL_DENIED",
+		"WRONG_SUBNET", "NO_GATEWAY", "NO_ROUTE", "HOST_UNREACHABLE", "ACL_DENIED", "ARP_BLOCKED",
 	])
 
 

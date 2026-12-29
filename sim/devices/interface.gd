@@ -25,6 +25,8 @@ var acl_out: int = 0
 var nat_role: NatRule.Role = NatRule.Role.NONE
 ## `ip dhcp snooping trust` (switches, task 6.3).
 var dhcp_trusted: bool = false
+## `ip arp inspection trust` (switches, M7).
+var arp_trusted: bool = false
 
 
 func _init(p_device_id: String, p_name: String, p_admin_up: bool) -> void:
