@@ -79,8 +79,8 @@ options}` and `report_max_attempts()`; never objectives, report answers or
   rack slot or a desk.
 - `config` is the **starting** state, which is often deliberately broken:
   - Router: `interfaces`, `routes`, `acls`, `dhcp_pool`, `enable_secret`,
-    `console_password`. Switch: `interfaces`, `vlans`, `enable_secret`,
-    `console_password`. (`users`, `domain_name`, `lines` arrive in M4.)
+    `console_password`. Switch: `interfaces`, `vlans`, `dhcp_snooping`,
+    `enable_secret`, `console_password`. (`users`, `domain_name`, `lines` arrive in M4.)
     `console_password` (one word) means `line console 0` has it and `login`.
     Give gear the player must not use both: without the console password,
     user EXEC still runs `show ip route` and most other `show` commands.
@@ -90,6 +90,13 @@ options}` and `report_max_attempts()`; never objectives, report answers or
     scenario's links exist, and `locked` still lets the player renew it.
   - Server: as host, plus `files`, `services` and `vulns` (M3; see Patch
     regions below and docs/SPEC.md §7.5). Hosts may not have them.
+  - M7, host or server: `"arp_spoof": ["R1", "PC-A"]` makes it answer ARP
+    requests for those devices' addresses with its own MAC, ahead of the real
+    owner. It lists other devices with addresses (not switches), not addresses,
+    so a new lease changes nothing. It is never shown to the player.
+  - M7, switch: `"dhcp_snooping": {"vlans": [10], "trusted_ports": ["Gi0/1"]}`
+    starts snooping on, before the hosts take their first leases, so the
+    binding table is full when the player arrives. Both keys are required.
 - Interface names in the file may be short form; the loader normalizes them.
   Two spellings of one interface are an error.
 
@@ -236,6 +243,7 @@ type's params, and may have `order` and `bonus` (see below). All objective types
 | `no_ping` | `from`, `to_ip`, `expect_reason` (required), `at` (optional) | ping fails **with exactly that `fail_reason`**, e.g. `ACL_DENIED` (M5). `expect_reason` is a `FailReason` name other than `NONE`; `from` must not be a switch. While the ping gets through, the detail is "still reachable"; while its request arrives and only the reply is lost (`PingResult.reply_failed`), it is "still gets there; only the reply is lost", with no hint, since the source is not cut off; while it fails for another reason, the objective reports that reason and its hint, with detail "unreachable for another reason". With `at` (a device id), the ping must also fail on that device; a drop elsewhere reads "blocked, but not at <at>", with no hint, so a block on the wrong router does not count. The validator requires a `ping` objective with the same `from` or the same `to_ip` |
 | `ssh` | `from`, `to_ip`, `user`, optional `to_device` | `NetworkSim.ssh_check(from, to_ip, user).ok`: the address answers a ping from `from`, and the router or switch that owns it has a non-factory hostname, a domain name, an RSA key, vty line 0 with `transport input ssh` and `login local`, and the user (M4). `from` must not be a switch; `user` is one word. No password is checked. With `to_device` (a router or switch), the device that answers must be that one, or the objective fails with detail "reached, but X answered, not Y" (so a /32 for `to_ip` on another router is not a way round) |
 | `dhcp_lease` | `from`, `server` | `NetworkSim.lease_check(from, server).ok`: `from` has a lease from `server` **and** a renew right now would get that server again (M6). The second half stops a player shutting a rogue server's port, renewing and opening it again. `from` must be a host with `"dhcp": true`, `server` a router with a `dhcp_pool` |
+| `arp_entry` | `from`, `to` | `NetworkSim.arp_check(from, to).ok`: `from`, asking for `to`'s address on a network they share, is answered by `to` itself (M7). `from` and `to` are two different hosts, servers or routers. A clean ping in one direction can hide a poisoned cache in the other, so ask for both |
 | `report` | `field`, `equals` | the player has filed the right answer for report field `field` (M2). `equals` must suit the field's kind: an IPv4 address, exactly one of a `choice`'s `options`, or non-empty text. At most one per field |
 | `config` | `device`, `path`, `equals` | a config value matches. `path` is a key (`"hostname"`) or an array of keys, with interface names normalized (`["interfaces", "Gi0/1", "mode"]`). An object `equals` matches when every key in it matches |
 | `vuln_patched` | `device`, `vuln` | the vuln's patch region fully matches an `accept` pattern (M3; see docs/SPEC.md §7.5). `device` must be a server and `vuln` one of its vulns |
@@ -263,6 +271,7 @@ can send (not a switch), `to_ip` an IPv4 address, `via` a router.
 | switch | `["vlans", <id>]` | the VLAN's name, or null for "doesn't exist" |
 | switch | `["dhcp_snooping", "enabled"]` | true or false |
 | switch | `["dhcp_snooping", "vlans"]`, `["dhcp_snooping", "trusted_ports"]` | a list of VLAN ids, or of port names (short forms allowed), in any order; `[]` for none. Null is not allowed |
+| switch | `["arp_inspection", "vlans"]`, `["arp_inspection", "trusted_ports"]` | as the `dhcp_snooping` lists (M7). Inspection trust is separate from snooping trust |
 | host, server | `["ip"]`, `["mask"]`, `["gateway"]`, `["locked"]` | the value, or null |
 
 `<name>` may be short form. A router path may name a subinterface that doesn't
@@ -318,6 +327,14 @@ once, the first time all pass. Loading signals nothing; reloading resets this.
   | `DHCP_NO_SERVER` | no offer arrives for another reason | `no DHCP server answers PC-A`, `PC-A is not connected` or `PC-A has a static address` |
   | `DHCP_WRONG_SERVER` | a renew now would get another server | `a renew now would not get it from R1` |
   | `DHCP_STALE_LEASE` | a renew now would get `server`, but the host has no lease from it | `PC-A has not renewed its address yet` |
+- `arp_entry`: a failure sets `arp_reason` (`ArpResult.Reason`), its hint and a
+  `detail`, which never names who answers instead:
+
+  | Reason | When | `detail` |
+  | --- | --- | --- |
+  | `ARP_SPOOFED` | something other than `to` answers | `PC-A's ARP for R1 gets the wrong MAC` |
+  | `ARP_BLOCKED` | a switch's inspection drops the answer or the question | `a switch drops the ARP between PC-A and R1` |
+  | `ARP_NO_ANSWER` | nobody answers (cut off, shut, or an end has no address) | `PC-A gets no ARP answer for R1` |
 - `config` values: "not set" reads as null (no `ip`, `dot1q_vlan` 0, a trunk
   that allows every VLAN, an empty host gateway), so `equals: null` passes
   exactly then. A missing interface or VLAN is null too. An object `equals`
@@ -412,12 +429,13 @@ copies only `{id, port, root}` of each service. Views never expose `files`,
 
 When a `ping` objective fails, the HUD can show the hint matching the
 resolver's `fail_reason`; an `ssh` objective shows the hint for its
-`ssh_reason`, or for the ping's reason when the target doesn't answer, and a `dhcp_lease`
-objective the one for its `lease_reason`. Hints are
+`ssh_reason`, or for the ping's reason when the target doesn't answer, a `dhcp_lease`
+objective the one for its `lease_reason`, and an `arp_entry` one for its
+`arp_reason` (`ARP_BLOCKED` is also a ping reason, and one hint serves both). Hints are
 optional; reasons without one show nothing. `reason` is a `PingResult.FailReason`
 name other than `NONE`, or an `SshResult.FailReason` name other than `NONE`,
 `UNREACHABLE` and `BAD_PASSWORD`, or a `LeaseCheck.FailReason` name other than
-`NONE` (`ObjectiveEvaluator.hint_reasons()`), with at
+`NONE`, or `ARP_SPOOFED` or `ARP_NO_ANSWER` (`ObjectiveEvaluator.hint_reasons()`), with at
 most one hint per reason. `ScenarioView.hints()` returns them as
 `{reason: <name>, text}`.
 

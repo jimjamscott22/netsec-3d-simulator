@@ -1088,7 +1088,7 @@ off and on again, which empties the bindings until the PCs renew.
   `test_arp_a_without_an_address_says_no_entries`;
   `test_mac_host_rejects_the_windows_form`.
 
-- [ ] **7.3 Scenario keys and the `arp_entry` objective.** Depends on 7.1.
+- [x] **7.3 Scenario keys and the `arp_entry` objective.** Depends on 7.1.
   - Switch `config.dhcp_snooping: {"vlans": [..], "trusted_ports": [..]}`
     (present means on), applied by the loader before the first leases. Host and
     server `config.arp_spoof: ["R1", ..]`. All errors carry JSON paths.

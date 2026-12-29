@@ -33,6 +33,10 @@ static func hint_reasons() -> Array:
 	for name: String in LeaseCheck.FailReason.keys():
 		if name != "NONE":
 			out.append(name)
+	# ARP_BLOCKED is a ping reason too, and one hint serves both.
+	for r: ArpResult.Reason in ArpResult.Reason.values():
+		if not ArpResult.reason_name(r) in out and r != ArpResult.Reason.NONE:
+			out.append(ArpResult.reason_name(r))
 	return out
 
 
@@ -100,6 +104,9 @@ func _evaluate_one(sim: NetworkSim, obj: Dictionary) -> ObjectiveState:
 		"dhcp_lease":
 			s.type = ObjectiveState.Type.DHCP_LEASE
 			_evaluate_dhcp_lease(sim, obj, s)
+		"arp_entry":
+			s.type = ObjectiveState.Type.ARP_ENTRY
+			_evaluate_arp_entry(sim, obj, s)
 		_:
 			s.type = ObjectiveState.Type.CONFIG
 			s.passed = _config_matches(sim.device_view(obj["device"]), _path_keys(obj["path"]), obj["equals"])
@@ -246,6 +253,29 @@ func _evaluate_dhcp_lease(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -
 	s.detail = lease_detail(r, obj["from"], obj["server"])
 
 
+## Passes while `from`, asking for `to`'s address, is answered by `to` itself.
+func _evaluate_arp_entry(sim: NetworkSim, obj: Dictionary, s: ObjectiveState) -> void:
+	var r: ArpResult = sim.arp_check(obj["from"], obj["to"])
+	s.passed = r.ok
+	if r.ok:
+		return
+	s.arp_reason = r.reason
+	s.hint = _hints.get(ArpResult.reason_name(r.reason), "")
+	s.detail = arp_detail(r.reason, obj["from"], obj["to"])
+
+
+## It never names who answers instead: finding that out is the player's job.
+static func arp_detail(reason: ArpResult.Reason, from: String, to: String) -> String:
+	match reason:
+		ArpResult.Reason.SPOOFED:
+			return "%s's ARP for %s gets the wrong MAC" % [from, to]
+		ArpResult.Reason.BLOCKED:
+			return "a switch drops the ARP between %s and %s" % [from, to]
+		ArpResult.Reason.NO_ANSWER:
+			return "%s gets no ARP answer for %s" % [from, to]
+	return ""
+
+
 ## The status line for a lease that doesn't count. It never says that
 ## another server answers, or which: finding that out is the player's job.
 static func lease_detail(r: LeaseCheck, from: String, server: String) -> String:
@@ -304,6 +334,8 @@ func _apply_locks(states: Array[ObjectiveState]) -> void:
 				s.passed = false
 				s.fail_reason = PingResult.FailReason.NONE
 				s.ssh_reason = SshResult.FailReason.NONE
+				s.lease_reason = LeaseCheck.FailReason.NONE
+				s.arp_reason = ArpResult.Reason.NONE
 				s.hint = ""
 				s.detail = LOCKED_DETAIL
 				break
@@ -353,6 +385,8 @@ func _read(view: DeviceView, keys: Array[String]) -> Variant:
 			return view.vlans().get(ScenarioFields.parse_vlan_key(keys[1]))
 		"dhcp_snooping":
 			return view.dhcp_snooping()[keys[1]]
+		"arp_inspection":
+			return view.arp_inspection()[keys[1]]
 		"gateway":
 			return _blank_as_null(view.gateway())
 		"locked":

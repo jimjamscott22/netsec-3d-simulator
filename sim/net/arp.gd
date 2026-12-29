@@ -48,6 +48,31 @@ static func resolve(net: NetworkSim, asker_id: String, ip: String) -> ArpResult:
 	return result
 
 
+## Whether `from_id`, asking for `to_id`'s address on a network they share, gets
+## `to_id` itself (the `arp_entry` objective).
+static func check(net: NetworkSim, from_id: String, to_id: String) -> ArpResult:
+	var from: Device = net.get_device(from_id)
+	var to: Device = net.get_device(to_id)
+	if from == null or to == null:
+		return ArpResult.failure(ArpResult.Reason.NO_ANSWER)
+	var out: ArpResult = ArpResult.failure(ArpResult.Reason.NO_ANSWER)
+	for theirs: Interface in to.interfaces.values():
+		if not theirs.has_address():
+			continue
+		for mine: Interface in from.interfaces.values():
+			if not mine.has_address() or not IPv4.same_subnet(
+					IPv4.parse(mine.ip), IPv4.parse(theirs.ip), IPv4.parse_mask(mine.mask)):
+				continue
+			var r: ArpResult = resolve(net, from_id, theirs.ip)
+			if r.ok and r.answerer_id != to_id:
+				r.ok = false
+				r.reason = ArpResult.Reason.SPOOFED
+			if r.ok:
+				return r
+			out = r
+	return out
+
+
 ## Who answers `from` asking for `ip`, which `owner` really has and can be
 ## reached from there: a spoofer of the owner if its reply gets through,
 ## otherwise the owner, otherwise BLOCKED.

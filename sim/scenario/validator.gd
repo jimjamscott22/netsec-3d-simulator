@@ -46,6 +46,7 @@ const OBJECTIVE_PARAMS: Dictionary = {
 	"ssh": ["from", "to_ip", "user", "to_device"],
 	"no_ping": ["from", "to_ip", "expect_reason", "at"],
 	"dhcp_lease": ["from", "server"],
+	"arp_entry": ["from", "to"],
 }
 ## Objective types a later milestone brings, with that milestone (none now).
 const FUTURE_OBJECTIVES: Dictionary = {}
@@ -69,6 +70,10 @@ const ACL_ENTRY_KEYS: Array[String] = ["action", "source", "wildcard"]
 const ACL_ACTIONS: Array[String] = ["permit", "deny"]
 ## `config` paths under a switch's `dhcp_snooping`.
 const SNOOPING_PATHS: Array[String] = ["enabled", "vlans", "trusted_ports"]
+## `config` paths under a switch's `arp_inspection`, and the keys of its
+## starting `dhcp_snooping`.
+const ARP_PATHS: Array[String] = ["vlans", "trusted_ports"]
+const SNOOPING_CONFIG_KEYS: Array[String] = ["vlans", "trusted_ports"]
 const HOST_CONFIG_PATHS: Array[String] = ["hostname", "ip", "mask", "gateway", "locked"]
 const STEP_KINDS: String = 'a step has either "device" with one of "commands", "patch" or "http", "link", or "report"'
 const DEVICE_STEP_ACTIONS: Array[String] = ["commands", "patch", "http"]
@@ -260,6 +265,9 @@ func _check_devices(d: Dictionary) -> void:
 	var placements: Dictionary = {}  # "rack_a/3" or "desk_1" -> device id
 	for i in list.size():
 		_check_device(list[i], "devices[%d]" % i, placements)
+	# Once every device is known.
+	for i in list.size():
+		_check_arp_spoof(list[i], "devices[%d]" % i)
 
 
 func _check_device(entry: Variant, path: String, placements: Dictionary) -> void:
@@ -376,10 +384,10 @@ func _check_device_config(value: Variant, path: String, type: String, model: Str
 
 
 func _check_net_config(cfg: Dictionary, path: String, type: String, model: String) -> void:
-	_check_keys(cfg, path, ["interfaces", "enable_secret", "console_password", "vlans", "routes", "acls", "dhcp_pool"], FUTURE_NET_CONFIG)
-	for key: String in (["routes", "acls", "dhcp_pool"] if type == "switch" else ["vlans"]):
+	_check_keys(cfg, path, ["interfaces", "enable_secret", "console_password", "vlans", "routes", "acls", "dhcp_pool", "dhcp_snooping"], FUTURE_NET_CONFIG)
+	for key: String in (["routes", "acls", "dhcp_pool"] if type == "switch" else ["vlans", "dhcp_snooping"]):
 		if cfg.has(key):
-			_err(_key(path, key), "only %s have %s" % [("routers" if key != "vlans" else "switches"), key])
+			_err(_key(path, key), "only %s have %s" % [("switches" if key in ["vlans", "dhcp_snooping"] else "routers"), key])
 	if cfg.has("enable_secret"):
 		var bad: String = ScenarioFields.check_value(ScenarioFields.Kind.STRING, cfg["enable_secret"])
 		if not bad.is_empty():
@@ -390,6 +398,8 @@ func _check_net_config(cfg: Dictionary, path: String, type: String, model: Strin
 			_err(_key(path, "console_password"), "must " + bad)
 	if cfg.has("interfaces"):
 		_check_interfaces(cfg["interfaces"], _key(path, "interfaces"), type, model)
+	if type == "switch" and cfg.has("dhcp_snooping"):
+		_check_snooping_config(cfg["dhcp_snooping"], _key(path, "dhcp_snooping"), model)
 	if type == "switch" and cfg.has("vlans"):
 		_check_vlans(cfg["vlans"], _key(path, "vlans"))
 	if type == "router" and cfg.has("routes"):
@@ -529,6 +539,18 @@ func _field_of_other_type(name: String, type: String) -> bool:
 	return other.has(name)
 
 
+## A switch that starts with DHCP snooping on: `{vlans, trusted_ports}` (M7),
+## checked like the `config` paths of the same names.
+func _check_snooping_config(value: Variant, path: String, model: String) -> void:
+	if not _expect_dict(value, path):
+		return
+	var entry: Dictionary = value
+	_check_keys(entry, path, SNOOPING_CONFIG_KEYS)
+	for key in SNOOPING_CONFIG_KEYS:
+		if _need(entry, key, path):
+			_check_snooping_equals(entry[key], _key(path, key), {"kind": "snooping_" + key, "model": model})
+
+
 func _check_vlans(value: Variant, path: String) -> void:
 	if not _expect_dict(value, path):
 		return
@@ -642,7 +664,7 @@ func _has_interface_in(interfaces: Dictionary, net: int, mask: int) -> bool:
 
 
 func _check_host_config(cfg: Dictionary, path: String, type: String) -> void:
-	_check_keys(cfg, path, ScenarioFields.HOST_FIELDS.keys() + SERVER_KEYS)
+	_check_keys(cfg, path, ScenarioFields.HOST_FIELDS.keys() + SERVER_KEYS + ["arp_spoof"])
 	if type != "server":
 		for key in SERVER_KEYS:
 			if cfg.has(key):
@@ -1351,6 +1373,8 @@ func _check_objective(entry: Variant, path: String, ids: Dictionary) -> void:
 			_check_no_ping_objective(obj, path)
 		"dhcp_lease":
 			_check_dhcp_lease_objective(obj, path)
+		"arp_entry":
+			_check_arp_entry_objective(obj, path)
 		_:
 			_check_config_objective(obj, path)
 
@@ -1468,6 +1492,38 @@ func _check_ssh_objective(obj: Dictionary, path: String) -> void:
 		var bad_user: String = ScenarioFields.check_value(ScenarioFields.Kind.NAME, obj["user"])
 		if not bad_user.is_empty():
 			_err(_key(path, "user"), "must " + bad_user)
+
+
+## Ids of other devices with addresses, whose ARP this host answers (M7).
+func _check_arp_spoof(entry: Variant, path: String) -> void:
+	if not entry is Dictionary or not entry.get("config") is Dictionary or not entry["config"].has("arp_spoof"):
+		return
+	if not entry.get("type") in ["host", "server"]:
+		return  # already an unknown key
+	var p: String = _key(_key(path, "config"), "arp_spoof")
+	if not _expect_array(entry["config"]["arp_spoof"], p):
+		return
+	var list: Array = entry["config"]["arp_spoof"]
+	for i in list.size():
+		var at: String = "%s[%d]" % [p, i]
+		var id: Variant = list[i]
+		if not id is String or not _devices.has(id):
+			_err(at, 'unknown device "%s"' % str(id))
+		elif _devices[id]["type"] == "switch":
+			_err(at, "must be a host, server or router")
+		elif id == entry.get("id"):
+			_err(at, "must be another device")
+
+
+## Both ends have addresses, and they differ (M7).
+func _check_arp_entry_objective(obj: Dictionary, path: String) -> void:
+	var from: String = _device_ref(obj, "from", path, true)
+	var to: String = _device_ref(obj, "to", path, true)
+	for end: Array in [["from", from], ["to", to]]:
+		if not end[1].is_empty() and _devices[end[1]]["type"] == "switch":
+			_err(_key(path, end[0]), "must be a host, server or router")
+	if not to.is_empty() and to == from:
+		_err(_key(path, "to"), "must be another device")
 
 
 ## `from` starts on DHCP (no command turns it on) and `server` has a pool (M6).
@@ -1635,6 +1691,12 @@ func _check_config_path(keys: Array[String], path: String, type: String, model: 
 			_err(path, "VLAN ids are numbers from 1 to 4094")
 			return null
 		return {"kind": "vlan_name"}
+	if head == "arp_inspection" and type == "switch":
+		if keys.size() != 2 or not keys[1] in ARP_PATHS:
+			_err(path, "arp_inspection needs one of " + ", ".join(ARP_PATHS))
+			return null
+		# The same lists as snooping's, so the same checks.
+		return {"kind": "snooping_" + keys[1], "model": model}
 	if head == "dhcp_snooping" and type == "switch":
 		if keys.size() != 2 or not keys[1] in SNOOPING_PATHS:
 			_err(path, "dhcp_snooping needs one of " + ", ".join(SNOOPING_PATHS))
@@ -1642,7 +1704,7 @@ func _check_config_path(keys: Array[String], path: String, type: String, model: 
 		return {"kind": "snooping_" + keys[1], "model": model}
 	if head == "interfaces" and keys.size() >= 2 and keys.size() <= 3:
 		return _check_interface_path(keys, path, type, model)
-	var options: String = "hostname, interfaces" + (", vlans, dhcp_snooping" if type == "switch" else "")
+	var options: String = "hostname, interfaces" + (", vlans, dhcp_snooping, arp_inspection" if type == "switch" else "")
 	_err(path, "unknown config path for a %s (start with one of %s)" % [type, options])
 	return null
 
@@ -1759,7 +1821,7 @@ func _check_hints(d: Dictionary) -> void:
 		if _need(hint, "reason", p):
 			var r: Variant = hint["reason"]
 			if not r is String or not reasons.has(r):
-				_err(_key(p, "reason"), "must be a ping, SSH or DHCP fail reason (%s)" % ", ".join(reasons))
+				_err(_key(p, "reason"), "must be a ping, SSH, DHCP or ARP fail reason (%s)" % ", ".join(reasons))
 			elif seen.has(r):
 				_err(_key(p, "reason"), 'a second hint for "%s"' % r)
 			else:

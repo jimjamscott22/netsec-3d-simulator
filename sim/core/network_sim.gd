@@ -1288,6 +1288,12 @@ func arp_resolve(asker_id: String, ip: String) -> ArpResult:
 	return Arp.resolve(self, asker_id, ip)
 
 
+## Whether `from_id` asking for `to_id`'s address gets `to_id` (the `arp_entry`
+## objective). Changes nothing.
+func arp_check(from_id: String, to_id: String) -> ArpResult:
+	return Arp.check(self, from_id, to_id)
+
+
 ## The ARP messages switch `switch_id` is dropping now (Arp.drops). Changes
 ## nothing.
 func arp_drops(switch_id: String) -> Array[Dictionary]:
