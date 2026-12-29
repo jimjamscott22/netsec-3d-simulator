@@ -1,8 +1,8 @@
 # M7 "Middleman": ARP spoofing and Dynamic ARP Inspection
 
-Design for mission 7, `m7_arp_spoof`. It is a proposal: the plan tasks (7.1
-onward) are added to [`IMPLEMENTATION_PLAN.md`](../../IMPLEMENTATION_PLAN.md)
-once it is approved.
+Design for mission 7, `m7_arp_spoof`. The tasks are 7.1 to 7.4 in
+[`IMPLEMENTATION_PLAN.md`](../../IMPLEMENTATION_PLAN.md). The plan's ticks say
+what is built.
 
 ## Intent
 
@@ -109,7 +109,8 @@ change. Printed Cisco style on the switch, `0200.0000.0001`, and Windows style
 (`02-00-00-00-00-01`) on PCs, as `ipconfig /all` does.
 
 **Scenarios.** New keys: a switch may start with DHCP snooping on (vlans and
-trusted ports), and a host may list the addresses it spoofs. The loader applies
+trusted ports), and a host may list the devices it
+impersonates (not addresses, since the PCs' come from DHCP). The loader applies
 snooping before the first leases, so the binding table starts full.
 
 ## Commands added

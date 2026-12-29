@@ -1018,6 +1018,114 @@ R1's port as the one trusted port.
 
 ---
 
+## M7 — ARP spoofing (post-v1)
+
+`m7_arp_spoof`, "Middleman": a box added at reception quietly relays staff
+traffic, and the player shuts it out with Dynamic ARP Inspection. The rules,
+layout and known shortcuts are in the
+[design](superpowers/specs/2026-12-29-m7-arp-spoofing-design.md); read it with
+these tasks. Each task is test-first and one commit, ticks its box, and passes
+the purity check and the full suite. New sim files: `sim/net/arp.gd` (`Arp`),
+`sim/net/arp_result.gd` (`ArpResult`), `sim/devices/arp_acl_entry.gd`
+(`ArpAclEntry`).
+
+**Where it is most likely to go wrong** (each has a test below): a MAC copied
+from `arp -a` in Windows form; a filter naming a list that no longer exists;
+`arp -a` on a PC with no address; the same entry typed twice; snooping turned
+off and on again, which empties the bindings until the PCs renew.
+
+- [ ] **7.1 ARP and inspection (sim).**
+  - `NetworkSim.host_mac` also answers for routers, from its own range
+    (`0200010000NN`, device id order). Host MACs don't change.
+  - `Host.arp_spoof: Array[String]`: ids of the devices it impersonates.
+  - `Switch`: `arp_inspection_vlans: Array[int]`,
+    `arp_acls: Dictionary[String, Array]` of `ArpAclEntry {permit, ip, mac}`,
+    `arp_filters: Dictionary[int, String]`; `Interface.arp_trusted`.
+  - `NetworkSim.set_arp_inspection_vlan(device_id, vlan_id, enabled)`,
+    `set_arp_trust(port, trusted)`, `add_arp_acl(device_id, name)`,
+    `add_arp_acl_entry(device_id, name, permit, ip, mac)`,
+    `remove_arp_acl_entry(…same…)`, `remove_arp_acl(device_id, name)`,
+    `set_arp_filter(device_id, name, vlan_id)` (`""` removes), all returning
+    `ConfigResult`.
+  - `NetworkSim.arp_resolve(asker_id, ip) -> ArpResult` with `reason`
+    (`NONE`, `BLOCKED`, `NO_ANSWER`), `answerer_id` and `mac`. A spoofer of the
+    owner wins when its reply reaches the asker and it reaches the owner.
+  - `L2.reach`/`find` take the sender's address and MAC, as they take
+    `dhcp_offer`, and drop at an untrusted inspecting ingress port.
+  - `Resolver._deliver` uses the same resolution, request and reply both;
+    `PingResult.FailReason.ARP_BLOCKED` goes at the end of the enum. An L1 or
+    VLAN fault is still reported first.
+
+  Tests, `tests/net/test_arp.gd`:
+  `test_spoofer_answers_for_the_gateway`,
+  `test_ping_through_a_spoofer_has_the_same_hops`,
+  `test_inspection_drops_the_spoofed_reply`,
+  `test_trusting_the_spoofer_port_lets_it_back`,
+  `test_static_host_without_an_entry_is_arp_blocked` (both directions),
+  `test_access_list_allows_the_static_host`,
+  `test_deny_entry_does_not_fall_back_to_bindings`,
+  `test_filter_naming_a_missing_list_uses_bindings`,
+  `test_duplicate_entry_is_kept_once`,
+  `test_snooping_off_and_on_blocks_until_renew`,
+  `test_dhcp_renew_works_with_inspection_on`, and
+  `test_router_macs_leave_host_macs_alone`.
+
+- [ ] **7.2 Commands.** Depends on 7.1.
+  - PC: `arp -a` in `HostCommands`, Windows layout (`Interface:`, then
+    `Internet Address  Physical Address  Type`, `dynamic`), every other address
+    on the subnet that resolves now, in address order; otherwise
+    `No ARP Entries Found.`
+  - Switches: the commands in the design's "Commands added", with
+    `CliMode.Id.ARP_ACL_CONFIG` (`(config-arp-nacl)#`, own `exit`/`end`).
+    `mac host` takes `H.H.H` only. Output from `CliFormatters.arp_inspection`,
+    `arp_inspection_log(sim, sw)` (one line per port, address and MAC being
+    dropped now) and `arp_access_lists`; running-config prints each line so it
+    can be typed back. Check the layouts against Cisco's docs.
+  - Update `references/ios-cli.md`.
+
+  Tests, `tests/cli/test_arp_commands.gd`: parse with abbreviations, state and
+  `no` form for each command; golden output for `arp -a` and each `show`;
+  `test_arp_a_without_an_address_says_no_entries`;
+  `test_mac_host_rejects_the_windows_form`.
+
+- [ ] **7.3 Scenario keys and the `arp_entry` objective.** Depends on 7.1.
+  - Switch `config.dhcp_snooping: {"vlans": [..], "trusted_ports": [..]}`
+    (present means on), applied by the loader before the first leases. Host and
+    server `config.arp_spoof: ["R1", ..]`. All errors carry JSON paths.
+  - `ObjectiveState.Type.ARP_ENTRY` with `from` and `to` (a host or router
+    each, not the same one), and `arp_reason`; `NetworkSim.arp_check(from_id,
+    to_id) -> ArpResult` asks for `to`'s address on the shared subnet and adds
+    the reason `SPOOFED`. Hint keys `ARP_SPOOFED`, `ARP_BLOCKED` (the same hint
+    a failing ping uses), `ARP_NO_ANSWER`.
+  - `config` paths `["arp_inspection", "vlans" | "trusted_ports"]` through
+    `DeviceView.arp_inspection()`.
+  - Update `references/scenario-schema.md`.
+
+  Tests: `tests/scenario/test_objectives_m7.gd` (fixture `valid_m7.json`): a
+  passing case, one per reason, and the HUD's detail line;
+  `test_loader_starts_snooping_with_a_full_binding_table`;
+  `tests/scenario/test_validator_m7.gd`: one test per validation error.
+
+- [ ] **7.4 Mission, smoke test and playtest.** Depends on 7.2 and 7.3.
+  - `scenarios/m7_arp_spoof.json` (sequence 7): the design's layout, objectives
+    and passwords for R1, SW2 and IMPLANT; briefing, hints and debrief within
+    the 1280×720 card test.
+  - `tests/scenario/test_m7_arp_spoof.gd`: one test per row of the design's
+    shortcut table, plus anything a player can type on a reachable console.
+  - `tools/playtest/m7_arp_spoof.txt` and a scripted run,
+    `docs/playtest/m7_arp_spoof.md`, room views in `docs/perf.md`,
+    `CHANGELOG.md`, README, SPEC §6.1 and §7.1, `CLAUDE.md`.
+
+  *Done when:* the smoke test and every shortcut test pass, both cards fit, and
+  a human has done the new-player run and the lowest-spec check (the box stays
+  unticked until then).
+
+**Exit criteria:** the mission can be finished only with snooping still on,
+inspection on VLAN 10, R1's port as the one trusted port, and PRINT allowed by
+an access list.
+
+---
+
 ## Done from the parking lot
 
 - [x] Pause menu over the game (`ui/pause_menu.tscn`, `PauseMenu`): Esc in
@@ -1088,8 +1196,6 @@ Ideas that are out of scope until a milestone pulls them in:
 - Score / timer / hint penalties.
 - Building a DHCP pool on IOS (`ip dhcp pool`, `network`, `default-router`,
   `ip dhcp excluded-address`) and DHCP relay; M6's pools come from the scenario.
-- Mission 7: ARP spoofing stopped by Dynamic ARP Inspection, which builds on
-  M6's snooping binding table.
 - Localization.
 - Server shell `ls`/`cat`/`grep` of M3 source files: `ServerFiles` lists only
   log files today; it could merge `NetworkSim.source_paths` and `read_file`.
