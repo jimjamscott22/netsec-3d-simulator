@@ -46,6 +46,7 @@ worst average fps of the room views, and the worst p99 frame time.
 | m4_remote_access | | | | |
 | m5_nat_acl | | | | |
 | m6_rogue_dhcp | | | | |
+| m7_arp_spoof | | | | |
 
 ## Change made in this pass
 
@@ -115,6 +116,22 @@ the same session as the M5 run, so compare the draw calls, not the frame rates:
 | m6_rogue_dhcp | east wall, whole room | 30.0 | 33 | 36.4 | 252 | 15328 | 490 | 58 | 442 |
 | m6_rogue_dhcp | west wall, whole room | 29.6 | 34 | 35.8 | 252 | 15328 | 490 | 58 | 442 |
 | m6_rogue_dhcp | at rack A | 20.7 | 48 | 25.6 | 13 | 1218 | 251 | 58 | 428 |
+
+## M7 (December 29, 2026)
+
+`m7_arp_spoof` (task 7.4) reuses M6's layout with a server model in the home
+router's place: 249 draw calls and 15,546 triangles in the whole-room views.
+Room views only. Software renderer, 1280×720, on a different machine session
+from the M6 run, so compare the draw calls, not the frame rates:
+
+| Mission | View | Avg ms | Avg fps | p99 ms | Draw calls | Triangles | Objects | Video MB | RAM MB |
+|---|---|---|---|---|---|---|---|---|---|
+| m7_arp_spoof | spawn, racks | 43.8 | 23 | 50.6 | 111 | 7244 | 552 | 58 | 433 |
+| m7_arp_spoof | spawn, desks | 46.5 | 22 | 53.5 | 51 | 4222 | 492 | 58 | 433 |
+| m7_arp_spoof | spawn, east | 52.1 | 19 | 61.2 | 135 | 9448 | 576 | 58 | 438 |
+| m7_arp_spoof | east wall, whole room | 54.9 | 18 | 68.9 | 249 | 15546 | 690 | 58 | 445 |
+| m7_arp_spoof | west wall, whole room | 53.7 | 19 | 65.3 | 249 | 15546 | 690 | 58 | 447 |
+| m7_arp_spoof | at rack A | 41.8 | 24 | 47.4 | 13 | 1624 | 454 | 58 | 447 |
 
 ## Software-renderer baseline
 

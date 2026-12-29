@@ -15,6 +15,14 @@ workflow uses the section as the release notes and refuses a tag that has none
 
 ## [Unreleased]
 
+### Added
+
+- Mission 7, "Middleman": a box at reception answers ARP for the gateway and
+  the staff PCs and reads their traffic. Spot it with `arp -a` and stop it with
+  Dynamic ARP Inspection on the staff switch.
+- `arp -a` on PCs, and `ip arp inspection`, `arp access-list` and their `show`
+  commands on switches.
+
 ## [1.0.0-rc.3] - 2026-12-29
 
 Six missions: the third release candidate adds mission 6.

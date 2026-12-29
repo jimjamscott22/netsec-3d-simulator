@@ -295,6 +295,7 @@ var reply_failed: bool         # the request arrived and only the reply was lost
 | `NO_ROUTE` | A router has no matching route | M1 |
 | `HOST_UNREACHABLE` | Next hop or destination IP is not owned by any reachable device | M1 |
 | `ACL_DENIED` | An ACL dropped the packet | M5 |
+| `ARP_BLOCKED` | Dynamic ARP Inspection dropped an ARP request or reply on the way | M7 |
 
 The reason must be precise: mission hints are keyed on it.
 
@@ -384,7 +385,8 @@ returns errors with JSON paths before any state is built.
 After v1: `m4_remote_access` ("Remote Hands": static routes between two
 routers, then SSH to the far one; task 4.5), `m5_nat_acl` ("Front Door":
 static NAT + ACLs; task 5.5) and `m6_rogue_dhcp` ("Wrong Turn": a home router's
-DHCP server stopped with DHCP snooping; task 6.5). Their CLI commands are already listed in `ios-cli.md`.
+DHCP server stopped with DHCP snooping; task 6.5) and `m7_arp_spoof`
+("Middleman": ARP spoofing stopped with Dynamic ARP Inspection; task 7.4). Their CLI commands are already listed in `ios-cli.md`.
 
 ### 7.2 Mission flow
 
@@ -420,6 +422,7 @@ DHCP server stopped with DHCP snooping; task 6.5). Their CLI commands are alread
 | `exploit_test` | `from`, `device`, `vuln`, `expect` (`vulnerable` \| `patched`) | Matches log entries with this `from`, `device` (the server that answered) and `vuln`. `vulnerable`: one such entry got the vulnerable response. `patched`: the vuln is patched now, and the latest such entry got the patched response **and** has the vuln's current `patch_rev` (so evidence from before the latest save doesn't count) | M3 |
 | `no_ping` | `from`, `to_ip`, `expect_reason`, optional `at` | Ping fails with exactly that reason (on device `at`, when given); the validator requires a `ping` objective with the same `from` or `to_ip` | M5 |
 | `dhcp_lease` | `from`, `server` | `from` has a lease from `server`, and a renew now would get that server again (`NetworkSim.lease_check`); a failure sets `lease_reason` and `detail` | M6 |
+| `arp_entry` | `from`, `to` | `from`, asking for `to`'s address on their shared network, is answered by `to` itself (`NetworkSim.arp_check`); a failure sets `arp_reason` and `detail` | M7 |
 | `ssh` | `from`, `to_ip`, `user`, optional `to_device` | SSH preconditions + L3 reachability (`NetworkSim.ssh_check`); a failure names the missing precondition in `ssh_reason` and `detail` | M4 |
 
 **Teaching missions check the intended config, not just the outcome.**
@@ -713,11 +716,13 @@ Run tests:
   once the attacker's IP is reported).
 - **M6 Rogue DHCP:** DHCP leases, DHCP snooping, a `dhcp_lease`
   objective ([design](superpowers/specs/2026-12-27-m6-rogue-dhcp-design.md)).
+- **M7 ARP spoofing:** who answers ARP, `arp -a`, Dynamic ARP Inspection, an
+  `arp_entry` objective
+  ([design](superpowers/specs/2026-12-29-m7-arp-spoofing-design.md)).
 - **Real backend (stretch):** a `NetworkBackend` interface so a terminal can
   attach to real FRRouting or VyOS containers in a homelab instead of the sim.
   The core stays the default backend.
-- More missions: DHCP starvation, ARP spoofing, firewall rules, phishing
-  triage.
+- More missions: DHCP starvation, firewall rules, phishing triage.
 
 ---
 
