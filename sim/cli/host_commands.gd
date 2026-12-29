@@ -31,6 +31,7 @@ static func build_registry() -> CommandRegistry:
 	_add(reg, "ipconfig /release", _h_ipconfig_release, "Give up the address leased from DHCP")
 	_add(reg, "ipconfig /renew", _h_ipconfig_renew, "Ask a DHCP server for an address")
 	_add(reg, "ipconfig /set <ipv4> <mask> <ipv4>", _h_ipconfig_set, "Set the address, mask and gateway")
+	_add(reg, "arp -a", _h_arp, "Show who each address on the network resolves to")
 	_add(reg, "ping <word>", _h_ping, "Target IP address")
 	_add(reg, "curl <word>", _h_curl, "URL, such as http://10.0.10.5/login.php?user=bob")
 	_add(reg, "ssh -l <word> <word>", _h_ssh, "Address of the router or switch")
@@ -39,6 +40,7 @@ static func build_registry() -> CommandRegistry:
 	_add(reg, "exit", _h_exit, "Close the command prompt")
 	reg.describe(USER, "ipconfig", "Display or set the IP configuration")
 	reg.describe(USER, "ipconfig /set", "Set the address, mask and default gateway")
+	reg.describe(USER, "arp", "Display the ARP table")
 	reg.describe(USER, "ping", "Send echo requests")
 	reg.describe(USER, "curl", "Request a web page")
 	reg.describe(USER, "ssh", "Open a secure shell to a router or switch")
@@ -62,6 +64,10 @@ static func _h_ipconfig(ctx: CliSession, _args: Array, _negated: bool) -> CliRes
 
 static func _h_ipconfig_all(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
 	return CliResult.ok_output(CliFormatters.ipconfig_all(ctx.sim(), _host(ctx)))
+
+
+static func _h_arp(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.arp_table(ctx.sim(), _host(ctx)))
 
 
 static func _h_ipconfig_release(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:

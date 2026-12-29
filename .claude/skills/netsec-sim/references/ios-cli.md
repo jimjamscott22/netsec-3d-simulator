@@ -224,6 +224,11 @@ owns `submit`; each shell supplies its prompt and its error text.
   the M4 section for the messages). A target that is not a dotted quad prints
   `ssh: Could not resolve hostname <x>: No such host is known.`; any other
   form (`ssh admin@10.0.0.1`) prints the usage.
+- `arp -a` (M7) lists every other address on the PC's network that answers now,
+  in address order (`CliFormatters.arp_table`): `Interface: <ip> --- 0x2`, then
+  `Internet Address`, `Physical Address` (dashed, upper case) and `Type`
+  (`dynamic`). There is no cache. With nothing to list, or no address, it prints
+  `No ARP Entries Found.`
 - `help` lists the commands; `help <command>` explains one (an unknown one gets
   `This command is not supported by the help utility.  Try "x /?".`). `exit`
   returns `ShellAction.CLOSE_SESSION`.
@@ -594,6 +599,39 @@ Total number of bindings: 1
 In `show running-config`, before the VLANs: `ip dhcp snooping vlan <n>`, a line
 per VLAN (IOS joins them; ours can each be typed back in), then
 `ip dhcp snooping`, then `!`. A trusted port shows ` ip dhcp snooping trust`.
+
+### M7 — ARP and Dynamic ARP Inspection (post-v1)
+
+Switches only. Every config command takes `no`. MACs are typed as IOS writes
+them, `H.H.H` (`0200.0000.0005`); the dashed Windows form is refused.
+
+| Mode | Command | Notes |
+| --- | --- | --- |
+| GLOBAL_CONFIG | `ip arp inspection vlan <1-4094>` | One VLAN per command |
+| GLOBAL_CONFIG | `ip arp inspection filter <name> vlan <id>` | The list need not exist; `no` acts only if the name matches |
+| INTERFACE_CONFIG | `ip arp inspection trust` | Ports start untrusted; separate from snooping's trust |
+| GLOBAL_CONFIG | `arp access-list <name>` | Enters ARP_ACL_CONFIG (`(config-arp-nacl)#`); `no` deletes the list |
+| ARP_ACL_CONFIG | `permit\|deny ip host <ip> mac host <mac>` | A repeated entry is kept once |
+
+On an untrusted port of an inspected VLAN, the filter's list decides when an
+entry matches the sender's address and MAC; otherwise the DHCP snooping binding
+table does. A list naming nothing matches nothing. Both the request and the
+reply have to get through, or a ping fails with `ARP_BLOCKED`.
+
+`show ip arp inspection`, `show ip arp inspection log` and
+`show arp access-list` (USER_EXEC and PRIV_EXEC). The first lists the inspected
+VLANs; the log lists what is being dropped now (not a history), with `DHCP Deny`
+or `ACL Deny`.
+
+```
+Interface   Vlan  Sender MAC      Sender IP        Reason
+---------   ----  --------------  ---------------  ---------
+Fa0/5       10    0200.0000.0005  192.168.10.20    DHCP Deny
+```
+
+In `show running-config`, before the VLANs: each `arp access-list` with its
+entries and `!`, then the `ip arp inspection vlan` and `filter` lines and `!`.
+A trusted port shows ` ip arp inspection trust`.
 
 ## Show commands (M1)
 

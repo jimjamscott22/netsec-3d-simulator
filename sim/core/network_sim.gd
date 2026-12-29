@@ -1288,6 +1288,12 @@ func arp_resolve(asker_id: String, ip: String) -> ArpResult:
 	return Arp.resolve(self, asker_id, ip)
 
 
+## The ARP messages switch `switch_id` is dropping now (Arp.drops). Changes
+## nothing.
+func arp_drops(switch_id: String) -> Array[Dictionary]:
+	return Arp.drops(self, switch_id)
+
+
 ## Switch `[no] ip arp inspection vlan <id>`.
 func set_arp_inspection_vlan(device_id: String, vlan_id: int, enabled: bool) -> ConfigResult:
 	var sw: Switch = _switch(device_id)

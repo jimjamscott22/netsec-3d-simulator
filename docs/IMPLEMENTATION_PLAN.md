@@ -1070,7 +1070,7 @@ off and on again, which empties the bindings until the PCs renew.
   `test_dhcp_renew_works_with_inspection_on`, and
   `test_router_macs_leave_host_macs_alone`.
 
-- [ ] **7.2 Commands.** Depends on 7.1.
+- [x] **7.2 Commands.** Depends on 7.1.
   - PC: `arp -a` in `HostCommands`, Windows layout (`Interface:`, then
     `Internet Address  Physical Address  Type`, `dynamic`), every other address
     on the subnet that resolves now, in address order; otherwise

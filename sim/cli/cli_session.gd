@@ -31,6 +31,7 @@ class _Frame:
 	var iface: String = ""
 	var vlan: int = 0
 	var line: String = ""
+	var arp_acl: String = ""
 
 	static func make(p_mode: CliMode.Id) -> _Frame:
 		var f := _Frame.new()
@@ -83,6 +84,7 @@ static func register_core(reg: CommandRegistry) -> void:
 	# reached by fallback (which would first drop the sub-mode).
 	var subs: Dictionary = {
 		CliMode.Id.INTERFACE_CONFIG: "interface", CliMode.Id.VLAN_CONFIG: "vlan", CliMode.Id.LINE_CONFIG: "line",
+		CliMode.Id.ARP_ACL_CONFIG: "ARP access-list",
 	}
 	for sub: CliMode.Id in subs:
 		reg.register(sub, "exit", _h_exit, "Exit from %s configuration mode" % subs[sub])
@@ -148,6 +150,11 @@ func context_line() -> String:
 	return _stack[_stack.size() - 1].line
 
 
+## ARP access list being edited, "" outside ARP_ACL_CONFIG.
+func context_arp_acl() -> String:
+	return _stack[_stack.size() - 1].arp_acl
+
+
 func is_password_prompt() -> bool:
 	if _remote != null:
 		return _remote.is_password_prompt()
@@ -204,6 +211,8 @@ func _suffix() -> String:
 			return "(config-subif)#" if IfName.is_subinterface(context_interface()) else "(config-if)#"
 		CliMode.Id.VLAN_CONFIG:
 			return "(config-vlan)#"
+		CliMode.Id.ARP_ACL_CONFIG:
+			return "(config-arp-nacl)#"
 		_:
 			return "(config-line)#"
 
@@ -495,6 +504,12 @@ func enter_line(label: String) -> void:
 	var f: _Frame = _push_from_global(CliMode.Id.LINE_CONFIG)
 	if f != null:
 		f.line = label
+
+
+func enter_arp_acl(list_name: String) -> void:
+	var f: _Frame = _push_from_global(CliMode.Id.ARP_ACL_CONFIG)
+	if f != null:
+		f.arp_acl = list_name
 
 
 ## Returns the new frame, or null when not in a config mode.

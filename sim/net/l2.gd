@@ -41,6 +41,7 @@ static func reach(net: NetworkSim, start_port: String, start_tag: int, mode: Mod
 			if dhcp_offer and sw.snoops(vlan) and not ingress.dhcp_trusted:
 				continue
 			if arp != null and sw.inspects(vlan) and not ingress.arp_trusted and not sw.arp_allows(vlan, arp):
+				arp.dropped.append([sw.id, ingress.full_name, vlan])
 				continue
 		var key: String = "%s|%d" % [sw.id, vlan]
 		if visited.has(key):
