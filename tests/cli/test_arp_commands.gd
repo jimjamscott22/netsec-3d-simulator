@@ -202,3 +202,13 @@ func test_running_config_lines_can_be_typed_back() -> void:
 		"!",
 	]))
 	assert_str(config).contains(" ip arp inspection trust")
+
+
+func test_no_forms_without_arguments_are_incomplete() -> void:
+	for line: String in ["no arp access-list", "no ip arp inspection vlan", "no ip arp inspection filter"]:
+		var r: CliResult = _s.submit(line)
+		assert_str(r.output).override_failure_message(line).is_equal("% Incomplete command.")
+		assert_bool(r.ok).is_false()
+	_run(["arp access-list X"])
+	for line: String in ["no permit ip host", "no deny ip host 192.168.10.20 mac host"]:
+		assert_str(_s.submit(line).output).override_failure_message(line).is_equal("% Incomplete command.")

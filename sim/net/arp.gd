@@ -163,6 +163,9 @@ static func _denied(sw: Switch, vlan: int, sender: Sender) -> bool:
 
 
 static func _reaches(net: NetworkSim, from: Interface, to: Interface, sender: Sender = null) -> bool:
+	# L2 works from the physical port, so a shut subinterface needs its own check.
+	if not net.is_oper_up(from.port()) or not net.is_oper_up(to.port()):
+		return false
 	var tag: int = from.dot1q_vlan if from.is_sub() else 0
 	return L2.find(net, L2.attachment_port(net, from), tag, L2.Mode.VLAN, to, false, sender) != null
 

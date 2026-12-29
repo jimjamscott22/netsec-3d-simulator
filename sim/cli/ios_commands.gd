@@ -150,11 +150,15 @@ static func _register_arp(reg: CommandRegistry) -> void:
 
 
 static func _h_arp_vlan(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if args.is_empty():
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
 	return _rejected(ctx.sim().set_arp_inspection_vlan(ctx.device_id(), args[0], not negated), _first_word(negated))
 
 
 ## `no` removes the filter only when it names the list that is applied.
 static func _h_arp_filter(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if args.size() < 2:
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
 	var sw: Switch = ctx.sim().get_device(ctx.device_id()) as Switch
 	if negated and sw.arp_filters.get(args[1], "") != args[0]:
 		return CliResult.ok_output("")
@@ -166,6 +170,8 @@ static func _h_arp_trust(ctx: CliSession, _args: Array, negated: bool) -> CliRes
 
 
 static func _h_arp_acl(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if args.is_empty():
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
 	if negated:
 		return _rejected(ctx.sim().remove_arp_acl(ctx.device_id(), args[0]), 1)
 	var r: ConfigResult = ctx.sim().add_arp_acl(ctx.device_id(), args[0])
@@ -183,6 +189,8 @@ static func _h_arp_deny(ctx: CliSession, args: Array, negated: bool) -> CliResul
 
 
 static func _arp_entry(ctx: CliSession, args: Array, permit: bool, negated: bool) -> CliResult:
+	if args.size() < 2:
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
 	var ip: String = IPv4.format(args[0])
 	var r: ConfigResult
 	if negated:

@@ -44,7 +44,7 @@ place. Find out who is in the middle and shut them out.
 | S1 `STAFF-SW` | rack A | The switch the player configures. Snooping is already on for VLAN 10, Gi0/1 trusted |
 | INTRA | rack A | Intranet server, 10.0.50.10 |
 | SW2 `RECEPTION-SW` | rack B | Plain switch behind S1 Fa0/5, password unknown |
-| IMPLANT | rack B | A small box someone added to reception (server model). DHCP, console locked |
+| IMPLANT | rack B | A small box someone added to reception (server model). DHCP; its shell is read-only and it has no files |
 | PRINT | rack B | Print server, static 192.168.10.20 |
 | PC-A, PC-B | desks | Staff PCs on DHCP |
 
@@ -77,7 +77,8 @@ ip arp inspection filter PRINT-ARP vlan 10
 | `ping` PC-A and PC-B to INTRA, `via` R1 | staff still work |
 | `ping` PC-A to PRINT, `to_device` PRINT | the print server is repaired |
 | `config` S1 `arp_inspection.trusted_ports` equals `["Gi0/1"]` | only R1's port skips inspection |
-| `config` S1 `dhcp_snooping.enabled` equals true and `dhcp_snooping.vlans` equals `[10]` | last week's protection is still in place |
+| `config` S1 `dhcp_snooping.enabled` equals true, `dhcp_snooping.vlans` equals `[10]` and `dhcp_snooping.trusted_ports` equals `["Gi0/1"]` | last week's protection is still in place |
+| `config` S1 `Fa0/5` is an access port in VLAN 10 | the office can't be moved to a VLAN the protection doesn't cover |
 
 ## Rules of the simulation
 
@@ -143,9 +144,11 @@ Each row becomes a test in `tests/scenario/test_m7_arp_spoof.gd`.
 | Trust Fa0/5 | the PC → R1 `arp_entry` and the `config` objective |
 | An access list that permits everything, or IMPLANT's MAC with R1's address | `arp_entry` (only `host` pairs can be written) |
 | Fix only the PCs' view of the gateway | the R1 → PC `arp_entry` pair |
+| Move the whole office to another VLAN, or make every port a trunk, and list the PCs' pairs | the Fa0/5 `config` objective |
+| Move DHCP snooping's trust to Fa0/5 | the `dhcp_snooping.trusted_ports` objective |
 | Turn DHCP snooping off (the bindings stop applying), after listing the PCs' own pairs in the access list | the `dhcp_snooping` `config` objectives |
 | Trust every port | `config` and `arp_entry` |
-| Fix it on R1, SW2 or IMPLANT | passwords the player isn't given |
+| Fix it on R1, SW2 or IMPLANT | passwords the player isn't given (R1, SW2); IMPLANT's shell is read-only |
 | Unplug IMPLANT | locked cables |
 
 ## Calls made here, for you to check

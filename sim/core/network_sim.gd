@@ -1191,10 +1191,18 @@ func _take_offer(host: Host) -> DhcpResult:
 	host.gateway = r.lease.gateway
 	for hop: L2Hop in Dhcp.trail(self, host, r.lease.server_id, true):
 		var sw: Switch = _devices[hop.switch_id]
+		var before: SnoopBinding = sw.snooping_bindings.get(host.id)
 		sw.snooping_bindings.erase(host.id)
 		if sw.snoops(hop.vlan) and not sw.interface(hop.out_port).dhcp_trusted:
 			sw.snooping_bindings[host.id] = SnoopBinding.new(host.id, r.lease.ip, hop.vlan, hop.out_port)
+		# Inspection reads the bindings, so restoring one is a change to re-check.
+		if _binding_text(before) != _binding_text(sw.snooping_bindings.get(host.id)):
+			r.changed = true
 	return r
+
+
+static func _binding_text(b: SnoopBinding) -> String:
+	return "" if b == null else "%s %d %s" % [b.ip, b.vlan, b.port]
 
 
 ## PC shell `ipconfig /release`: the host gives its lease up. The server frees

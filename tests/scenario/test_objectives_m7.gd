@@ -89,3 +89,14 @@ func test_the_view_lists_inspection_and_hides_the_spoofer() -> void:
 	_inspect()
 	assert_dict(_sim.device_view("S1").arp_inspection()).is_equal({"vlans": [10], "trusted_ports": ["GigabitEthernet0/1"]})
 	assert_dict(_sim.device_view("PC-A").arp_inspection()).is_empty()
+
+
+func test_a_renew_that_only_restores_a_binding_re_evaluates() -> void:
+	_inspect()
+	_sim.set_dhcp_snooping("S1", false)
+	_sim.set_dhcp_snooping("S1", true)
+	assert_bool(_passed()["gw_a"]).is_false()
+	var changed: Array[String] = []
+	_sim.events.objective_updated.connect(func(id: String, _now: bool) -> void: changed.append(id))
+	_sim.dhcp_renew("PC-A")
+	assert_array(changed).contains(["gw_a", "back_a"])

@@ -290,15 +290,30 @@
       "description": "DHCP snooping still covers VLAN 10"
     },
     {
+      "id": "snooping_trust",
+      "type": "config",
+      "device": "S1",
+      "path": [
+        "dhcp_snooping",
+        "trusted_ports"
+      ],
+      "equals": [
+        "Gi0/1"
+      ],
+      "description": "DHCP offers are still trusted only from R1"
+    },
+    {
       "id": "reception_vlan",
       "type": "config",
       "device": "S1",
       "path": [
         "interfaces",
-        "Fa0/5",
-        "access_vlan"
+        "Fa0/5"
       ],
-      "equals": 10,
+      "equals": {
+        "mode": "access",
+        "access_vlan": 10
+      },
       "description": "Reception stays in VLAN 10"
     }
   ],
@@ -309,7 +324,7 @@
     },
     {
       "reason": "ARP_BLOCKED",
-      "text": "Inspection is on, and every port starts untrusted. R1 has no lease, so trust its port: on Gi0/1, ip arp inspection trust. A device with a typed-in address needs an ARP access list; show ip arp inspection log lists what S1 is dropping."
+      "text": "Inspection is on, and every port starts untrusted. R1 has no lease, so trust its port: on Gi0/1, ip arp inspection trust. A device with a typed-in address needs an ARP access list; show ip arp inspection log lists what S1 is dropping. A PC that S1 has no binding for needs ipconfig /renew."
     },
     {
       "reason": "ARP_NO_ANSWER",
@@ -324,7 +339,7 @@
       "text": "PRINT and the PCs share one network, so Fa0/5 has to stay in the same VLAN as the PCs."
     }
   ],
-  "debrief": "A box at reception answered ARP for the gateway and the PCs, so their traffic went through it. Dynamic ARP Inspection checks each answer against the snooping bindings, or an ARP access list.\n\nOn S1:\n  ip arp inspection vlan 10\n  interface Gi0/1 / ip arp inspection trust\n  arp access-list, then ...filter <name> vlan 10\n\nThis stops the lie, not the box: unplug it, change passwords, use HTTPS.",
+  "debrief": "A box at reception answered ARP for the gateway and the PCs. Dynamic ARP Inspection checks each answer against the snooping bindings or an ARP list.\n\nOn S1: ip arp inspection vlan 10; on Gi0/1, ip arp inspection trust; then an arp access-list for PRINT.\n\nThe box is still there: unplug it, change passwords, use HTTPS.",
   "solution": [
     {
       "device": "S1",

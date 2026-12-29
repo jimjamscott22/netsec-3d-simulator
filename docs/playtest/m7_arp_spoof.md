@@ -15,7 +15,7 @@ completed M1 to M6 but not M7. Note machine, OS, build. The answer is in the
       and in view; Settings, Credits and Quit stay on screen.
 - [ ] The briefing is readable and names INTRA, R1, S1 and its ports, PRINT,
       and what we can't change. It does not say what is wrong.
-- [ ] HUD shows 11 objectives and fits the screen, also after pressing H.
+- [ ] HUD shows 12 objectives and fits the screen, also after pressing H.
 - [ ] The debrief card appears on completion with Continue visible.
 - [ ] Progress is saved and the menu shows mission 7 as Completed.
 
@@ -55,7 +55,7 @@ completed M1 to M6 but not M7. Note machine, OS, build. The answer is in the
 ## Findings
 
 First scripted run (December 29, 2026): see `results/m7_arp_spoof/PLAYTEST.md`
-for findings 1–2. Add findings from the human runs below, numbered from 3.
+for findings 1–4. Add findings from the human runs below, numbered from 5.
 
 | # | Area | What happened | Severity | Fix / test |
 |---|------|---------------|----------|------------|

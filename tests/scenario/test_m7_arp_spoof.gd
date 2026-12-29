@@ -236,3 +236,20 @@ func test_r1_cannot_be_configured() -> void:
 	for guess: String in ["cisco", "CORE", "admin"]:
 		session.submit(guess)
 	assert_str(session.prompt()).is_equal("CORE>")
+
+
+func test_trunking_every_port_into_another_vlan_does_not_count() -> void:
+	# A trunk keeps `access_vlan` 10 while its untagged frames land in VLAN 1.
+	var lines: Array = []
+	for port: String in ["g0/1", "fa0/1", "fa0/2", "fa0/5"]:
+		lines.append_array(["interface " + port, "switchport mode trunk", "exit"])
+	var listed: Array = _permit_everyone()
+	listed[-1] = "ip arp inspection filter ALL vlan 1"
+	_s1(lines + ["ip arp inspection vlan 1"] + TRUST_R1 + listed)
+	assert_array(_open()).is_equal(["reception_vlan"])
+
+
+func test_moving_dhcp_trust_to_receptions_port_does_not_count() -> void:
+	_s1(INSPECT + TRUST_R1 + ALLOW_PRINT)
+	_s1(["interface fa0/5", "ip dhcp snooping trust", "interface g0/1", "no ip dhcp snooping trust"])
+	assert_array(_open()).is_equal(["snooping_trust"])

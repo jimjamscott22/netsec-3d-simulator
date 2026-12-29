@@ -199,3 +199,10 @@ func test_setters_reject_bad_targets_and_values() -> void:
 	assert_int(_sim.add_arp_acl("S1", "two words").reason).is_equal(C.INVALID_VALUE)
 	assert_int(_sim.add_arp_acl_entry("S1", "X", true, "nope", "020000000001").reason).is_equal(C.INVALID_VALUE)
 	assert_int(_sim.add_arp_acl_entry("S1", "X", true, PRINTER, "02-00").reason).is_equal(C.INVALID_VALUE)
+
+
+func test_a_shut_subinterface_does_not_answer() -> void:
+	var sim: NetworkSim = TopoBuilder.stick().sim
+	assert_bool(sim.arp_resolve("PC-A", "192.168.10.1").ok).is_true()
+	sim.set_admin_up("R1:GigabitEthernet0/0.10", false)
+	assert_int(sim.arp_resolve("PC-A", "192.168.10.1").reason).is_equal(ArpResult.Reason.NO_ANSWER)
