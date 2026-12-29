@@ -20,9 +20,9 @@ short. Recorded in the game by
 or download the Windows and Linux builds from
 [Releases](https://github.com/jimjamscott22/netsec-3d-simulator/releases).
 
-> **Status: v1 release candidate.** Six missions are playable, and
-> [v1.0.0-rc.2](https://github.com/jimjamscott22/netsec-3d-simulator/releases/tag/v1.0.0-rc.2),
-> which has the first five, has Windows, Linux and Web builds. The rest of the v1 work (the web demo,
+> **Status: v1 release candidate.** Six missions are playable, and the newest
+> [release candidate](https://github.com/jimjamscott22/netsec-3d-simulator/releases)
+> has Windows, Linux and Web builds. The rest of the v1 work (the web demo,
 > playtests by new players, frame rates on low-end hardware) is tracked in
 > [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md).
 
