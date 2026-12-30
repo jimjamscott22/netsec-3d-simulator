@@ -12,6 +12,8 @@ signal opened(device_id: String)
 signal closed
 ## `edit <file>` on a server asks for the code editor (task 3.7 opens it).
 signal editor_requested(device_id: String, path: String)
+## One ping reply (or timeout) has just appeared, for its sound.
+signal ping_heard(replied: bool)
 
 const FONT_NAMES: PackedStringArray = ["Consolas", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "monospace"]
 const FONT_SIZE: int = 16
@@ -237,7 +239,10 @@ func _advance(delta: float) -> void:
 	while not _queue.is_empty():
 		if reveal_enabled and _wait > 0.0:
 			return
-		_append(_queue.pop_front().text)
+		var step: TerminalReveal.Step = _queue.pop_front()
+		_append(step.text)
+		if step.sound != TerminalReveal.Sound.NONE:
+			ping_heard.emit(step.sound == TerminalReveal.Sound.REPLY)
 		if not _queue.is_empty():
 			_wait += _queue[0].delay
 	_finish()

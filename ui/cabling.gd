@@ -1,6 +1,11 @@
 class_name Cabling
 extends CanvasLayer
 
+## A cable end is now in the player's hand, for its sound.
+signal picked_up
+## A cabling action was refused and the reason is on screen.
+signal rejected
+
 const REJECTIONS: Dictionary[LinkResult.Reason, String] = {
 	LinkResult.Reason.SAME_DEVICE: "Choose a port on another device.",
 	LinkResult.Reason.PORT_RESERVED: "That port is reserved.",
@@ -55,6 +60,7 @@ func interact(target: CollisionObject3D) -> void:
 		_held_label = socket.name_label()
 		_toast.hide()
 		_refresh_status()
+		picked_up.emit()
 
 
 ## True if Escape dropped a cable end and gameplay should keep mouse capture.
@@ -89,6 +95,7 @@ func _show_toast(message: String) -> void:
 	_toast.text = message
 	_toast.show()
 	_toast_timer.start()
+	rejected.emit()
 
 
 func _on_link_changed(a: String, b: String, connected: bool) -> void:

@@ -13,16 +13,21 @@ const WIN_REPLY_DELAY: float = 0.35
 const WIN_TIMEOUT_DELAY: float = 0.8
 const WIN_REPLY_LINES: int = 4
 
+## Which sound goes with a piece: a ping reply mark or line, or none.
+enum Sound { NONE, REPLY, TIMEOUT }
+
 
 ## One piece of output: wait `delay` seconds, then append `text`.
 class Step:
 	extends RefCounted
 	var delay: float
 	var text: String
+	var sound: Sound
 
-	func _init(p_delay: float, p_text: String) -> void:
+	func _init(p_delay: float, p_text: String, p_sound: Sound = Sound.NONE) -> void:
 		delay = p_delay
 		text = p_text
+		sound = p_sound
 
 
 ## The pieces for `output`. Joining every `text` gives back `output` exactly.
@@ -59,7 +64,10 @@ static func _ios_steps(lines: PackedStringArray, marks_at: int) -> Array[Step]:
 	out.append(Step.new(0.0, head))
 	var marks: String = lines[marks_at]
 	for c: String in marks:
-		out.append(Step.new(IOS_REPLY_DELAY if c == "!" else IOS_TIMEOUT_DELAY, c))
+		var replied: bool = c == "!"
+		out.append(Step.new(
+			IOS_REPLY_DELAY if replied else IOS_TIMEOUT_DELAY, c, Sound.REPLY if replied else Sound.TIMEOUT
+		))
 	var rest: PackedStringArray = lines.slice(marks_at + 1)
 	if not rest.is_empty():
 		out.append(Step.new(0.0, "\n" + "\n".join(rest)))
@@ -70,7 +78,10 @@ static func _windows_steps(lines: PackedStringArray) -> Array[Step]:
 	var out: Array[Step] = [Step.new(0.0, lines[0])]
 	for i: int in range(1, WIN_REPLY_LINES + 1):
 		var timed_out: bool = lines[i].begins_with("Request timed out")
-		out.append(Step.new(WIN_TIMEOUT_DELAY if timed_out else WIN_REPLY_DELAY, "\n" + lines[i]))
+		out.append(Step.new(
+			WIN_TIMEOUT_DELAY if timed_out else WIN_REPLY_DELAY, "\n" + lines[i],
+			Sound.TIMEOUT if timed_out else Sound.REPLY
+		))
 	var rest: PackedStringArray = lines.slice(WIN_REPLY_LINES + 1)
 	if not rest.is_empty():
 		out.append(Step.new(0.0, "\n" + "\n".join(rest)))

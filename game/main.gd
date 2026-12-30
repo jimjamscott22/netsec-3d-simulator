@@ -6,6 +6,7 @@ signal menu_requested
 
 const MENU_SCENE: String = "res://ui/main_menu.tscn"
 
+@onready var _sfx: Sfx = $Sfx
 @onready var _cabling: Cabling = $CablingHUD
 @onready var _terminal: Terminal = $Terminal
 @onready var _log_viewer: LogViewer = $LogViewer
@@ -23,6 +24,9 @@ var _debrief_pending: bool = false
 func _ready() -> void:
 	_player.interacted.connect(_on_interacted)
 	_player.cancel_action = _cabling.cancel
+	_cabling.picked_up.connect(_sfx.play.bind(Sfx.Cue.PICK_UP))
+	_cabling.rejected.connect(_sfx.play.bind(Sfx.Cue.REJECTED))
+	_terminal.ping_heard.connect(_on_ping_heard)
 	_player.pause_requested.connect(_on_pause_requested)
 	_pause.menu_requested.connect(_go_to_menu)
 	_apply_settings()
@@ -59,6 +63,10 @@ func _ready() -> void:
 	var result: LoadResult = Sim.load_scenario_id("m1_vlan_ping")
 	if not result.ok:
 		push_error("Could not start M1: %s" % "\n".join(result.errors))
+
+
+func _on_ping_heard(replied: bool) -> void:
+	_sfx.play(Sfx.Cue.REPLY if replied else Sfx.Cue.TIMEOUT)
 
 
 ## A console port or PC screen opens the terminal, the SOC monitor opens the log
