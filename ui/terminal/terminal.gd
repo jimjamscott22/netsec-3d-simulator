@@ -34,6 +34,7 @@ var _wait: float = 0.0
 var _busy: bool = false
 var _pending: CliResult
 
+var _theme: Theme
 var _title: Label
 var _output: RichTextLabel
 var _input_row: HBoxContainer
@@ -46,6 +47,8 @@ func _ready() -> void:
 	_build()
 	hide()
 	Sim.scenario_loaded.connect(_on_scenario_loaded)
+	Progress.settings_changed.connect(_apply_text_size)
+	_apply_text_size()
 
 
 ## Esc is caught here, before the GUI, because the input box is hidden (and so
@@ -200,6 +203,10 @@ func prompt_text() -> String:
 # --- internals ------------------------------------------------------------------
 
 
+func _apply_text_size() -> void:
+	_theme.default_font_size = Progress.console_font_size(FONT_SIZE)
+
+
 func _before_caret() -> String:
 	return _line.text.substr(0, _line.caret_column)
 
@@ -304,7 +311,7 @@ func _build() -> void:
 	font.font_names = FONT_NAMES
 	var theme := Theme.new()
 	theme.default_font = font
-	theme.default_font_size = FONT_SIZE
+	_theme = theme
 	theme.set_color("font_color", "Label", TEXT_COLOR)
 	theme.set_color("default_color", "RichTextLabel", TEXT_COLOR)
 	theme.set_color("font_color", "LineEdit", TEXT_COLOR)

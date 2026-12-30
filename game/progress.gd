@@ -23,12 +23,17 @@ const LOOK_SENSITIVITY_MIN: float = 0.25
 const LOOK_SENSITIVITY_MAX: float = 3.0
 ## Master volume, linear 0 (muted) to 1 (full).
 const VOLUME_DEFAULT: float = 0.8
+## Text size on the screens the player reads most: the terminal, the log viewer
+## and the code editor. `TEXT_SCALES` is indexed by it.
+enum TextSize { NORMAL, LARGE, EXTRA_LARGE }
+const TEXT_SCALES: Array[float] = [1.0, 1.25, 1.5]
 
 var _path: String = ""
 var _completed: Array[String] = []
 var _look_sensitivity: float = LOOK_SENSITIVITY_DEFAULT
 var _fullscreen: bool = false
 var _volume: float = VOLUME_DEFAULT
+var _console_text_size: TextSize = TextSize.NORMAL
 
 
 func _ready() -> void:
@@ -116,6 +121,23 @@ func set_volume(value: float) -> void:
 	_changed()
 
 
+func console_text_size() -> TextSize:
+	return _console_text_size
+
+
+func set_console_text_size(value: TextSize) -> void:
+	value = clampi(value, TextSize.NORMAL, TextSize.EXTRA_LARGE) as TextSize
+	if value == _console_text_size:
+		return
+	_console_text_size = value
+	_changed()
+
+
+## `base` font size scaled by the console text size.
+func console_font_size(base: int) -> int:
+	return roundi(base * TEXT_SCALES[_console_text_size])
+
+
 ## Pushes the window and audio settings to the engine. Look sensitivity is read
 ## by `game/main.gd`, which hands it to the player.
 func apply_settings() -> void:
@@ -147,6 +169,7 @@ func _reset() -> void:
 	_look_sensitivity = LOOK_SENSITIVITY_DEFAULT
 	_fullscreen = false
 	_volume = VOLUME_DEFAULT
+	_console_text_size = TextSize.NORMAL
 
 
 ## Takes each value that is present and well-typed, and ignores the rest, so a
@@ -175,6 +198,9 @@ func _read() -> void:
 	var vol: Variant = settings.get("volume")
 	if vol is float or vol is int:
 		_volume = clampf(float(vol), 0.0, 1.0)
+	var text_size: Variant = settings.get("console_text_size")
+	if text_size is float or text_size is int:
+		_console_text_size = clampi(int(text_size), TextSize.NORMAL, TextSize.EXTRA_LARGE) as TextSize
 
 
 func _save() -> void:
@@ -187,6 +213,7 @@ func _save() -> void:
 			"look_sensitivity": _look_sensitivity,
 			"fullscreen": _fullscreen,
 			"volume": _volume,
+			"console_text_size": _console_text_size,
 		},
 	}
 	var file: FileAccess = FileAccess.open(_path, FileAccess.WRITE)

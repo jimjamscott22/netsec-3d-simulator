@@ -58,6 +58,7 @@ var _good_text: String = ""
 var _good_caret: Vector2i = Vector2i.ZERO
 var _close_armed: bool = false
 
+var _theme: Theme
 var _title: Label
 var _code: CodeEdit
 var _status: Label
@@ -68,6 +69,8 @@ func _ready() -> void:
 	_build()
 	hide()
 	Sim.scenario_loaded.connect(_on_scenario_loaded)
+	Progress.settings_changed.connect(_apply_text_size)
+	_apply_text_size()
 
 
 ## Esc and Ctrl+S are caught before the GUI so they work wherever the focus is.
@@ -297,6 +300,10 @@ func _set_status(text: String, color: Color) -> void:
 	_status.add_theme_color_override("font_color", color if not text.is_empty() else DIM_COLOR)
 
 
+func _apply_text_size() -> void:
+	_theme.default_font_size = Progress.console_font_size(FONT_SIZE)
+
+
 func _on_scenario_loaded(_scenario_id: String) -> void:
 	close()
 
@@ -306,7 +313,7 @@ func _build() -> void:
 	font.font_names = FONT_NAMES
 	var theme := Theme.new()
 	theme.default_font = font
-	theme.default_font_size = FONT_SIZE
+	_theme = theme
 	theme.set_color("font_color", "Label", TEXT_COLOR)
 
 	var root := Panel.new()

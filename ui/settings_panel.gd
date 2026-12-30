@@ -1,6 +1,6 @@
 class_name SettingsPanel
 extends VBoxContainer
-## Mouse sensitivity, fullscreen and volume controls (task 1.31). Each change
+## Mouse sensitivity, fullscreen, volume and console text size (task 1.31). Each change
 ## goes straight to the `Progress` autoload, which applies and saves it; the
 ## controls follow `Progress.settings_changed`, so they always show what is
 ## saved. Built in code, like the other UI screens.
@@ -8,12 +8,14 @@ extends VBoxContainer
 const LABEL_WIDTH: float = 180.0
 const CONTROL_WIDTH: float = 260.0
 const TEXT: Color = Color(0.85, 0.88, 0.90)
+const TEXT_SIZE_NAMES: PackedStringArray = ["Normal", "Large", "Extra large"]
 
 var _look: HSlider
 var _look_value: Label
 var _fullscreen: CheckButton
 var _volume: HSlider
 var _volume_value: Label
+var _text_size: OptionButton
 
 
 func _ready() -> void:
@@ -35,6 +37,10 @@ func volume_slider() -> HSlider:
 	return _volume
 
 
+func text_size_options() -> OptionButton:
+	return _text_size
+
+
 ## The value text beside each slider, e.g. "1.00x" and "80%".
 func look_value_text() -> String:
 	return _look_value.text
@@ -51,6 +57,7 @@ func _sync() -> void:
 	_look.set_value_no_signal(Progress.look_sensitivity())
 	_fullscreen.set_pressed_no_signal(Progress.fullscreen())
 	_volume.set_value_no_signal(Progress.volume())
+	_text_size.select(Progress.console_text_size())
 	_look_value.text = "%.2fx" % Progress.look_sensitivity()
 	_volume_value.text = "%d%%" % roundi(Progress.volume() * 100.0)
 
@@ -69,6 +76,14 @@ func _build() -> void:
 	_volume = _slider(0.0, 1.0, 0.05, Progress.set_volume)
 	_volume_value = _value_label()
 	_row("Volume", [_volume, _volume_value])
+
+	# Item ids are the Progress.TextSize values, in order.
+	_text_size = OptionButton.new()
+	for item: String in TEXT_SIZE_NAMES:
+		_text_size.add_item(item)
+	_text_size.custom_minimum_size.x = CONTROL_WIDTH
+	_text_size.item_selected.connect(Progress.set_console_text_size)
+	_row("Console text size", [_text_size])
 
 
 func _slider(min_value: float, max_value: float, step: float, on_change: Callable) -> HSlider:

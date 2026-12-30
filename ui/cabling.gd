@@ -52,7 +52,7 @@ func interact(target: CollisionObject3D) -> void:
 		_show_toast(REJECTIONS[LinkResult.Reason.NO_SPARE_CABLE])
 	else:
 		_held_port = port_id
-		_held_label = str(target.get_meta("interact_label"))
+		_held_label = socket.name_label()
 		_toast.hide()
 		_refresh_status()
 
