@@ -14,7 +14,7 @@ const PC_A: int = 2
 const PC_B: int = 3
 
 const SNAKE: String = "must be snake_case (lowercase letters, digits and underscores, starting with a letter)"
-const REASONS: String = "NO_IP, NO_LINK, ADMIN_DOWN, VLAN_MISMATCH, WRONG_SUBNET, NO_GATEWAY, NO_ROUTE, HOST_UNREACHABLE, ACL_DENIED, NOT_SSH_SERVER, DEFAULT_HOSTNAME, NO_DOMAIN_NAME, NO_RSA_KEY, NO_SSH_TRANSPORT, NO_LOGIN_LOCAL, UNKNOWN_USER, DHCP_BLOCKED, DHCP_NO_SERVER, DHCP_WRONG_SERVER, DHCP_STALE_LEASE"
+const REASONS: String = "NO_IP, NO_LINK, ADMIN_DOWN, VLAN_MISMATCH, WRONG_SUBNET, NO_GATEWAY, NO_ROUTE, HOST_UNREACHABLE, ACL_DENIED, ARP_BLOCKED, NOT_SSH_SERVER, DEFAULT_HOSTNAME, NO_DOMAIN_NAME, NO_RSA_KEY, NO_SSH_TRANSPORT, NO_LOGIN_LOCAL, UNKNOWN_USER, DHCP_BLOCKED, DHCP_NO_SERVER, DHCP_WRONG_SERVER, DHCP_STALE_LEASE, ARP_NO_ANSWER, ARP_SPOOFED"
 
 
 # --- helpers ----------------------------------------------------------------
@@ -113,7 +113,7 @@ func test_independent_mistakes_are_all_reported_in_file_order() -> void:
 		"title: must be a non-empty string",
 		'devices[0].model: unknown model "nope"',
 		"links[1].locked: must be true or false",
-		"hints[0].reason: must be a ping, SSH or DHCP fail reason (%s)" % REASONS,
+		"hints[0].reason: must be a ping, SSH, DHCP or ARP fail reason (%s)" % REASONS,
 	])
 
 
@@ -669,8 +669,8 @@ func test_config_path_must_point_at_something_real() -> void:
 		[p + 'unknown interface field "dot1q_vlan" (use one of admin_up, mode, access_vlan, trunk_allowed)']
 	)
 	assert_array(_config_obj("R1", ["interfaces", "Gi0/0", "dot1q_vlan"], 10)).is_equal([p + "only subinterfaces have dot1q_vlan"])
-	assert_array(_config_obj("S1", ["interfaces"], "x")).is_equal([p + "unknown config path for a switch (start with one of hostname, interfaces, vlans, dhcp_snooping)"])
-	assert_array(_config_obj("S1", ["interfaces", "Gi0/1", "mode", "extra"], "x")).is_equal([p + "unknown config path for a switch (start with one of hostname, interfaces, vlans, dhcp_snooping)"])
+	assert_array(_config_obj("S1", ["interfaces"], "x")).is_equal([p + "unknown config path for a switch (start with one of hostname, interfaces, vlans, dhcp_snooping, arp_inspection)"])
+	assert_array(_config_obj("S1", ["interfaces", "Gi0/1", "mode", "extra"], "x")).is_equal([p + "unknown config path for a switch (start with one of hostname, interfaces, vlans, dhcp_snooping, arp_inspection)"])
 	assert_array(_config_obj("R1", ["vlans", "10"], "x")).is_equal([p + "unknown config path for a router (start with one of hostname, interfaces)"])
 	assert_array(_config_obj("R1", ["hostname", "x"], "x")).is_equal([p + "unknown config path for a router (start with one of hostname, interfaces)"])
 
@@ -735,7 +735,7 @@ func test_hint_reason_must_be_a_ping_or_ssh_fail_reason() -> void:
 	# unreachable target reports the ping's reason, and objectives ignore passwords.
 	for bad: Variant in ["BANANA", "NONE", "no_link", 5, "UNREACHABLE", "BAD_PASSWORD"]:
 		assert_array(_with(["hints", 0, "reason"], bad)).override_failure_message(str(bad)).is_equal(
-			["hints[0].reason: must be a ping, SSH or DHCP fail reason (%s)" % REASONS]
+			["hints[0].reason: must be a ping, SSH, DHCP or ARP fail reason (%s)" % REASONS]
 		)
 	for reason in ["NO_IP", "NO_LINK", "ADMIN_DOWN", "VLAN_MISMATCH", "WRONG_SUBNET", "NO_GATEWAY", "NO_ROUTE", "HOST_UNREACHABLE", "ACL_DENIED", "NO_RSA_KEY", "UNKNOWN_USER"]:
 		assert_array(_with(["hints"], [{"reason": reason, "text": "x"}])).override_failure_message(reason).is_empty()
@@ -750,6 +750,8 @@ func test_reason_list_matches_the_fail_reason_enums() -> void:
 	for name: String in LeaseCheck.FailReason.keys():
 		if name != "NONE":
 			expected.append(name)
+	# ARP_BLOCKED is already there as a ping reason.
+	expected.append_array(["ARP_NO_ANSWER", "ARP_SPOOFED"])
 	assert_str(", ".join(PackedStringArray(expected))).is_equal(REASONS)
 
 

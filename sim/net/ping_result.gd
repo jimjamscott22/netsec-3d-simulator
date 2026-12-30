@@ -14,6 +14,8 @@ enum FailReason {
 	NO_ROUTE,
 	HOST_UNREACHABLE,
 	ACL_DENIED,
+	## A switch inspecting ARP drops the request or the reply (M7).
+	ARP_BLOCKED,
 }
 
 var success: bool = false

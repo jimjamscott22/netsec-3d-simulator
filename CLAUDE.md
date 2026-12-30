@@ -147,7 +147,16 @@ mission (`scenarios/m6_rogue_dhcp.json`, "Wrong Turn": DHCP snooping on S1
 against a home router at reception; reception's consoles are locked and R1 is
 read-only) and its playtest checklist (`docs/playtest/m6_rogue_dhcp.md`) with a
 first scripted run are done (task 6.5); like 5.5 it stays unticked until a human
-does the new-player run and the lowest-spec performance check. The main menu
+does the new-player run and the lowest-spec performance check. M7 is tasks 7.1 to 7.4
+(ARP spoofing stopped with Dynamic ARP Inspection; design in
+`docs/superpowers/specs/2026-12-29-m7-arp-spoofing-design.md`); who answers ARP
+(`sim/net/arp.gd`, `ArpResult`, `NetworkSim.arp_resolve`/`arp_check`, host
+`arp_spoof`, `ARP_BLOCKED`, task 7.1), `arp -a` and the inspection commands
+(task 7.2), the `arp_entry` objective and switch `dhcp_snooping` scenario key
+(task 7.3) and the mission `scenarios/m7_arp_spoof.json` ("Middleman") with its
+playtest checklist (`docs/playtest/m7_arp_spoof.md`) and a first scripted run
+(task 7.4) are done; 7.4 stays unticked until a human does the new-player run
+and the lowest-spec performance check. The main menu
 opens on the next mission to play. The other open tasks need the owner (playtests, R1 checks).
 From the parking lot, the pause menu is done (`ui/pause_menu.tscn`,
 `PauseMenu`, `Player.pause_requested`): Esc in the room with nothing to

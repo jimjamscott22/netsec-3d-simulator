@@ -32,6 +32,7 @@ const ARG_TYPES: Dictionary = {
 	"<word>": CliArg.Type.WORD,
 	"<line-range>": CliArg.Type.LINE_RANGE,
 	"<acl-std>": CliArg.Type.ACL_STD,
+	"<mac>": CliArg.Type.MAC,
 }
 
 enum _Hit { NONE, ONE, AMBIGUOUS }

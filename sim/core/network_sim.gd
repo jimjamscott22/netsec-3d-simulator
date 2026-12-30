@@ -1191,10 +1191,18 @@ func _take_offer(host: Host) -> DhcpResult:
 	host.gateway = r.lease.gateway
 	for hop: L2Hop in Dhcp.trail(self, host, r.lease.server_id, true):
 		var sw: Switch = _devices[hop.switch_id]
+		var before: SnoopBinding = sw.snooping_bindings.get(host.id)
 		sw.snooping_bindings.erase(host.id)
 		if sw.snoops(hop.vlan) and not sw.interface(hop.out_port).dhcp_trusted:
 			sw.snooping_bindings[host.id] = SnoopBinding.new(host.id, r.lease.ip, hop.vlan, hop.out_port)
+		# Inspection reads the bindings, so restoring one is a change to re-check.
+		if _binding_text(before) != _binding_text(sw.snooping_bindings.get(host.id)):
+			r.changed = true
 	return r
+
+
+static func _binding_text(b: SnoopBinding) -> String:
+	return "" if b == null else "%s %d %s" % [b.ip, b.vlan, b.port]
 
 
 ## PC shell `ipconfig /release`: the host gives its lease up. The server frees
@@ -1264,18 +1272,160 @@ func set_dhcp_trust(port: String, trusted: bool) -> ConfigResult:
 	return ConfigResult.success(true)
 
 
-## A host's or server's MAC address as 12 hex digits, or "" for anything else:
-## locally administered, numbered in device id order. For display only; frames
-## are not addressed by MAC in this sim.
+## A host's, server's or router's MAC address as 12 hex digits, or "" for
+## anything else: locally administered, numbered in device id order, routers in
+## their own range. Frames are not addressed by MAC in this sim; ARP reports it.
 func host_mac(device_id: String) -> String:
-	var n: int = 0
+	var hosts: int = 0
+	var routers: int = 0
 	for id: String in device_ids():
-		if not _devices[id] is Host:
-			continue
-		n += 1
-		if id == device_id:
-			return "02%010x" % n
+		if _devices[id] is Host:
+			hosts += 1
+			if id == device_id:
+				return "02%010x" % hosts
+		elif _devices[id] is Router:
+			routers += 1
+			if id == device_id:
+				return "020001%06x" % routers
 	return ""
+
+
+## Who answers `asker_id` asking for `ip` on one of its networks (M7). Changes
+## nothing.
+func arp_resolve(asker_id: String, ip: String) -> ArpResult:
+	return Arp.resolve(self, asker_id, ip)
+
+
+## Whether `from_id` asking for `to_id`'s address gets `to_id` (the `arp_entry`
+## objective). Changes nothing.
+func arp_check(from_id: String, to_id: String) -> ArpResult:
+	return Arp.check(self, from_id, to_id)
+
+
+## The ARP messages switch `switch_id` is dropping now (Arp.drops). Changes
+## nothing.
+func arp_drops(switch_id: String) -> Array[Dictionary]:
+	return Arp.drops(self, switch_id)
+
+
+## Switch `[no] ip arp inspection vlan <id>`.
+func set_arp_inspection_vlan(device_id: String, vlan_id: int, enabled: bool) -> ConfigResult:
+	var sw: Switch = _switch(device_id)
+	if sw == null:
+		return _switch_failure(device_id)
+	if not _valid_vlan(vlan_id):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if sw.inspects(vlan_id) == enabled:
+		return ConfigResult.success(false)
+	if enabled:
+		sw.arp_inspection_vlans.append(vlan_id)
+		sw.arp_inspection_vlans.sort()
+	else:
+		sw.arp_inspection_vlans.erase(vlan_id)
+	_emit_config_changed(device_id)
+	return ConfigResult.success(true)
+
+
+## Switch port `[no] ip arp inspection trust`.
+func set_arp_trust(port: String, trusted: bool) -> ConfigResult:
+	var i: Interface = _switch_interface(port)
+	if i == null:
+		return _switch_interface_failure(port)
+	if i.arp_trusted == trusted:
+		return ConfigResult.success(false)
+	i.arp_trusted = trusted
+	_emit_config_changed(i.device_id)
+	return ConfigResult.success(true)
+
+
+## `arp access-list <name>`: creates the list if it is not there.
+func add_arp_acl(device_id: String, name: String) -> ConfigResult:
+	var sw: Switch = _switch(device_id)
+	if sw == null:
+		return _switch_failure(device_id)
+	if not _one_word(name):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if sw.arp_acls.has(name):
+		return ConfigResult.success(false)
+	sw.arp_acls[name] = []
+	_emit_config_changed(device_id)
+	return ConfigResult.success(true)
+
+
+## `no arp access-list <name>`. A filter that names it stays and matches nothing.
+func remove_arp_acl(device_id: String, name: String) -> ConfigResult:
+	var sw: Switch = _switch(device_id)
+	if sw == null:
+		return _switch_failure(device_id)
+	if not sw.arp_acls.erase(name):
+		return ConfigResult.success(false)
+	_emit_config_changed(device_id)
+	return ConfigResult.success(true)
+
+
+## `permit|deny ip host <ip> mac host <mac>`, creating the list if needed. `mac`
+## is 12 hex digits. An entry already there is not added again.
+func add_arp_acl_entry(device_id: String, name: String, permit: bool, ip: String, mac: String) -> ConfigResult:
+	var sw: Switch = _switch(device_id)
+	if sw == null:
+		return _switch_failure(device_id)
+	if not _one_word(name) or not IPv4.is_valid(ip) or not _valid_mac(mac):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if _arp_acl_index(sw, name, permit, ip, mac.to_lower()) >= 0:
+		return ConfigResult.success(false)
+	if not sw.arp_acls.has(name):
+		sw.arp_acls[name] = []
+	sw.arp_acls[name].append(ArpAclEntry.new(permit, ip, mac.to_lower()))
+	_emit_config_changed(device_id)
+	return ConfigResult.success(true)
+
+
+## The `no` form of an entry. A missing entry changes nothing.
+func remove_arp_acl_entry(device_id: String, name: String, permit: bool, ip: String, mac: String) -> ConfigResult:
+	var sw: Switch = _switch(device_id)
+	if sw == null:
+		return _switch_failure(device_id)
+	var at: int = _arp_acl_index(sw, name, permit, ip, mac.to_lower())
+	if at < 0:
+		return ConfigResult.success(false)
+	sw.arp_acls[name].remove_at(at)
+	_emit_config_changed(device_id)
+	return ConfigResult.success(true)
+
+
+## `ip arp inspection filter <name> vlan <id>`; an empty name removes it. The
+## list need not exist yet.
+func set_arp_filter(device_id: String, name: String, vlan_id: int) -> ConfigResult:
+	var sw: Switch = _switch(device_id)
+	if sw == null:
+		return _switch_failure(device_id)
+	if not _valid_vlan(vlan_id) or (not name.is_empty() and not _one_word(name)):
+		return ConfigResult.failure(ConfigResult.Reason.INVALID_VALUE)
+	if sw.arp_filters.get(vlan_id, "") == name:
+		return ConfigResult.success(false)
+	if name.is_empty():
+		sw.arp_filters.erase(vlan_id)
+	else:
+		sw.arp_filters[vlan_id] = name
+	_emit_config_changed(device_id)
+	return ConfigResult.success(true)
+
+
+func _arp_acl_index(sw: Switch, name: String, permit: bool, ip: String, mac: String) -> int:
+	var entries: Array = sw.arp_acls.get(name, [])
+	for i in entries.size():
+		var e: ArpAclEntry = entries[i]
+		if e.permit == permit and e.matches(ip, mac):
+			return i
+	return -1
+
+
+func _one_word(text: String) -> bool:
+	return not text.is_empty() and not text.contains(" ")
+
+
+func _valid_mac(mac: String) -> bool:
+	return mac.length() == 12 and mac.is_valid_hex_number()
 
 
 func _valid_vlan(vlan_id: int) -> bool:

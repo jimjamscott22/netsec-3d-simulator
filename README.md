@@ -80,6 +80,7 @@ packets, HTTP and logs are simulated.
 | 4 | **Remote Hands** | Static routes between two routers, setting up SSH |
 | 5 | **Front Door** | Static NAT, standard access lists |
 | 6 | **Wrong Turn** | How DHCP works, finding a rogue DHCP server, DHCP snooping |
+| 7 | **Middleman** | How ARP works, spotting ARP spoofing, Dynamic ARP Inspection |
 
 Missions unlock in order. Each one has a briefing at the start, objectives
 that tick off live as you work, optional hints, and a debrief at the end that
@@ -451,7 +452,7 @@ ping, so re-addressing hosts or cabling around the switch can't pass it.
 | M2 | Logs, log viewer, incident report, mission 2 (the threat map was cut) |
 | M3 | Server files, code editor, simulated HTTP, mission 3 |
 | R1 | v1 release: Windows, Linux and Web builds, plus a hosted web demo |
-| M4–M6 | Post-v1: SSH and static routing, NAT and ACLs, rogue DHCP |
+| M4–M7 | Post-v1: SSH and static routing, NAT and ACLs, rogue DHCP, ARP spoofing |
 
 Out of scope for v1: STP, dynamic routing protocols, IPv6, DHCP, multiplayer,
 and any real network access.

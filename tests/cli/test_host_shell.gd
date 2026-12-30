@@ -301,6 +301,7 @@ func test_help_lists_the_commands() -> void:
 	assert_str(_a.submit("help").output).is_equal("\n".join([
 		"For more information on a specific command, type HELP command-name",
 		"IPCONFIG       Displays the IP configuration of this computer.",
+		"ARP            Displays who each address on the local network resolves to.",
 		"PING           Tests the connection to another computer.",
 		"CURL           Requests a web page and prints what the server sends back.",
 		"SSH            Opens a secure shell to a router or switch.",

@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 
 const FIXTURE: String = "res://tests/scenario/fixtures/valid_m1.json"
 const FILE_ID: String = "m1_vlan_ping"
-const REASONS: String = "NO_IP, NO_LINK, ADMIN_DOWN, VLAN_MISMATCH, WRONG_SUBNET, NO_GATEWAY, NO_ROUTE, HOST_UNREACHABLE, ACL_DENIED"
+const REASONS: String = "NO_IP, NO_LINK, ADMIN_DOWN, VLAN_MISMATCH, WRONG_SUBNET, NO_GATEWAY, NO_ROUTE, HOST_UNREACHABLE, ACL_DENIED, ARP_BLOCKED"
 const PAIRING: String = 'a no_ping needs a ping objective with the same "from" or "to_ip" that must keep working'
 
 
