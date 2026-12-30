@@ -189,3 +189,4 @@ func _exit_tree() -> void:
 
 func _apply_settings() -> void:
 	_player.look_sensitivity = Player.BASE_LOOK_SENSITIVITY * Progress.look_sensitivity()
+	_player.invert_look = Progress.invert_look()
