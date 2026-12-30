@@ -5,9 +5,8 @@ const LED_OFF: Color = Color(0.09, 0.10, 0.11)
 const LED_AMBER: Color = Color(1.0, 0.56, 0.08)
 const LED_GREEN: Color = Color(0.18, 1.0, 0.34)
 ## A cabled port that is down blinks, so it differs from a green one by more
-## than colour. Half a period, and the emission energy of the dim half.
+## than colour: it goes fully dark every other half second.
 const BLINK_MSEC: int = 500
-const BLINK_DIM: float = 0.15
 
 ## Assigned by the room builder from the scenario view's socket order.
 var device_id: String
@@ -53,17 +52,18 @@ func set_link_state(connected: bool, oper_up: bool) -> void:
 	material.albedo_color = color if connected else LED_OFF
 	material.emission = color if connected else Color.BLACK
 	material.emission_enabled = connected
-	material.emission_energy_multiplier = 1.0
 	set_process(_is_down())
 	_refresh_label()
 
 
-## Lights or dims a blinking LED for the time `msec`. Every port uses the same
+## Lights or darkens a blinking LED for the time `msec`. Every port uses the same
 ## clock, so they blink together. Does nothing on a port that is up or unused.
 func apply_blink(msec: int) -> void:
 	if _is_down():
 		var lit: bool = int(msec / float(BLINK_MSEC)) % 2 == 0
-		_led_material().emission_energy_multiplier = 1.0 if lit else BLINK_DIM
+		var material: StandardMaterial3D = _led_material()
+		material.albedo_color = LED_AMBER if lit else LED_OFF
+		material.emission_enabled = lit
 
 
 func _is_down() -> bool:

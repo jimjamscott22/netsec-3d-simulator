@@ -25,9 +25,8 @@ func _label(socket: PortSocket) -> String:
 	return str(socket.get_node("Target").get_meta("interact_label"))
 
 
-func _energy(socket: PortSocket) -> float:
-	var led: MeshInstance3D = socket.get_node("LED") as MeshInstance3D
-	return (led.material_override as StandardMaterial3D).emission_energy_multiplier
+func _led(socket: PortSocket) -> StandardMaterial3D:
+	return (socket.get_node("LED") as MeshInstance3D).material_override as StandardMaterial3D
 
 
 func test_the_prompt_names_each_ports_state() -> void:
@@ -53,11 +52,16 @@ func test_only_a_cabled_port_that_is_down_blinks() -> void:
 	var up: PortSocket = builder.socket_for("PC-A:Ethernet0")
 	down.apply_blink(0)
 	up.apply_blink(0)
-	assert_float(_energy(down)).is_equal(1.0)
+	assert_bool(_led(down).emission_enabled).is_true()
 	down.apply_blink(PortSocket.BLINK_MSEC)
 	up.apply_blink(PortSocket.BLINK_MSEC)
-	assert_float(_energy(down)).is_equal_approx(PortSocket.BLINK_DIM, 0.001)
-	assert_float(_energy(up)).is_equal(1.0)
+	# The dim half must be plain to see: an unlit, dark light, not a weaker amber.
+	assert_bool(_led(down).emission_enabled).is_false()
+	assert_float(_led(down).albedo_color.get_luminance()).is_less(PortSocket.LED_AMBER.get_luminance() * 0.3)
+	assert_bool(_led(up).emission_enabled).is_true()
+	down.apply_blink(PortSocket.BLINK_MSEC * 2)
+	assert_bool(_led(down).emission_enabled).is_true()
+	assert_that(_led(down).albedo_color).is_equal(PortSocket.LED_AMBER)
 
 
 func test_a_port_that_comes_up_mid_blink_is_fully_lit() -> void:
@@ -65,7 +69,8 @@ func test_a_port_that_comes_up_mid_blink_is_fully_lit() -> void:
 	var port: PortSocket = builder.socket_for("R1:GigabitEthernet0/0")
 	port.apply_blink(PortSocket.BLINK_MSEC)
 	port.set_link_state(true, true)
-	assert_float(_energy(port)).is_equal(1.0)
+	assert_bool(_led(port).emission_enabled).is_true()
+	assert_that(_led(port).albedo_color).is_equal(PortSocket.LED_GREEN)
 	assert_bool(port.is_processing()).is_false()
 
 
