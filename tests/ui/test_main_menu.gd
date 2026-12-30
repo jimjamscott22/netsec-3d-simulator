@@ -162,6 +162,48 @@ func test_with_no_scenario_files_the_menu_says_so() -> void:
 	assert_object(menu.start_button()).is_null()
 
 
+# --- bonus stars ------------------------------------------------------------------
+
+
+func test_only_a_mission_with_a_bonus_shows_a_star() -> void:
+	var menu: MainMenu = _menu()
+	assert_str(menu.mission_bonus_text(0)).is_empty()
+	assert_object(menu.mission_bonus_star(0)).is_null()
+	assert_str(menu.mission_bonus_text(1)).is_equal("Bonus not earned")
+	assert_bool(menu.mission_bonus_star(1).earned).is_false()
+
+
+## The words and the star's shape (filled or outline) say it, not just a colour.
+func test_an_earned_bonus_shows_a_filled_star() -> void:
+	Progress.mark_completed(MISSION)
+	Progress.mark_completed(SECOND)
+	Progress.mark_bonus_earned(SECOND)
+	var menu: MainMenu = _menu()
+	assert_str(menu.mission_status_text(1)).is_equal("Completed")
+	assert_str(menu.mission_bonus_text(1)).is_equal("Bonus earned")
+	assert_bool(menu.mission_bonus_star(1).earned).is_true()
+
+
+func test_the_star_keeps_its_row_inside_a_720p_screen() -> void:
+	Progress.mark_completed(MISSION)
+	Progress.mark_completed(SECOND)
+	Progress.mark_bonus_earned(SECOND)
+	var menu: MainMenu = await _menu_in(Vector2i(1280, 720))
+	menu.start_button(1).grab_focus()
+	for frame: int in 4:
+		await get_tree().process_frame
+	var view: Rect2 = menu.missions_scroll().get_global_rect()
+	var row: Control = menu.start_button(1).get_parent().get_parent()
+	assert_bool(_is_inside(row, view)).is_true()
+	var star: BonusStar = menu.mission_bonus_star(1)
+	assert_bool(_is_inside(star, row.get_global_rect())).is_true()
+	assert_float(star.size.x).is_greater(0.0)
+	assert_float(star.size.y).is_greater(0.0)
+	# The bonus line adds no height to the row, so the list is as long as before.
+	var plain: Control = menu.start_button(0).get_parent().get_parent()
+	assert_float(row.size.y).is_equal(plain.size.y)
+
+
 # --- a long mission list ----------------------------------------------------------
 
 

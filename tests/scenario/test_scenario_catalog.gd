@@ -34,6 +34,15 @@ func test_a_valid_scenario_is_summarized_with_its_id_title_and_sequence() -> voi
 	assert_array(summary.errors).is_empty()
 
 
+func test_a_summary_says_whether_the_mission_has_a_bonus() -> void:
+	var m1: ScenarioSummary = NetworkSim.summarize_scenario(ScenarioRunner.read(M1), "m1_vlan_ping")
+	assert_bool(m1.has_bonus).is_false()
+	var m2: ScenarioSummary = NetworkSim.summarize_scenario(
+		ScenarioRunner.read("res://scenarios/m2_log_triage.json"), "m2_log_triage"
+	)
+	assert_bool(m2.has_bonus).is_true()
+
+
 func test_the_file_name_is_optional() -> void:
 	var summary: ScenarioSummary = NetworkSim.summarize_scenario(ScenarioRunner.read(FIXTURE))
 	assert_bool(summary.ok()).is_true()

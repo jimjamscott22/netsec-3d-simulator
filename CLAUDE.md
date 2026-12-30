@@ -170,7 +170,9 @@ the rows don't fit the window (`MainMenu._fit_missions`). Consoles can ask for a
 (`ui/sfx.gd`, `Sfx`), keys are rebindable (`game/key_bindings.gd`,
 `KeyBindings`; read a key's name from `Progress`, don't hard-code it in
 prompts), a down port's LED blinks and its crosshair label says the state, and
-the UI scales with the window plus a console text size setting.
+the UI scales with the window plus a console text size setting. Mission select
+shows a star for a mission with a bonus (`ui/bonus_star.gd`); `Progress` saves
+the earned ones.
 
 ## Source of truth (read before working)
 

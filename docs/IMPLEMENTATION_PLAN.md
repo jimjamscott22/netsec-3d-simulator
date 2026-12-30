@@ -1171,6 +1171,14 @@ an access list.
   (`MainMenu.version_label()`, "Development build" when unstamped). Tests in
   `tests/tools/test_versioning.gd` and `tests/ui/test_main_menu.gd`.
 
+- [x] Bonus stars in mission select (from the M2 bonus): `Progress` saves the
+  missions whose bonus objectives all passed by the time the mission ended
+  (`"bonus"` in `progress.json`; an older save has none and loads as before),
+  and nothing takes one back. `ScenarioSummary.has_bonus` marks the rows, which
+  show "Bonus earned" or "Bonus not earned" beside a filled or outline star
+  (`ui/bonus_star.gd`, drawn because the font has no star glyph). Tests in
+  `tests/game/test_progress.gd` and `tests/ui/test_main_menu.gd`.
+
 ---
 
 ## Parking lot
@@ -1214,8 +1222,6 @@ Ideas that are out of scope until a milestone pulls them in:
 - `no vlan <id>`, `no hostname`, `no interface <subif>` and other `no` forms
   not needed by `m1_vlan_ping`.
 - More missions: DHCP starvation, ARP spoofing, firewall rules, phishing.
-- Bonus objectives are not saved: `Progress` records only that a mission was
-  completed, so mission select can't show a bonus star (from the M2 bonus).
 - An ACL that permits only the one other internet host (`permit host
   203.0.113.80`) also passes the M2 bonus; it needs that address, which
   nothing in the game shows, so it was left (from the M2 bonus).

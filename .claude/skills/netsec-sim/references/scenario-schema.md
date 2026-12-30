@@ -290,7 +290,9 @@ never fires `mission_failed`. At least one objective must not be a bonus. A
 bonus may have an `order` and is locked like any other, but it never locks
 another objective (an earlier open bonus doesn't hold back a later step).
 The HUD and the debrief prefix its line with "Bonus: "; `ObjectiveState.bonus`
-and each `DebriefView.objectives()` entry's `bonus` say which they are. Play
+and each `DebriefView.objectives()` entry's `bonus` say which they are. Mission
+select shows a star for such a mission, earned once all its bonus objectives
+have passed (`Progress.is_bonus_earned`). Play
 stops when the mission completes, so a bonus counts only if it passed before
 then. A required `no_ping` needs a required `ping` partner; a bonus `no_ping`
 may pair with a bonus `ping`. M2 uses this for its "block the attacker" bonus,

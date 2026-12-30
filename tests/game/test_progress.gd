@@ -8,6 +8,7 @@ const ProgressScript: GDScript = preload("res://game/progress.gd")
 const TEMP_DIR: String = "user://progress_test"
 const SAVE: String = TEMP_DIR + "/progress.json"
 const MISSION: String = "m1_vlan_ping"
+const BONUS_MISSION: String = "m2_log_triage"
 
 
 func before_test() -> void:
@@ -183,7 +184,99 @@ func test_close_goes_back_to_memory_with_defaults() -> void:
 	assert_float(_saved()["settings"]["volume"]).is_equal(0.8)
 
 
+# --- bonus stars ----------------------------------------------------------------
+
+
+func test_an_earned_bonus_is_saved() -> void:
+	var p: Node = _opened()
+	p.mark_completed(BONUS_MISSION)
+	assert_bool(p.is_bonus_earned(BONUS_MISSION)).is_false()
+	p.mark_bonus_earned(BONUS_MISSION)
+	p.mark_bonus_earned(BONUS_MISSION)
+	assert_array(_saved()["bonus"]).contains_exactly([BONUS_MISSION])
+
+	var again: Node = _progress()
+	again.open(SAVE)
+	assert_bool(again.is_bonus_earned(BONUS_MISSION)).is_true()
+	assert_bool(again.is_bonus_earned(MISSION)).is_false()
+
+
+## A save written before bonus stars has no "bonus" key.
+func test_a_save_from_before_bonus_stars_loads_and_keeps_everything() -> void:
+	_write('{"version": 1, "completed": ["m1_vlan_ping", "m2_log_triage"], "settings": '
+		+ '{"look_sensitivity": 1.5, "fullscreen": true, "volume": 0.25, '
+		+ '"console_text_size": 2, "invert_look": true}}')
+	var p: Node = _opened()
+	assert_array(p.completed_ids()).contains_exactly([MISSION, BONUS_MISSION])
+	assert_bool(p.is_bonus_earned(BONUS_MISSION)).is_false()
+	p.mark_bonus_earned(BONUS_MISSION)
+
+	var again: Node = _progress()
+	again.open(SAVE)
+	assert_array(again.completed_ids()).contains_exactly([MISSION, BONUS_MISSION])
+	assert_bool(again.is_bonus_earned(BONUS_MISSION)).is_true()
+	assert_float(again.look_sensitivity()).is_equal(1.5)
+	assert_bool(again.fullscreen()).is_true()
+	assert_float(again.volume()).is_equal(0.25)
+	assert_int(again.console_text_size()).is_equal(2)
+	assert_bool(again.invert_look()).is_true()
+	again.set_fullscreen(false)
+
+
+func test_bad_bonus_values_are_ignored() -> void:
+	_write('{"bonus": ["m2_log_triage", 7, "", "m2_log_triage"]}')
+	var p: Node = _opened()
+	p.mark_completed(MISSION)
+	assert_array(_saved()["bonus"]).contains_exactly([BONUS_MISSION])
+
+	_write('{"completed": ["m1_vlan_ping"], "bonus": "m2_log_triage"}')
+	p.open(SAVE)
+	assert_bool(p.is_bonus_earned(BONUS_MISSION)).is_false()
+	assert_bool(p.is_completed(MISSION)).is_true()
+
+
+func test_close_forgets_earned_bonuses() -> void:
+	var p: Node = _opened()
+	p.mark_bonus_earned(BONUS_MISSION)
+	p.close()
+	assert_bool(p.is_bonus_earned(BONUS_MISSION)).is_false()
+
+
 # --- the autoload ---------------------------------------------------------------
+
+
+## Finishes M2 through `Sim`; `block` also does the bonus (the ACL on EDGE).
+func _finish_m2(block: bool) -> void:
+	assert_bool(Sim.load_scenario_id(BONUS_MISSION).ok).is_true()
+	assert_bool(Sim.submit_report("attacker_ip", "203.0.113.45").correct).is_true()
+	if block:
+		var session: CliSession = Sim.open_session("R1")
+		for line: String in ["enable", "configure terminal", "access-list 10 deny host 203.0.113.45",
+			"access-list 10 permit any", "interface g0/1", "ip access-group 10 in", "end"]:
+			assert_bool(session.submit(line).ok).override_failure_message(line).is_true()
+	assert_bool(Sim.submit_report("attack_type", "Brute force").correct).is_true()
+	assert_bool(Sim.submit_report("compromised_user", "deploy").correct).is_true()
+	assert_bool(Sim.debrief_view().completed()).is_true()
+
+
+func test_the_autoload_saves_an_earned_bonus_and_a_replay_keeps_it() -> void:
+	Progress.open(SAVE)
+	_finish_m2(true)
+	assert_bool(Progress.is_bonus_earned(BONUS_MISSION)).is_true()
+	assert_array(_saved()["bonus"]).contains_exactly([BONUS_MISSION])
+
+	_finish_m2(false)
+	assert_bool(Progress.is_bonus_earned(BONUS_MISSION)).is_true()
+	var again: Node = _progress()
+	again.open(SAVE)
+	assert_bool(again.is_bonus_earned(BONUS_MISSION)).is_true()
+
+
+func test_finishing_without_the_bonus_earns_no_star() -> void:
+	Progress.open(SAVE)
+	_finish_m2(false)
+	assert_bool(Progress.is_completed(BONUS_MISSION)).is_true()
+	assert_bool(Progress.is_bonus_earned(BONUS_MISSION)).is_false()
 
 
 func test_the_autoload_saves_a_completed_mission() -> void:
@@ -205,3 +298,5 @@ func test_the_autoload_saves_a_completed_mission() -> void:
 	assert_object(Sim.debrief_view()).is_not_null()
 	assert_bool(Progress.is_completed(MISSION)).is_true()
 	assert_array(_saved()["completed"]).contains_exactly([MISSION])
+	# M1 has no bonus objective to earn.
+	assert_bool(Progress.is_bonus_earned(MISSION)).is_false()

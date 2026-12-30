@@ -20,6 +20,9 @@ workflow uses the section as the release notes and refuses a tag that has none
 - Mission 7, "Middleman": a box at reception answers ARP for the gateway and
   the staff PCs and reads their traffic. Spot it with `arp -a` and stop it with
   Dynamic ARP Inspection on the staff switch.
+- Mission select shows a star for a mission with a bonus objective: an outline
+  until you earn it, filled once you have. Replaying without the bonus keeps the
+  star. A bonus earned before this change was not saved, so earn it once more.
 - `arp -a` on PCs, and `ip arp inspection`, `arp access-list` and their `show`
   commands on switches.
 - Sounds for cabling, a link coming up, a refused cable, an objective passing,

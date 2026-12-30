@@ -1,6 +1,6 @@
 extends Node
-## The `Progress` autoload (SPEC §8.5): completed mission ids and player
-## settings, saved to `user://progress.json`. It does file IO, so it lives in
+## The `Progress` autoload (SPEC §8.5): completed mission ids, the missions whose
+## bonus was earned, and player settings, saved to `user://progress.json`. It does file IO, so it lives in
 ## `game/`, never in `sim/`.
 ##
 ## It starts in memory only and touches no file until `open()` is called. The
@@ -30,6 +30,8 @@ const TEXT_SCALES: Array[float] = [1.0, 1.25, 1.5]
 
 var _path: String = ""
 var _completed: Array[String] = []
+## Missions finished with every bonus objective met, on some attempt.
+var _bonus_earned: Array[String] = []
 var _look_sensitivity: float = LOOK_SENSITIVITY_DEFAULT
 var _fullscreen: bool = false
 var _volume: float = VOLUME_DEFAULT
@@ -40,7 +42,7 @@ var _keys: Dictionary[StringName, Key] = {}
 
 
 func _ready() -> void:
-	Sim.mission_completed.connect(mark_completed)
+	Sim.mission_completed.connect(_on_mission_completed)
 
 
 ## Reads the save at `path` (a missing or unreadable file means a fresh start),
@@ -84,6 +86,18 @@ func mark_completed(scenario_id: String) -> void:
 	if scenario_id.is_empty() or is_completed(scenario_id):
 		return
 	_completed.append(scenario_id)
+	_save()
+
+
+func is_bonus_earned(scenario_id: String) -> bool:
+	return scenario_id in _bonus_earned
+
+
+## There is no way to take a bonus back: a later attempt without it keeps it.
+func mark_bonus_earned(scenario_id: String) -> void:
+	if scenario_id.is_empty() or is_bonus_earned(scenario_id):
+		return
+	_bonus_earned.append(scenario_id)
 	_save()
 
 
@@ -195,6 +209,18 @@ func apply_settings() -> void:
 # --- internals ------------------------------------------------------------------
 
 
+## The debrief is what the player is told they did, taken as the mission ended,
+## so a bonus counts only if it passed by then. A mission with several bonus
+## objectives needs all of them.
+func _on_mission_completed(scenario_id: String) -> void:
+	mark_completed(scenario_id)
+	var bonus: Array = Sim.debrief_view().objectives().filter(
+		func(o: Dictionary) -> bool: return o["bonus"]
+	)
+	if not bonus.is_empty() and bonus.all(func(o: Dictionary) -> bool: return o["passed"]):
+		mark_bonus_earned(scenario_id)
+
+
 func _changed() -> void:
 	apply_settings()
 	_save()
@@ -218,6 +244,7 @@ func _store_key(action: StringName, code: Key) -> void:
 
 func _reset() -> void:
 	_completed = []
+	_bonus_earned = []
 	_look_sensitivity = LOOK_SENSITIVITY_DEFAULT
 	_fullscreen = false
 	_volume = VOLUME_DEFAULT
@@ -235,11 +262,9 @@ func _read() -> void:
 	if not data is Dictionary:
 		push_warning("%s: not a progress file, starting fresh" % _path)
 		return
-	var completed: Variant = data.get("completed")
-	if completed is Array:
-		for id: Variant in completed:
-			if id is String and not id.is_empty() and not id in _completed:
-				_completed.append(id)
+	_read_ids(data.get("completed"), _completed)
+	# Saves from before bonus stars have no "bonus" key.
+	_read_ids(data.get("bonus"), _bonus_earned)
 	var settings: Variant = data.get("settings")
 	if not settings is Dictionary:
 		return
@@ -266,12 +291,22 @@ func _read() -> void:
 				_assign_key(action, int(code) as Key)
 
 
+## Appends the mission ids in `value` to `into`, skipping anything else.
+static func _read_ids(value: Variant, into: Array[String]) -> void:
+	if not value is Array:
+		return
+	for id: Variant in value:
+		if id is String and not id.is_empty() and not id in into:
+			into.append(id)
+
+
 func _save() -> void:
 	if not is_open():
 		return
 	var data: Dictionary = {
 		"version": FORMAT_VERSION,
 		"completed": _completed,
+		"bonus": _bonus_earned,
 		"settings": {
 			"look_sensitivity": _look_sensitivity,
 			"fullscreen": _fullscreen,
