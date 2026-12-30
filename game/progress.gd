@@ -23,12 +23,20 @@ const LOOK_SENSITIVITY_MIN: float = 0.25
 const LOOK_SENSITIVITY_MAX: float = 3.0
 ## Master volume, linear 0 (muted) to 1 (full).
 const VOLUME_DEFAULT: float = 0.8
+## Text size on the screens the player reads most: the terminal, the log viewer
+## and the code editor. `TEXT_SCALES` is indexed by it.
+enum TextSize { NORMAL, LARGE, EXTRA_LARGE }
+const TEXT_SCALES: Array[float] = [1.0, 1.25, 1.5]
 
 var _path: String = ""
 var _completed: Array[String] = []
 var _look_sensitivity: float = LOOK_SENSITIVITY_DEFAULT
 var _fullscreen: bool = false
 var _volume: float = VOLUME_DEFAULT
+var _console_text_size: TextSize = TextSize.NORMAL
+var _invert_look: bool = false
+## Only the actions moved off their project default: action -> physical keycode.
+var _keys: Dictionary[StringName, Key] = {}
 
 
 func _ready() -> void:
@@ -49,6 +57,7 @@ func open(path: String = DEFAULT_PATH) -> void:
 func close() -> void:
 	_path = ""
 	_reset()
+	KeyBindings.apply(_keys)
 	settings_changed.emit()
 
 
@@ -116,9 +125,59 @@ func set_volume(value: float) -> void:
 	_changed()
 
 
-## Pushes the window and audio settings to the engine. Look sensitivity is read
-## by `game/main.gd`, which hands it to the player.
+func console_text_size() -> TextSize:
+	return _console_text_size
+
+
+func set_console_text_size(value: TextSize) -> void:
+	value = clampi(value, TextSize.NORMAL, TextSize.EXTRA_LARGE) as TextSize
+	if value == _console_text_size:
+		return
+	_console_text_size = value
+	_changed()
+
+
+## `base` font size scaled by the console text size.
+func console_font_size(base: int) -> int:
+	return roundi(base * TEXT_SCALES[_console_text_size])
+
+
+func invert_look() -> bool:
+	return _invert_look
+
+
+func set_invert_look(value: bool) -> void:
+	if value == _invert_look:
+		return
+	_invert_look = value
+	_changed()
+
+
+## The physical keycode bound to `action`, one of `KeyBindings.ACTIONS`.
+func key_for(action: StringName) -> Key:
+	return _keys.get(action, KeyBindings.default_key(action))
+
+
+## Binds `code` to `action`. An action already on that key takes the old one, so
+## no two ever share. Esc and unknown actions are refused.
+func bind_key(action: StringName, code: Key) -> void:
+	if not action in KeyBindings.ACTIONS or not KeyBindings.is_bindable(code) or code == key_for(action):
+		return
+	_assign_key(action, code)
+	_changed()
+
+
+func reset_keys() -> void:
+	if _keys.is_empty():
+		return
+	_keys.clear()
+	_changed()
+
+
+## Pushes the window, audio and key settings to the engine. Look sensitivity and
+## invert look are read by `game/main.gd`, which hands them to the player.
 func apply_settings() -> void:
+	KeyBindings.apply(_keys)
 	var master: int = AudioServer.get_bus_index("Master")
 	AudioServer.set_bus_mute(master, _volume <= 0.0)
 	AudioServer.set_bus_volume_db(master, linear_to_db(maxf(_volume, 0.0001)))
@@ -142,11 +201,29 @@ func _changed() -> void:
 	settings_changed.emit()
 
 
+func _assign_key(action: StringName, code: Key) -> void:
+	var old: Key = key_for(action)
+	for other: StringName in KeyBindings.ACTIONS:
+		if other != action and key_for(other) == code:
+			_store_key(other, old)
+	_store_key(action, code)
+
+
+func _store_key(action: StringName, code: Key) -> void:
+	if code == KeyBindings.default_key(action):
+		_keys.erase(action)
+	else:
+		_keys[action] = code
+
+
 func _reset() -> void:
 	_completed = []
 	_look_sensitivity = LOOK_SENSITIVITY_DEFAULT
 	_fullscreen = false
 	_volume = VOLUME_DEFAULT
+	_console_text_size = TextSize.NORMAL
+	_invert_look = false
+	_keys = {}
 
 
 ## Takes each value that is present and well-typed, and ignores the rest, so a
@@ -175,6 +252,18 @@ func _read() -> void:
 	var vol: Variant = settings.get("volume")
 	if vol is float or vol is int:
 		_volume = clampf(float(vol), 0.0, 1.0)
+	var text_size: Variant = settings.get("console_text_size")
+	if text_size is float or text_size is int:
+		_console_text_size = clampi(int(text_size), TextSize.NORMAL, TextSize.EXTRA_LARGE) as TextSize
+	var invert: Variant = settings.get("invert_look")
+	if invert is bool:
+		_invert_look = invert
+	var keys: Variant = settings.get("keys")
+	if keys is Dictionary:
+		for action: StringName in KeyBindings.ACTIONS:
+			var code: Variant = keys.get(String(action))
+			if (code is float or code is int) and KeyBindings.is_bindable(int(code) as Key):
+				_assign_key(action, int(code) as Key)
 
 
 func _save() -> void:
@@ -187,6 +276,9 @@ func _save() -> void:
 			"look_sensitivity": _look_sensitivity,
 			"fullscreen": _fullscreen,
 			"volume": _volume,
+			"console_text_size": _console_text_size,
+			"invert_look": _invert_look,
+			"keys": _keys,
 		},
 	}
 	var file: FileAccess = FileAccess.open(_path, FileAccess.WRITE)

@@ -25,6 +25,8 @@ const PITCH_LIMIT: float = deg_to_rad(89.0)
 var cancel_action: Callable
 ## Radians per pixel. `game/main.gd` sets it from the player's settings.
 var look_sensitivity: float = BASE_LOOK_SENSITIVITY
+## Mouse up looks down. `game/main.gd` sets it from the player's settings.
+var invert_look: bool = false
 
 var _crouched: bool = false
 var _interact_requested: bool = false
@@ -49,8 +51,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion:
 		rotate_y(-event.screen_relative.x * look_sensitivity)
+		var pitch: float = event.screen_relative.y * look_sensitivity
 		_camera.rotation.x = clampf(
-			_camera.rotation.x - event.screen_relative.y * look_sensitivity,
+			_camera.rotation.x + (pitch if invert_look else -pitch),
 			-PITCH_LIMIT, PITCH_LIMIT
 		)
 	elif event.is_action_pressed("cancel"):

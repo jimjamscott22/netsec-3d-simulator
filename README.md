@@ -163,7 +163,7 @@ saved: if you leave a mission, it restarts the next time you open it.
 
 ## Controls
 
-| Action | Key |
+| Action | Default key |
 | --- | --- |
 | Move | W A S D |
 | Look | Mouse |
@@ -172,6 +172,10 @@ saved: if you leave a mission, it restarts the next time you open it.
 | Show hint | H |
 | Toggle objectives | Tab (outside the terminal) |
 | Crouch | Ctrl |
+
+Change these under **Settings → Controls**, on the main menu or the pause
+menu. Esc and the mouse button stay as they are. Settings also has volume,
+mouse sensitivity, inverted mouse look and the console text size.
 
 **Cabling:**
 

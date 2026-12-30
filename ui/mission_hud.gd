@@ -18,9 +18,9 @@ const NEXT_STEP: String = "Next step: "
 const BONUS: String = "Bonus: "
 const NO_HINT: String = "No hint for this step. Check the objectives' details."
 const ALL_DONE: String = "Every objective is complete."
-const PROMPT: String = "H hint · Tab objectives"
+const PROMPT: String = "%s hint · %s objectives"
 ## For a mission with no hints at all (a log mission), where H would have nothing to say.
-const PROMPT_NO_HINTS: String = "Tab objectives"
+const PROMPT_NO_HINTS: String = "%s objectives"
 const WIDTH: float = 380.0
 const TEXT_COLOR: Color = Color(0.92, 0.94, 0.92)
 const PASSED_COLOR: Color = Color(0.55, 0.88, 0.55)
@@ -48,6 +48,7 @@ func _ready() -> void:
 	Sim.patch_applied.connect(_refresh.unbind(2))
 	Sim.http_requested.connect(_refresh.unbind(3))
 	Sim.scenario_loaded.connect(_on_scenario_loaded)
+	Progress.settings_changed.connect(_refresh)
 	_refresh()
 
 
@@ -183,12 +184,20 @@ func _refresh() -> void:
 	# A mission that gives no cable has no use for the line (it stays on screen
 	# at 0 once a given cable is used).
 	_spare.visible = view != null and view.spare_cables() > 0
-	_prompt.text = PROMPT if _has_hints() else PROMPT_NO_HINTS
+	_prompt.text = _prompt_line()
 	_refresh_hint(states)
 
 
 ## A shown hint stays only while it still matches the state; once the problem
 ## it described is gone it hides, and the player asks again with H.
+## The key prompt, with the keys the player has bound.
+func _prompt_line() -> String:
+	var objectives: String = KeyBindings.key_name(Progress.key_for(&"toggle_objectives"))
+	if not _has_hints():
+		return PROMPT_NO_HINTS % objectives
+	return PROMPT % [KeyBindings.key_name(Progress.key_for(&"hint")), objectives]
+
+
 func _refresh_hint(states: Array[ObjectiveState]) -> void:
 	if not _hint_shown:
 		_hint.hide()
@@ -259,7 +268,6 @@ func _build() -> void:
 	box.add_child(_hint)
 
 	_prompt = _label(LOCKED_COLOR)
-	_prompt.text = PROMPT
 	box.add_child(_prompt)
 
 
