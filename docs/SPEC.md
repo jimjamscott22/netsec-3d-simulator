@@ -606,11 +606,12 @@ No real HTTP is sent. It is a lookup over sim state.
   assigns `device_id` and canonical interface names from the device's
   ordered interface list in `Sim.scenario_view()`, in order. Names are never
   typed into scenes by hand, and the world never reads `models.gd`.
-- **Port LEDs:** off (no cable), amber (cable, not oper-up), green (oper-up).
-  They react to `interface_state_changed`.
+- **Port LEDs:** off (no cable), blinking amber (cable, not oper-up), green
+  (oper-up). They react to `interface_state_changed`. Colour is never the
+  only sign: the crosshair label also says the state.
 - **Player:** `CharacterBody3D` with WASD + mouse look, crouch, and an
-  interact raycast. A crosshair prompt names the target ("Fa0/2 — S1",
-  "Open console").
+  interact raycast. A crosshair prompt names the target and a port's state
+  ("Fa0/2 — S1 · down", "Open console").
 
 ### 8.2 Cabling
 
@@ -649,6 +650,12 @@ or removes cable meshes to match.
 UI scripts read state only through `Sim` and react to its signals. No UI
 script stores its own copy of network truth.
 
+The interface scales with the window from a 1280×720 base. Settings holds the
+volume, mouse sensitivity, inverted look, console text size and the key
+bindings. `ui/sfx.gd` plays short cues, synthesized in code, for cabling,
+link up, a refused cable, a passed objective, the mission's end and ping
+replies.
+
 ### 8.4 Input map
 
 | Action | Default |
@@ -660,6 +667,9 @@ script stores its own copy of network truth.
 | Hint | H |
 | Objectives toggle | Tab (outside terminal) |
 | Crouch | Ctrl |
+
+Every key above except Esc can be rebound under Settings → Controls. Binding a
+key that another action uses swaps the two.
 
 ### 8.5 Saving
 

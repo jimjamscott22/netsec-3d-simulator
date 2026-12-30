@@ -22,6 +22,19 @@ workflow uses the section as the release notes and refuses a tag that has none
   Dynamic ARP Inspection on the staff switch.
 - `arp -a` on PCs, and `ip arp inspection`, `arp access-list` and their `show`
   commands on switches.
+- Sounds for cabling, a link coming up, a refused cable, an objective passing,
+  the mission ending and ping replies. The Volume setting now controls them.
+- A Console text size setting (Normal, Large, Extra large) for the terminal,
+  log viewer and code editor.
+- Rebindable keys (Settings, then Controls) and an Invert mouse look setting.
+
+### Changed
+
+- A port's label says whether its link is up, down, reserved or has no cable,
+  and the light on a plugged port that is down blinks, so colour isn't the
+  only sign.
+- The interface now grows with the window, so text stays readable on large and
+  high-resolution screens.
 
 ## [1.0.0-rc.3] - 2026-12-29
 

@@ -166,7 +166,11 @@ after a global command typed in a sub-mode (`CliSession.leave_sub_mode`), and
 `grep -c` / `wc -l` in the server shell. Mission select scrolls when
 the rows don't fit the window (`MainMenu._fit_missions`). Consoles can ask for a password (`line console 0`,
 `password`, `login`; scenario `console_password`), and every `show` but
-`running-config` works in user EXEC.
+`running-config` works in user EXEC. Sound cues are synthesized in code
+(`ui/sfx.gd`, `Sfx`), keys are rebindable (`game/key_bindings.gd`,
+`KeyBindings`; read a key's name from `Progress`, don't hard-code it in
+prompts), a down port's LED blinks and its crosshair label says the state, and
+the UI scales with the window plus a console text size setting.
 
 ## Source of truth (read before working)
 
