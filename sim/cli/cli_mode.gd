@@ -2,7 +2,7 @@ class_name CliMode
 extends RefCounted
 ## IOS CLI modes (see references/ios-cli.md for prompts and transitions).
 
-enum Id { USER_EXEC, PRIV_EXEC, GLOBAL_CONFIG, INTERFACE_CONFIG, VLAN_CONFIG, LINE_CONFIG }
+enum Id { USER_EXEC, PRIV_EXEC, GLOBAL_CONFIG, INTERFACE_CONFIG, VLAN_CONFIG, LINE_CONFIG, ARP_ACL_CONFIG }
 
 
 static func is_exec(mode: Id) -> bool:

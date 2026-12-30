@@ -65,7 +65,8 @@ The presentation layer talks to the core only through the `Sim` autoload
 - `Device` — `id`, `hostname`, `interfaces: Dictionary[String, Interface]`,
   plus `enable_secret`, `users`, `vty_lines`, `domain_name`, `has_rsa_key`.
 - `Router` — adds `static_routes`, `nat_rules`, `acls`, and `ip_routing = true`.
-- `Switch` — adds `vlans: Dictionary[int, String]` (VLAN 1 always exists).
+- `Switch` — adds `vlans: Dictionary[int, String]` (VLAN 1 always exists) and
+  the DHCP snooping settings and binding table.
   Ports are L2: `mode` (access/trunk), `access_vlan`, `trunk_allowed`.
 - `Host` — a PC or server with a single NIC: `ip`, `mask`, `gateway`.
   Servers can carry `services` and `vulns` for security missions.
@@ -141,7 +142,8 @@ the topology at all.
 
 Out of scope unless the plan adds it: STP, dynamic routing protocols, IPv6,
 timing, packet loss. DHCP is in (M6): leases without a clock,
-`sim/net/dhcp.gd`; snooping follows in task 6.3.
+`sim/net/dhcp.gd`; a switch snooping in the
+VLAN drops offers that arrive on untrusted ports.
 
 ## Scenarios (sim/scenario)
 

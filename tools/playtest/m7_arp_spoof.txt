@@ -1,0 +1,62 @@
+# Replays the M7 solution ("Middleman") through the terminal, looking at the
+# fault first.
+#   godot --path . --resolution 1280x720 -s tools/playtest/drive_mission.gd -- \
+#       m7_arp_spoof tools/playtest/m7_arp_spoof.txt /tmp/m7shots
+@states start
+@wait 10
+@shot 01_hud_start
+@open PC-A
+ping 10.0.50.10
+ping 192.168.10.20
+arp -a
+@shot 02_pca_arp_spoofed
+@transcript
+@close
+@open R1
+show ip dhcp binding
+@shot 03_r1_bindings
+@close
+@open SW2
+@shot 04_reception_locked
+@close
+@open IMPLANT
+ls
+@shot 05_implant
+@close
+@open S1
+enable
+configure terminal
+ip arp inspection vlan 10
+end
+@close
+@states nothing trusted
+@open S1
+enable
+configure terminal
+interface g0/1
+ip arp inspection trust
+end
+show ip arp inspection
+show ip arp inspection log
+@shot 06_s1_log
+@transcript
+@close
+@states before the access list
+@open PC-A
+arp -a
+ping 192.168.10.20
+@shot 07_print_blocked
+@close
+@open S1
+enable
+configure terminal
+arp access-list PRINT-ARP
+permit ip host 192.168.10.20 mac host 0200.0000.0005
+exit
+ip arp inspection filter PRINT-ARP vlan 10
+end
+show arp access-list
+@shot 08_s1_acl
+@close
+@wait 30
+@shot 09_debrief

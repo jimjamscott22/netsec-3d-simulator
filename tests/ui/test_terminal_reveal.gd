@@ -68,3 +68,17 @@ func test_short_pinging_text_is_not_a_windows_ping() -> void:
 	# The usage line or a bad host must not be split.
 	var text: String = "Pinging is fun\nonly two lines"
 	assert_int(TerminalReveal.steps(text).size()).is_equal(1)
+
+
+func test_only_ping_reply_pieces_carry_a_sound() -> void:
+	var expected: Dictionary = {
+		IOS_OK: TerminalReveal.Sound.REPLY, IOS_FAIL: TerminalReveal.Sound.TIMEOUT,
+		WIN_OK: TerminalReveal.Sound.REPLY, WIN_FAIL: TerminalReveal.Sound.TIMEOUT,
+	}
+	for output: String in expected:
+		var sounds: Array = TerminalReveal.steps(output).map(
+			func(s: TerminalReveal.Step) -> int: return s.sound
+		).filter(func(sound: int) -> bool: return sound != TerminalReveal.Sound.NONE)
+		var count: int = 5 if output.begins_with("Type") else 4
+		assert_int(sounds.size()).is_equal(count)
+		assert_bool(sounds.all(func(sound: int) -> bool: return sound == expected[output])).is_true()

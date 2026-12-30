@@ -12,6 +12,8 @@ signal opened(device_id: String)
 signal closed
 ## `edit <file>` on a server asks for the code editor (task 3.7 opens it).
 signal editor_requested(device_id: String, path: String)
+## One ping reply (or timeout) has just appeared, for its sound.
+signal ping_heard(replied: bool)
 
 const FONT_NAMES: PackedStringArray = ["Consolas", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "monospace"]
 const FONT_SIZE: int = 16
@@ -34,6 +36,7 @@ var _wait: float = 0.0
 var _busy: bool = false
 var _pending: CliResult
 
+var _theme: Theme
 var _title: Label
 var _output: RichTextLabel
 var _input_row: HBoxContainer
@@ -46,6 +49,8 @@ func _ready() -> void:
 	_build()
 	hide()
 	Sim.scenario_loaded.connect(_on_scenario_loaded)
+	Progress.settings_changed.connect(_apply_text_size)
+	_apply_text_size()
 
 
 ## Esc is caught here, before the GUI, because the input box is hidden (and so
@@ -200,6 +205,10 @@ func prompt_text() -> String:
 # --- internals ------------------------------------------------------------------
 
 
+func _apply_text_size() -> void:
+	_theme.default_font_size = Progress.console_font_size(FONT_SIZE)
+
+
 func _before_caret() -> String:
 	return _line.text.substr(0, _line.caret_column)
 
@@ -230,7 +239,10 @@ func _advance(delta: float) -> void:
 	while not _queue.is_empty():
 		if reveal_enabled and _wait > 0.0:
 			return
-		_append(_queue.pop_front().text)
+		var step: TerminalReveal.Step = _queue.pop_front()
+		_append(step.text)
+		if step.sound != TerminalReveal.Sound.NONE:
+			ping_heard.emit(step.sound == TerminalReveal.Sound.REPLY)
 		if not _queue.is_empty():
 			_wait += _queue[0].delay
 	_finish()
@@ -304,7 +316,7 @@ func _build() -> void:
 	font.font_names = FONT_NAMES
 	var theme := Theme.new()
 	theme.default_font = font
-	theme.default_font_size = FONT_SIZE
+	_theme = theme
 	theme.set_color("font_color", "Label", TEXT_COLOR)
 	theme.set_color("default_color", "RichTextLabel", TEXT_COLOR)
 	theme.set_color("font_color", "LineEdit", TEXT_COLOR)

@@ -14,6 +14,8 @@ var _static_routes: Array = []
 var _acls: Dictionary = {}
 var _nat_rules: Array[Dictionary] = []
 var _services: Array[Dictionary] = []
+var _dhcp_snooping: Dictionary = {}
+var _arp_inspection: Dictionary = {}
 
 
 func _init(d: Device, oper: Dictionary[String, bool]) -> void:
@@ -54,6 +56,23 @@ func _init(d: Device, oper: Dictionary[String, bool]) -> void:
 				})
 	if d is Switch:
 		_vlans = (d as Switch).vlans.duplicate()
+		var trusted: Array[String] = []
+		for name: String in _names:
+			if (d.interfaces[name] as Interface).dhcp_trusted:
+				trusted.append(name)
+		_dhcp_snooping = {
+			"enabled": (d as Switch).dhcp_snooping,
+			"vlans": (d as Switch).snooping_vlans.duplicate(),
+			"trusted_ports": trusted,
+		}
+		var arp_trusted: Array[String] = []
+		for name: String in _names:
+			if (d.interfaces[name] as Interface).arp_trusted:
+				arp_trusted.append(name)
+		_arp_inspection = {
+			"vlans": (d as Switch).arp_inspection_vlans.duplicate(),
+			"trusted_ports": arp_trusted,
+		}
 	if d is Router:
 		_static_routes = (d as Router).static_routes.duplicate(true)
 		var acls: Dictionary = (d as Router).acls
@@ -96,6 +115,18 @@ func locked() -> bool:
 
 func vlans() -> Dictionary:
 	return _vlans.duplicate()
+
+
+## A switch's DHCP snooping: `{enabled: bool, vlans: Array[int] (ascending),
+## trusted_ports: Array[String] (full names, in port order)}`. {} for other devices.
+func dhcp_snooping() -> Dictionary:
+	return _dhcp_snooping.duplicate(true)
+
+
+## A switch's ARP inspection: `{vlans: Array[int] (ascending), trusted_ports:
+## Array[String]}`. {} for other devices.
+func arp_inspection() -> Dictionary:
+	return _arp_inspection.duplicate(true)
 
 
 func static_routes() -> Array:

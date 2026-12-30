@@ -40,6 +40,7 @@ var _filter: LineEdit
 var _status: Label
 var _output: RichTextLabel
 var _report_button: Button
+var _theme: Theme
 
 
 func _ready() -> void:
@@ -47,6 +48,8 @@ func _ready() -> void:
 	_build()
 	hide()
 	Sim.scenario_loaded.connect(_on_scenario_loaded)
+	Progress.settings_changed.connect(_apply_text_size)
+	_apply_text_size()
 
 
 ## Esc is caught before the GUI so it works wherever the focus is.
@@ -244,6 +247,10 @@ func _scroll(pages: int) -> void:
 	bar.value = clampf(bar.value + pages * bar.page, bar.min_value, bar.max_value)
 
 
+func _apply_text_size() -> void:
+	_theme.default_font_size = Progress.console_font_size(FONT_SIZE)
+
+
 func _on_scenario_loaded(_scenario_id: String) -> void:
 	close()
 
@@ -268,7 +275,7 @@ func _build() -> void:
 	font.font_names = FONT_NAMES
 	var theme := Theme.new()
 	theme.default_font = font
-	theme.default_font_size = FONT_SIZE
+	_theme = theme
 	theme.set_color("font_color", "Label", TEXT_COLOR)
 	theme.set_color("default_color", "RichTextLabel", TEXT_COLOR)
 	theme.set_color("font_color", "LineEdit", TEXT_COLOR)

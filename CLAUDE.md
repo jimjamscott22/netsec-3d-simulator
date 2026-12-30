@@ -132,13 +132,32 @@ without them; `ObjectiveState.bonus`, "Bonus: " on the HUD and debrief),
 routers can start with access lists (scenario `acls`, interface
 `acl_in`/`acl_out`), and M2 gained EDGE and a locked provider side in rack B
 so the player can block the attacker with an ACL once the IP is reported
-(`tests/scenario/test_m2_bonus.gd`). The plan's next tasks are M6's
-(6.1 to 6.5, a rogue DHCP server stopped with DHCP snooping; design in
+(`tests/scenario/test_m2_bonus.gd`). M6 is tasks
+6.1 to 6.5 (a rogue DHCP server stopped with DHCP snooping; design in
 `docs/superpowers/specs/2026-12-27-m6-rogue-dhcp-design.md`); DHCP servers
 and leases (`Dhcp`, `DhcpPool`, `DhcpLease`, `DhcpResult`,
 `NetworkSim.dhcp_check`/`dhcp_renew`/`dhcp_release`, scenario `dhcp_pool` and
 `dhcp`, task 6.1) are done, as are `ipconfig /all`, `/release` and `/renew` and the
-router's `show ip dhcp binding` (task 6.2). The other open tasks need the owner (playtests, R1 checks).
+router's `show ip dhcp binding` (task 6.2), and DHCP snooping on switches
+(`NetworkSim.set_dhcp_snooping`/`set_dhcp_snooping_vlan`/`set_dhcp_trust`,
+`SnoopBinding`, `DeviceView.dhcp_snooping()`, task 6.3), and the `dhcp_lease`
+objective with `config` paths under `dhcp_snooping` (`LeaseCheck`,
+`NetworkSim.lease_check`, `ObjectiveState.lease_reason`, task 6.4). The M6
+mission (`scenarios/m6_rogue_dhcp.json`, "Wrong Turn": DHCP snooping on S1
+against a home router at reception; reception's consoles are locked and R1 is
+read-only) and its playtest checklist (`docs/playtest/m6_rogue_dhcp.md`) with a
+first scripted run are done (task 6.5); like 5.5 it stays unticked until a human
+does the new-player run and the lowest-spec performance check. M7 is tasks 7.1 to 7.4
+(ARP spoofing stopped with Dynamic ARP Inspection; design in
+`docs/superpowers/specs/2026-12-29-m7-arp-spoofing-design.md`); who answers ARP
+(`sim/net/arp.gd`, `ArpResult`, `NetworkSim.arp_resolve`/`arp_check`, host
+`arp_spoof`, `ARP_BLOCKED`, task 7.1), `arp -a` and the inspection commands
+(task 7.2), the `arp_entry` objective and switch `dhcp_snooping` scenario key
+(task 7.3) and the mission `scenarios/m7_arp_spoof.json` ("Middleman") with its
+playtest checklist (`docs/playtest/m7_arp_spoof.md`) and a first scripted run
+(task 7.4) are done; 7.4 stays unticked until a human does the new-player run
+and the lowest-spec performance check. The main menu
+opens on the next mission to play. The other open tasks need the owner (playtests, R1 checks).
 From the parking lot, the pause menu is done (`ui/pause_menu.tscn`,
 `PauseMenu`, `Player.pause_requested`): Esc in the room with nothing to
 cancel opens Resume / Settings / Main menu; the plan records such items
@@ -147,7 +166,11 @@ after a global command typed in a sub-mode (`CliSession.leave_sub_mode`), and
 `grep -c` / `wc -l` in the server shell. Mission select scrolls when
 the rows don't fit the window (`MainMenu._fit_missions`). Consoles can ask for a password (`line console 0`,
 `password`, `login`; scenario `console_password`), and every `show` but
-`running-config` works in user EXEC.
+`running-config` works in user EXEC. Sound cues are synthesized in code
+(`ui/sfx.gd`, `Sfx`), keys are rebindable (`game/key_bindings.gd`,
+`KeyBindings`; read a key's name from `Progress`, don't hard-code it in
+prompts), a down port's LED blinks and its crosshair label says the state, and
+the UI scales with the window plus a console text size setting.
 
 ## Source of truth (read before working)
 

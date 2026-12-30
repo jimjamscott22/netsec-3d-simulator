@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "id": "m7_arp_spoof",
+  "sequence": 7,
+  "title": "ARP fixture",
+  "briefing": "A box at reception answers for the gateway.",
+  "devices": [
+    { "id": "R1", "type": "router", "model": "router_2port", "hostname": "R1", "rack": "rack_a", "slot": 1,
+      "config": {
+        "interfaces": { "Gi0/0": { "admin_up": true, "ip": "192.168.10.1", "mask": "255.255.255.0" } },
+        "dhcp_pool": { "name": "STAFF", "network": "192.168.10.0", "mask": "255.255.255.0", "default_router": "192.168.10.1",
+                       "excluded": [{ "from": "192.168.10.1", "to": "192.168.10.20" }] } } },
+    { "id": "S1", "type": "switch", "model": "switch_24", "hostname": "S1", "rack": "rack_a", "slot": 3,
+      "config": { "vlans": { "10": "STAFF" },
+                  "interfaces": { "Fa0/1": { "mode": "access", "access_vlan": 10 },
+                                  "Fa0/5": { "mode": "access", "access_vlan": 10 },
+                                  "Gi0/1": { "mode": "access", "access_vlan": 10 } },
+                  "dhcp_snooping": { "vlans": [10], "trusted_ports": ["Gi0/1"] } } },
+    { "id": "SW2", "type": "switch", "model": "switch_24", "hostname": "SW2", "rack": "rack_b", "slot": 1 },
+    { "id": "IMPLANT", "type": "server", "model": "server", "hostname": "box", "rack": "rack_b", "slot": 3,
+      "config": { "dhcp": true, "locked": true, "arp_spoof": ["R1", "PC-A"] } },
+    { "id": "PRINT", "type": "server", "model": "server", "hostname": "print", "rack": "rack_b", "slot": 5,
+      "config": { "ip": "192.168.10.20", "mask": "255.255.255.0", "gateway": "192.168.10.1", "locked": true } },
+    { "id": "PC-A", "type": "host", "model": "pc", "hostname": "PC-A", "desk": "desk_1",
+      "config": { "dhcp": true, "locked": true } }
+  ],
+  "links": [
+    { "a": "R1:Gi0/0", "b": "S1:Gi0/1", "locked": true },
+    { "a": "S1:Fa0/1", "b": "PC-A:Eth0", "locked": true },
+    { "a": "S1:Fa0/5", "b": "SW2:Fa0/1", "locked": true },
+    { "a": "SW2:Fa0/2", "b": "IMPLANT:Eth0", "locked": true },
+    { "a": "SW2:Fa0/3", "b": "PRINT:Eth0", "locked": true }
+  ],
+  "spare_cables": 0,
+  "objectives": [
+    { "id": "gw_a", "type": "arp_entry", "from": "PC-A", "to": "R1", "description": "PC-A reaches the real gateway" },
+    { "id": "back_a", "type": "arp_entry", "from": "R1", "to": "PC-A", "description": "R1 reaches the real PC-A" },
+    { "id": "printer", "type": "ping", "from": "PC-A", "to_ip": "192.168.10.20", "to_device": "PRINT", "description": "PC-A can ping PRINT" },
+    { "id": "trusted", "type": "config", "device": "S1", "path": ["arp_inspection", "trusted_ports"], "equals": ["Gi0/1"],
+      "description": "Only R1's port skips inspection" },
+    { "id": "inspected", "type": "config", "device": "S1", "path": ["arp_inspection", "vlans"], "equals": [10],
+      "description": "VLAN 10 is inspected" }
+  ],
+  "hints": [
+    { "reason": "ARP_SPOOFED", "text": "spoofed hint" },
+    { "reason": "ARP_BLOCKED", "text": "blocked hint" },
+    { "reason": "ARP_NO_ANSWER", "text": "no answer hint" }
+  ],
+  "solution": [
+    { "device": "S1", "commands": [
+      "enable", "configure terminal", "ip arp inspection vlan 10",
+      "arp access-list PRINT-ARP", "permit ip host 192.168.10.20 mac host 0200.0000.0004", "exit",
+      "ip arp inspection filter PRINT-ARP vlan 10",
+      "interface gi0/1", "ip arp inspection trust", "end" ] }
+  ]
+}

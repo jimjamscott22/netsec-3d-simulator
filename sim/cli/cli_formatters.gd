@@ -40,9 +40,19 @@ const NAT_COLUMN: int = 19
 const DHCP_IP_COL: int = 20
 const DHCP_COL: int = 24
 
+## Column widths of `show ip dhcp snooping` and its `binding` table.
+const SNOOP_TRUST_COLS: Array[int] = [23, 7, 16]
+const SNOOP_BINDING_COLS: Array[int] = [18, 15, 10, 13, 4, 20]
+
+## Column widths of Windows' `arp -a` and of the ARP inspection tables (M7).
+const ARP_COLS: Array[int] = [22, 22, 7]
+const DAI_VLAN_COLS: Array[int] = [9, 17, 12, 19, 10]
+const DAI_LOG_COLS: Array[int] = [10, 4, 14, 15, 9]
+
 ## Windows-style shell. Each entry: summary for `help`, then usage lines.
 const HOST_COMMAND_HELP: Dictionary = {
 	"ipconfig": ["Displays the IP configuration of this computer.", ["ipconfig", "ipconfig /all", "ipconfig /release", "ipconfig /renew", "ipconfig /set <ip> <mask> <gateway>"]],
+	"arp": ["Displays who each address on the local network resolves to.", ["arp -a"]],
 	"ping": ["Tests the connection to another computer.", ["ping <ip address>"]],
 	"curl": ["Requests a web page and prints what the server sends back.", ["curl <url>", "curl \"<url with spaces>\""]],
 	"ssh": ["Opens a secure shell to a router or switch.", ["ssh -l <user> <ip address>"]],
@@ -484,6 +494,8 @@ static func running_config(device: Device) -> String:
 	if not device.domain_name.is_empty():
 		body.append_array(["ip domain-name " + device.domain_name, "!"])
 	if device is Switch:
+		body.append_array(_snooping_section(device as Switch))
+		body.append_array(_arp_section(device as Switch))
 		body.append_array(_vlan_section(device as Switch))
 	for i in ordered_interfaces(device):
 		body.append("interface " + i.full_name)
@@ -587,6 +599,10 @@ static func _interface_lines(device: Device, i: Interface) -> PackedStringArray:
 		# shown on a port that has been given a VLAN.
 		out.append(" switchport access vlan %d" % i.access_vlan)
 		out.append(" switchport mode access")
+	if i.dhcp_trusted:
+		out.append(" ip dhcp snooping trust")
+	if i.arp_trusted:
+		out.append(" ip arp inspection trust")
 	if not i.admin_up:
 		out.append(" shutdown")
 	return out
@@ -620,6 +636,176 @@ static func dhcp_bindings(sim: NetworkSim, router: Router) -> String:
 		var client_id: String = _grouped("01" + sim.host_mac(id), 4, ".")
 		out.append(bindings[id].rpad(DHCP_IP_COL) + client_id.rpad(DHCP_COL) + "Infinite".rpad(DHCP_COL) + "Automatic")
 	return "\n".join(out)
+
+
+## PC `arp -a` (M7): every other address on the adapter's network that answers
+## now, in address order. There is no cache, so nothing stale is listed.
+static func arp_table(sim: NetworkSim, host: Host) -> String:
+	var nic: Interface = host.nic()
+	var none: String = "No ARP Entries Found."
+	if nic == null or not nic.has_address():
+		return none
+	var mine: int = IPv4.parse(nic.ip)
+	var mask: int = IPv4.parse_mask(nic.mask)
+	var addresses: Dictionary[int, bool] = {}
+	for id: String in sim.device_ids():
+		for i: Interface in sim.get_device(id).interfaces.values():
+			if i.has_address() and IPv4.parse(i.ip) != mine and IPv4.same_subnet(mine, IPv4.parse(i.ip), mask):
+				addresses[IPv4.parse(i.ip)] = true
+	var sorted: Array[int] = addresses.keys()
+	sorted.sort()
+	var rows := PackedStringArray()
+	for addr in sorted:
+		var r: ArpResult = sim.arp_resolve(host.id, IPv4.format(addr))
+		if r.ok:
+			rows.append("  " + _row([IPv4.format(addr), _grouped(r.mac, 2, "-").to_upper(), "dynamic"], ARP_COLS, ""))
+	if rows.is_empty():
+		return none
+	var out: PackedStringArray = [
+		"", "Interface: %s --- 0x2" % nic.ip,
+		"  " + _row(["Internet Address", "Physical Address", "Type"], ARP_COLS, ""),
+	]
+	out.append_array(rows)
+	return "\n".join(out)
+
+
+## `show ip arp inspection` (M7): the extra checks, which are not modelled, and
+## the inspected VLANs. A VLAN is active once it exists.
+static func arp_inspection(sw: Switch) -> String:
+	var out: PackedStringArray = [
+		"",
+		"Source Mac Validation      : Disabled",
+		"Destination Mac Validation : Disabled",
+		"IP Address Validation      : Disabled",
+		"",
+		" " + _row(["Vlan", "Configuration", "Operation", "ACL Match", "Static ACL"], DAI_VLAN_COLS, ""),
+		" " + _row(["----", "-------------", "---------", "---------", "----------"], DAI_VLAN_COLS, ""),
+	]
+	for vlan in sw.arp_inspection_vlans:
+		var list_name: String = sw.arp_filters.get(vlan, "")
+		out.append(" " + _row([
+			str(vlan).lpad(4), "Enabled", "Active" if sw.vlans.has(vlan) else "Inactive",
+			list_name, "" if list_name.is_empty() else "No",
+		], DAI_VLAN_COLS, ""))
+	return "\n".join(out)
+
+
+## `show ip arp inspection log` (M7): what is being dropped now, not a history.
+static func arp_inspection_log(sim: NetworkSim, switch_id: String) -> String:
+	var out: PackedStringArray = [
+		_row(["Interface", "Vlan", "Sender MAC", "Sender IP", "Reason"], DAI_LOG_COLS, "  "),
+		_row(["---------", "----", "--------------", "---------------", "---------"], DAI_LOG_COLS, "  "),
+	]
+	for d: Dictionary in sim.arp_drops(switch_id):
+		out.append(_row([
+			IfName.short_name(d["port"]), str(d["vlan"]), _grouped(d["mac"], 4, "."), d["ip"],
+			"ACL Deny" if d["by_list"] else "DHCP Deny",
+		], DAI_LOG_COLS, "  "))
+	return "\n".join(out)
+
+
+static func arp_access_lists(sw: Switch) -> String:
+	var out := PackedStringArray()
+	for list_name: String in sw.arp_acls:
+		out.append("ARP access list " + list_name)
+		for e: ArpAclEntry in sw.arp_acls[list_name]:
+			out.append("    " + _arp_entry_text(e))
+	return "\n".join(out)
+
+
+static func _arp_entry_text(e: ArpAclEntry) -> String:
+	return "%s ip host %s mac host %s" % ["permit" if e.permit else "deny", e.ip, _grouped(e.mac, 4, ".")]
+
+
+## The access lists, then the inspection commands, each line as typed.
+static func _arp_section(sw: Switch) -> PackedStringArray:
+	var out := PackedStringArray()
+	for list_name: String in sw.arp_acls:
+		out.append("arp access-list " + list_name)
+		for e: ArpAclEntry in sw.arp_acls[list_name]:
+			out.append(" " + _arp_entry_text(e))
+		out.append("!")
+	var commands := PackedStringArray()
+	for vlan in sw.arp_inspection_vlans:
+		commands.append("ip arp inspection vlan %d" % vlan)
+	for vlan: int in sw.arp_filters:
+		commands.append("ip arp inspection filter %s vlan %d" % [sw.arp_filters[vlan], vlan])
+	if not commands.is_empty():
+		out.append_array(commands)
+		out.append("!")
+	return out
+
+
+## The snooping VLANs, one line each so that every line can be typed back in,
+## then the global command, then `!`.
+static func _snooping_section(sw: Switch) -> PackedStringArray:
+	var out := PackedStringArray()
+	for vlan in sw.snooping_vlans:
+		out.append("ip dhcp snooping vlan %d" % vlan)
+	if sw.dhcp_snooping:
+		out.append("ip dhcp snooping")
+	if not out.is_empty():
+		out.append("!")
+	return out
+
+
+## `show ip dhcp snooping` (task 6.3): on or off, the VLANs, and the trusted
+## ports. Option 82 and the rate limit are not modelled, so IOS's lines about
+## them are left out. A VLAN is operational once snooping is on and it exists.
+static func dhcp_snooping(sw: Switch) -> String:
+	if sw == null:
+		return ""
+	var running: Array[int] = sw.snooping_vlans.filter(func(v: int) -> bool: return sw.snoops(v) and sw.vlans.has(v))
+	var out: PackedStringArray = [
+		"Switch DHCP snooping is " + ("enabled" if sw.dhcp_snooping else "disabled"),
+		"DHCP snooping is configured on following VLANs:",
+		_vlan_list(sw.snooping_vlans),
+		"DHCP snooping is operational on following VLANs:",
+		_vlan_list(running),
+		"",
+		"DHCP snooping trust/rate is configured on the following Interfaces:",
+		"",
+		_row(["Interface", "Trusted", "Rate limit (pps)"], SNOOP_TRUST_COLS, "    "),
+		_rule(SNOOP_TRUST_COLS, "    "),
+	]
+	for i in ordered_interfaces(sw):
+		if i.dhcp_trusted:
+			out.append(_row([i.full_name, "yes", "unlimited"], SNOOP_TRUST_COLS, "    "))
+	return "\n".join(out)
+
+
+## `show ip dhcp snooping binding` (task 6.3): the leases this switch saw while
+## snooping, in address order.
+static func dhcp_snooping_bindings(sim: NetworkSim, sw: Switch) -> String:
+	if sw == null:
+		return ""
+	var out: PackedStringArray = [
+		_row(["MacAddress", "IpAddress", "Lease(sec)", "Type", "VLAN", "Interface"], SNOOP_BINDING_COLS, "  "),
+		_rule(SNOOP_BINDING_COLS, "  "),
+	]
+	var bindings: Array[SnoopBinding] = sw.snooping_bindings.values()
+	bindings.sort_custom(func(a: SnoopBinding, b: SnoopBinding) -> bool: return IPv4.parse(a.ip) < IPv4.parse(b.ip))
+	for b in bindings:
+		var mac: String = _grouped(sim.host_mac(b.host_id), 2, ":").to_upper()
+		out.append(_row([mac, b.ip, "infinite", "dhcp-snooping", str(b.vlan), b.port], SNOOP_BINDING_COLS, "  "))
+	out.append("Total number of bindings: %d" % bindings.size())
+	return "\n".join(out)
+
+
+static func _vlan_list(ids: Array[int]) -> String:
+	return "none" if ids.is_empty() else ",".join(PackedStringArray(ids.map(func(v: int) -> String: return str(v))))
+
+
+## `cells` padded to `widths`, with no trailing spaces.
+static func _row(cells: Array[String], widths: Array[int], gap: String) -> String:
+	var parts := PackedStringArray()
+	for n in cells.size():
+		parts.append(cells[n].rpad(widths[n]))
+	return gap.join(parts).rstrip(" ")
+
+
+static func _rule(widths: Array[int], gap: String) -> String:
+	return gap.join(PackedStringArray(widths.map(func(w: int) -> String: return "-".repeat(w))))
 
 
 ## The excluded addresses, then the pool, each followed by `!`.

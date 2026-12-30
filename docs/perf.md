@@ -45,6 +45,8 @@ worst average fps of the room views, and the worst p99 frame time.
 | m3_web_patch | | | | |
 | m4_remote_access | | | | |
 | m5_nat_acl | | | | |
+| m6_rogue_dhcp | | | | |
+| m7_arp_spoof | | | | |
 
 ## Change made in this pass
 
@@ -96,6 +98,40 @@ machine as below, 1280×720:
 | m5_nat_acl | east wall, whole room | 24.1 | 42 | 27.4 | 183 | 13724 | 337 | 56 | 442 |
 | m5_nat_acl | west wall, whole room | 23.1 | 43 | 26.6 | 183 | 13724 | 337 | 56 | 442 |
 | m5_nat_acl | at rack A | 18.0 | 56 | 20.6 | 13 | 1050 | 167 | 56 | 433 |
+
+## M6 (December 28, 2026)
+
+`m6_rogue_dhcp` (task 6.5) has three devices in each rack, two PCs and seven
+cables, so its whole-room views are the heaviest so far: 252 draw calls against
+the budget of 300, and 15,328 triangles. A mission with more devices or cables
+than this should be measured before it is designed around. Room views only, as
+its heaviest screen is the terminal. Software renderer, 1280×720. It was not
+the same session as the M5 run, so compare the draw calls, not the frame rates:
+
+| Mission | View | Avg ms | Avg fps | p99 ms | Draw calls | Triangles | Objects | Video MB | RAM MB |
+|---|---|---|---|---|---|---|---|---|---|
+| m6_rogue_dhcp | spawn, racks | 26.3 | 38 | 34.8 | 116 | 7050 | 354 | 58 | 423 |
+| m6_rogue_dhcp | spawn, desks | 23.4 | 43 | 29.8 | 51 | 3816 | 289 | 58 | 428 |
+| m6_rogue_dhcp | spawn, east | 27.4 | 36 | 31.9 | 138 | 9230 | 376 | 58 | 434 |
+| m6_rogue_dhcp | east wall, whole room | 30.0 | 33 | 36.4 | 252 | 15328 | 490 | 58 | 442 |
+| m6_rogue_dhcp | west wall, whole room | 29.6 | 34 | 35.8 | 252 | 15328 | 490 | 58 | 442 |
+| m6_rogue_dhcp | at rack A | 20.7 | 48 | 25.6 | 13 | 1218 | 251 | 58 | 428 |
+
+## M7 (December 29, 2026)
+
+`m7_arp_spoof` (task 7.4) reuses M6's layout with a server model in the home
+router's place: 249 draw calls and 15,546 triangles in the whole-room views.
+Room views only. Software renderer, 1280×720, on a different machine session
+from the M6 run, so compare the draw calls, not the frame rates:
+
+| Mission | View | Avg ms | Avg fps | p99 ms | Draw calls | Triangles | Objects | Video MB | RAM MB |
+|---|---|---|---|---|---|---|---|---|---|
+| m7_arp_spoof | spawn, racks | 43.8 | 23 | 50.6 | 111 | 7244 | 552 | 58 | 433 |
+| m7_arp_spoof | spawn, desks | 46.5 | 22 | 53.5 | 51 | 4222 | 492 | 58 | 433 |
+| m7_arp_spoof | spawn, east | 52.1 | 19 | 61.2 | 135 | 9448 | 576 | 58 | 438 |
+| m7_arp_spoof | east wall, whole room | 54.9 | 18 | 68.9 | 249 | 15546 | 690 | 58 | 445 |
+| m7_arp_spoof | west wall, whole room | 53.7 | 19 | 65.3 | 249 | 15546 | 690 | 58 | 447 |
+| m7_arp_spoof | at rack A | 41.8 | 24 | 47.4 | 13 | 1624 | 454 | 58 | 447 |
 
 ## Software-renderer baseline
 

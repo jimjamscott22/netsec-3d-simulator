@@ -155,6 +155,7 @@ func test_every_ping_fail_reason_maps_to_a_curl_error() -> void:
 		R.ADMIN_DOWN: "curl: (28) Failed to connect to 10.0.10.5 port 80: Connection timed out",
 		R.VLAN_MISMATCH: "curl: (28) Failed to connect to 10.0.10.5 port 80: Connection timed out",
 		R.HOST_UNREACHABLE: "curl: (28) Failed to connect to 10.0.10.5 port 80: Connection timed out",
+		R.ARP_BLOCKED: "curl: (28) Failed to connect to 10.0.10.5 port 80: Connection timed out",
 	}
 	for reason: int in R.values():
 		if reason == R.NONE:

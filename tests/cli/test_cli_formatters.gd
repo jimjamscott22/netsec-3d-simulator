@@ -183,6 +183,7 @@ func test_host_help_golden() -> void:
 	assert_str(CliFormatters.host_help()).is_equal(_g([
 		"For more information on a specific command, type HELP command-name",
 		"IPCONFIG       Displays the IP configuration of this computer.",
+		"ARP            Displays who each address on the local network resolves to.",
 		"PING           Tests the connection to another computer.",
 		"CURL           Requests a web page and prints what the server sends back.",
 		"SSH            Opens a secure shell to a router or switch.",

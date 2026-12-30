@@ -36,7 +36,7 @@ Where this spec and the skill disagree on scope or ordering, this spec wins.
 
 - Real packets, real timing, packet loss, or real network access. Nothing
   leaves the game.
-- STP, dynamic routing (OSPF, EIGRP), IPv6, DHCP (planned for M6, §10).
+- STP, dynamic routing (OSPF, EIGRP), IPv6. DHCP came after v1, with M6 (§10).
 - Multiplayer, voice, or a level editor.
 - A full IOS clone. Only the commands the missions need.
 - Copying the reference game's name, branding, or assets. It is inspiration
@@ -139,6 +139,8 @@ These are hard rules. CI fails if any are broken.
 | `set_enable_secret(device_id, secret)` (`""` clears it), `set_user_secret(device_id, username, secret)`, `remove_user(device_id, username)`, `set_domain_name(device_id, name)` (`""` clears it), `generate_rsa_key(device_id)` (`DEFAULT_HOSTNAME` while the hostname is `Router`/`Switch`, then `NO_DOMAIN_NAME`), `set_vty_option(device_id, first, last, option: VtyLine.Option, on)`, `set_vty_password(device_id, first, last, password)`, `set_console_password(device_id, password)` (`""` clears either), `set_console_login(device_id, on)`, `add_static_route(device_id, network, mask, next_hop)` (`INCONSISTENT_MASK`, `NEXT_HOP_IS_SELF`; routers only), `remove_static_route(device_id, network, mask, next_hop = "")` (`""` removes every route to the prefix; `NO_MATCHING_ROUTE`) | `ConfigResult`, as above. Routers and switches only (`WRONG_DEVICE_TYPE` on a host); one-word values (`INVALID_VALUE` otherwise) | M4 |
 | `add_acl_entry(device_id, number, permit, address, wildcard)` (appends to standard list 1-99; repeats change nothing), `remove_acl(device_id, number)` (the whole list), `set_access_group(port, direction: AclEntry.Direction, number)` (`0` clears that direction) | `ConfigResult`; routers and router interfaces only (`WRONG_DEVICE_TYPE` otherwise), `INVALID_VALUE` for a number outside 1-99 or a bad address | M5 |
 | `add_static_nat(device_id, inside_local, inside_global)` (one-to-one; repeats change nothing), `remove_static_nat(device_id, inside_local, inside_global)` (that exact mapping), `set_nat_role(port, role: NatRule.Role)` (`NONE` clears it) | `ConfigResult`; routers and router interfaces only (`WRONG_DEVICE_TYPE` otherwise), `INVALID_VALUE` for a bad address, `NAT_LOCAL_IN_USE` / `NAT_GLOBAL_IN_USE` for a clashing mapping, `NO_MATCHING_NAT` when removing one that does not exist | M5 |
+| `set_dhcp_snooping(device_id, enabled)`, `set_dhcp_snooping_vlan(device_id, vlan_id, enabled)`, `set_dhcp_trust(port, trusted)` | `ConfigResult`; switches and switch ports only (`WRONG_DEVICE_TYPE` otherwise), `INVALID_VALUE` for a bad VLAN. Leases already given are kept | M6 |
+| `lease_check(host_id, server_id)` | `LeaseCheck` (`ok`, `reason`, `problem`, `offered_by`): whether the host has a lease from that server and a renew now would get it again. Changes nothing | M6 |
 | `dhcp_renew(host_id)`, `dhcp_release(host_id)` (PC `ipconfig /renew` and `/release`; they work on a `locked` host), `dhcp_check(host_id)` (what a renew would get now; changes nothing), `host_mac(device_id)` (12 hex digits, display only) | `DhcpResult` (`ok`, `reason`, `changed`, `lease`): `NOT_A_HOST`, `NOT_DHCP`, `MEDIA_DISCONNECTED`, `NO_SERVER` (the old lease stays), `NO_LEASE`. `config_changed` fires for the host on a real change. `set_host_network` makes a DHCP host static | M6 |
 | `connect_link(a: String, b: String)` | `LinkResult` (`ok`, `reason`); uses one spare cable | M1 |
 | `spare_cables()` | `int` (spare cables left) | M1 |
@@ -199,7 +201,7 @@ As defined in the skill, summarized here.
 | --- | --- |
 | `Device` | `id`, `hostname`, `interfaces: Dictionary[String, Interface]`, `enable_secret`, `console_password`, `console_login`, `users`, `vty_lines`, `domain_name`, `has_rsa_key` |
 | `Router` | + `static_routes`, `nat_rules`, `acls`, `dhcp_pool` (M6), `ip_routing = true` |
-| `Switch` | + `vlans: Dictionary[int, String]` (VLAN 1 always exists). Ports have `mode`, `access_vlan`, `trunk_allowed` |
+| `Switch` | + `vlans: Dictionary[int, String]` (VLAN 1 always exists), `dhcp_snooping`, `snooping_vlans`, `snooping_bindings` (M6). Ports have `mode`, `access_vlan`, `trunk_allowed`, `dhcp_trusted` (M6) |
 | `Host` | Single NIC: `ip`, `mask`, `gateway`; `dhcp` and its `lease` (M6) |
 | `Server` | A `Host` + `services`, `files`, `vulns` (M3) |
 | `Interface` | `full_name`, `short_name`, `admin_up`, `ip`, `mask`, `peer` |
@@ -293,6 +295,7 @@ var reply_failed: bool         # the request arrived and only the reply was lost
 | `NO_ROUTE` | A router has no matching route | M1 |
 | `HOST_UNREACHABLE` | Next hop or destination IP is not owned by any reachable device | M1 |
 | `ACL_DENIED` | An ACL dropped the packet | M5 |
+| `ARP_BLOCKED` | Dynamic ARP Inspection dropped an ARP request or reply on the way | M7 |
 
 The reason must be precise: mission hints are keyed on it.
 
@@ -380,8 +383,10 @@ returns errors with JSON paths before any state is built.
 | 3 | `m3_web_patch` | Patch Tuesday | SQL injection and reflected XSS, and how to fix them | Server files, code editor, simulated HTTP |
 
 After v1: `m4_remote_access` ("Remote Hands": static routes between two
-routers, then SSH to the far one; task 4.5) and `m5_nat_acl` (static NAT +
-ACLs). Their CLI commands are already listed in `ios-cli.md`.
+routers, then SSH to the far one; task 4.5), `m5_nat_acl` ("Front Door":
+static NAT + ACLs; task 5.5) and `m6_rogue_dhcp` ("Wrong Turn": a home router's
+DHCP server stopped with DHCP snooping; task 6.5) and `m7_arp_spoof`
+("Middleman": ARP spoofing stopped with Dynamic ARP Inspection; task 7.4). Their CLI commands are already listed in `ios-cli.md`.
 
 ### 7.2 Mission flow
 
@@ -416,6 +421,8 @@ ACLs). Their CLI commands are already listed in `ios-cli.md`.
 | `vuln_patched` | `device`, `vuln` | The vuln's patch region matches one of its `accept` patterns (SPEC §7.5) | M3 |
 | `exploit_test` | `from`, `device`, `vuln`, `expect` (`vulnerable` \| `patched`) | Matches log entries with this `from`, `device` (the server that answered) and `vuln`. `vulnerable`: one such entry got the vulnerable response. `patched`: the vuln is patched now, and the latest such entry got the patched response **and** has the vuln's current `patch_rev` (so evidence from before the latest save doesn't count) | M3 |
 | `no_ping` | `from`, `to_ip`, `expect_reason`, optional `at` | Ping fails with exactly that reason (on device `at`, when given); the validator requires a `ping` objective with the same `from` or `to_ip` | M5 |
+| `dhcp_lease` | `from`, `server` | `from` has a lease from `server`, and a renew now would get that server again (`NetworkSim.lease_check`); a failure sets `lease_reason` and `detail` | M6 |
+| `arp_entry` | `from`, `to` | `from`, asking for `to`'s address on their shared network, is answered by `to` itself (`NetworkSim.arp_check`); a failure sets `arp_reason` and `detail` | M7 |
 | `ssh` | `from`, `to_ip`, `user`, optional `to_device` | SSH preconditions + L3 reachability (`NetworkSim.ssh_check`); a failure names the missing precondition in `ssh_reason` and `detail` | M4 |
 
 **Teaching missions check the intended config, not just the outcome.**
@@ -599,11 +606,12 @@ No real HTTP is sent. It is a lookup over sim state.
   assigns `device_id` and canonical interface names from the device's
   ordered interface list in `Sim.scenario_view()`, in order. Names are never
   typed into scenes by hand, and the world never reads `models.gd`.
-- **Port LEDs:** off (no cable), amber (cable, not oper-up), green (oper-up).
-  They react to `interface_state_changed`.
+- **Port LEDs:** off (no cable), blinking amber (cable, not oper-up), green
+  (oper-up). They react to `interface_state_changed`. Colour is never the
+  only sign: the crosshair label also says the state.
 - **Player:** `CharacterBody3D` with WASD + mouse look, crouch, and an
-  interact raycast. A crosshair prompt names the target ("Fa0/2 — S1",
-  "Open console").
+  interact raycast. A crosshair prompt names the target and a port's state
+  ("Fa0/2 — S1 · down", "Open console").
 
 ### 8.2 Cabling
 
@@ -642,6 +650,12 @@ or removes cable meshes to match.
 UI scripts read state only through `Sim` and react to its signals. No UI
 script stores its own copy of network truth.
 
+The interface scales with the window from a 1280×720 base. Settings holds the
+volume, mouse sensitivity, inverted look, console text size and the key
+bindings. `ui/sfx.gd` plays short cues, synthesized in code, for cabling,
+link up, a refused cable, a passed objective, the mission's end and ping
+replies.
+
 ### 8.4 Input map
 
 | Action | Default |
@@ -653,6 +667,9 @@ script stores its own copy of network truth.
 | Hint | H |
 | Objectives toggle | Tab (outside terminal) |
 | Crouch | Ctrl |
+
+Every key above except Esc can be rebound under Settings → Controls. Binding a
+key that another action uses swaps the two.
 
 ### 8.5 Saving
 
@@ -707,13 +724,15 @@ Run tests:
   M2 with an optional "block the attacker with an ACL" bonus objective (done:
   M2 gained an edge router EDGE and a locked provider side; the bonus unlocks
   once the attacker's IP is reported).
-- **M6 Rogue DHCP (planned):** DHCP leases, DHCP snooping, a `dhcp_lease`
+- **M6 Rogue DHCP:** DHCP leases, DHCP snooping, a `dhcp_lease`
   objective ([design](superpowers/specs/2026-12-27-m6-rogue-dhcp-design.md)).
+- **M7 ARP spoofing:** who answers ARP, `arp -a`, Dynamic ARP Inspection, an
+  `arp_entry` objective
+  ([design](superpowers/specs/2026-12-29-m7-arp-spoofing-design.md)).
 - **Real backend (stretch):** a `NetworkBackend` interface so a terminal can
   attach to real FRRouting or VyOS containers in a homelab instead of the sim.
   The core stays the default backend.
-- More missions: DHCP starvation, ARP spoofing, firewall rules, phishing
-  triage.
+- More missions: DHCP starvation, firewall rules, phishing triage.
 
 ---
 

@@ -8,7 +8,7 @@ extends RefCounted
 ## ACLs with `ip access-group` and `show access-lists` (task 5.1), and static
 ## NAT with `show ip nat translations` (task 5.2), and console passwords
 ## (`line console 0`, `password`, `login`), and a router's
-## `show ip dhcp binding` (task 6.2). Routers and switches get separate command tables, so a command that only exists on the
+## `show ip dhcp binding` (task 6.2), and DHCP snooping on switches (task 6.3). Routers and switches get separate command tables, so a command that only exists on the
 ## other kind is rejected by the parser with the `^` marker, as on IOS. Context
 ## rules the parser can't see (a subinterface-only command on a physical port)
 ## are checked in the handlers. Handlers change state only through NetworkSim.
@@ -18,6 +18,7 @@ const G: CliMode.Id = CliMode.Id.GLOBAL_CONFIG
 const IFACE: CliMode.Id = CliMode.Id.INTERFACE_CONFIG
 const VLAN: CliMode.Id = CliMode.Id.VLAN_CONFIG
 const LINE: CliMode.Id = CliMode.Id.LINE_CONFIG
+const ARP_ACL: CliMode.Id = CliMode.Id.ARP_ACL_CONFIG
 ## `context_line()` in `line console 0`.
 const CONSOLE_LINE: String = "console 0"
 
@@ -115,7 +116,114 @@ static func build_switch_registry() -> CommandRegistry:
 	reg.describe(IFACE, "switchport access vlan", "Set VLAN when interface is in access mode")
 	_add_show(reg, "show vlan brief", _h_show_vlan_brief, "VTP all VLAN status in brief")
 	_describe_show(reg, "show vlan", "VTP VLAN status")
+	_register_snooping(reg)
+	_register_arp(reg)
 	return reg
+
+
+## Dynamic ARP Inspection and ARP access lists (M7), switches only.
+static func _register_arp(reg: CommandRegistry) -> void:
+	_add(reg, G, "ip arp inspection vlan <vlan-id>", _h_arp_vlan, "Enable ARP inspection on a VLAN", true)
+	_add(reg, G, "ip arp inspection filter <word> vlan <vlan-id>", _h_arp_filter, "ARP access list to check a VLAN against", true)
+	reg.describe(G, "ip arp", "IP ARP global configuration commands")
+	reg.describe(G, "ip arp inspection", "ARP inspection")
+	reg.describe(G, "ip arp inspection vlan", "Enable ARP inspection on a VLAN")
+	reg.describe(G, "ip arp inspection filter", "ARP access list to check a VLAN against")
+	_add(reg, IFACE, "ip arp inspection trust", _h_arp_trust, "Trust ARP arriving on this port", true)
+	reg.describe(IFACE, "ip arp", "Configure ARP features")
+	reg.describe(IFACE, "ip arp inspection", "ARP inspection")
+	_add(reg, G, "arp access-list <word>", _h_arp_acl, "Name of the ARP access list", true)
+	reg.describe(G, "arp", "Set a static ARP entry")
+	reg.describe(G, "arp access-list", "Name an ARP access list")
+	reg.register(ARP_ACL, "permit ip host <ipv4> mac host <mac>", _h_arp_permit, "Sender MAC address", true)
+	reg.register(ARP_ACL, "deny ip host <ipv4> mac host <mac>", _h_arp_deny, "Sender MAC address", true)
+	for verb: String in ["permit", "deny"]:
+		reg.describe(ARP_ACL, verb, "Specify packets to " + ("forward" if verb == "permit" else "reject"))
+		reg.describe(ARP_ACL, verb + " ip", "Specify sender IP address")
+		reg.describe(ARP_ACL, verb + " ip host", "Single sender host")
+		reg.describe(ARP_ACL, verb + " ip host <ipv4> mac", "Specify sender MAC address")
+	_add_show(reg, "show ip arp inspection", _h_show_arp_inspection, "ARP inspection")
+	_add_show(reg, "show ip arp inspection log", _h_show_arp_log, "ARP messages being dropped")
+	_add_show(reg, "show arp access-list", _h_show_arp_acl, "ARP access lists")
+	_describe_show(reg, "show ip arp", "IP ARP table")
+	_describe_show(reg, "show arp", "ARP table")
+
+
+static func _h_arp_vlan(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if args.is_empty():
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	return _rejected(ctx.sim().set_arp_inspection_vlan(ctx.device_id(), args[0], not negated), _first_word(negated))
+
+
+## `no` removes the filter only when it names the list that is applied.
+static func _h_arp_filter(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if args.size() < 2:
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	var sw: Switch = ctx.sim().get_device(ctx.device_id()) as Switch
+	if negated and sw.arp_filters.get(args[1], "") != args[0]:
+		return CliResult.ok_output("")
+	return _rejected(ctx.sim().set_arp_filter(ctx.device_id(), "" if negated else args[0], args[1]), _first_word(negated))
+
+
+static func _h_arp_trust(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
+	return _rejected(ctx.sim().set_arp_trust(_port(ctx), not negated), _first_word(negated))
+
+
+static func _h_arp_acl(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	if args.is_empty():
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	if negated:
+		return _rejected(ctx.sim().remove_arp_acl(ctx.device_id(), args[0]), 1)
+	var r: ConfigResult = ctx.sim().add_arp_acl(ctx.device_id(), args[0])
+	if r.ok:
+		ctx.enter_arp_acl(args[0])
+	return _rejected(r, 0)
+
+
+static func _h_arp_permit(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	return _arp_entry(ctx, args, true, negated)
+
+
+static func _h_arp_deny(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	return _arp_entry(ctx, args, false, negated)
+
+
+static func _arp_entry(ctx: CliSession, args: Array, permit: bool, negated: bool) -> CliResult:
+	if args.size() < 2:
+		return CliResult.failure(CommandRegistry.ERR_INCOMPLETE)
+	var ip: String = IPv4.format(args[0])
+	var r: ConfigResult
+	if negated:
+		r = ctx.sim().remove_arp_acl_entry(ctx.device_id(), ctx.context_arp_acl(), permit, ip, args[1])
+	else:
+		r = ctx.sim().add_arp_acl_entry(ctx.device_id(), ctx.context_arp_acl(), permit, ip, args[1])
+	return _rejected(r, _first_word(negated))
+
+
+static func _h_show_arp_inspection(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.arp_inspection(ctx.sim().get_device(ctx.device_id()) as Switch))
+
+
+static func _h_show_arp_log(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.arp_inspection_log(ctx.sim(), ctx.device_id()))
+
+
+static func _h_show_arp_acl(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.arp_access_lists(ctx.sim().get_device(ctx.device_id()) as Switch))
+
+
+static func _register_snooping(reg: CommandRegistry) -> void:
+	_add(reg, G, "ip dhcp snooping", _h_snooping, "DHCP Snooping", true)
+	_add(reg, G, "ip dhcp snooping vlan <vlan-id>", _h_snooping_vlan, "DHCP Snooping vlan", true)
+	reg.describe(G, "ip dhcp", "Configure DHCP server and relay parameters")
+	reg.describe(G, "ip dhcp snooping vlan", "DHCP Snooping vlan")
+	_add(reg, IFACE, "ip dhcp snooping trust", _h_snooping_trust, "DHCP Snooping trust config", true)
+	reg.describe(IFACE, "ip", "Interface Internet Protocol config commands")
+	reg.describe(IFACE, "ip dhcp", "Configure DHCP parameters for this interface")
+	reg.describe(IFACE, "ip dhcp snooping", "DHCP Snooping")
+	_add_show(reg, "show ip dhcp snooping", _h_show_snooping, "DHCP snooping")
+	_add_show(reg, "show ip dhcp snooping binding", _h_show_snooping_binding, "DHCP snooping bindings")
+	_describe_show(reg, "show ip dhcp", "Show items in the DHCP database")
 
 
 static func _register_common(reg: CommandRegistry) -> void:
@@ -434,6 +542,26 @@ static func _h_show_nat_translations(ctx: CliSession, _args: Array, _negated: bo
 
 static func _h_show_dhcp_binding(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
 	return CliResult.ok_output(CliFormatters.dhcp_bindings(ctx.sim(), ctx.sim().get_device(ctx.device_id()) as Router))
+
+
+static func _h_snooping(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
+	return _rejected(ctx.sim().set_dhcp_snooping(ctx.device_id(), not negated), _first_word(negated))
+
+
+static func _h_snooping_vlan(ctx: CliSession, args: Array, negated: bool) -> CliResult:
+	return _rejected(ctx.sim().set_dhcp_snooping_vlan(ctx.device_id(), args[0], not negated), _first_word(negated))
+
+
+static func _h_snooping_trust(ctx: CliSession, _args: Array, negated: bool) -> CliResult:
+	return _rejected(ctx.sim().set_dhcp_trust(_port(ctx), not negated), _first_word(negated))
+
+
+static func _h_show_snooping(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.dhcp_snooping(ctx.sim().get_device(ctx.device_id()) as Switch))
+
+
+static func _h_show_snooping_binding(ctx: CliSession, _args: Array, _negated: bool) -> CliResult:
+	return CliResult.ok_output(CliFormatters.dhcp_snooping_bindings(ctx.sim(), ctx.sim().get_device(ctx.device_id()) as Switch))
 
 
 static func _h_encapsulation(ctx: CliSession, args: Array, _negated: bool) -> CliResult:

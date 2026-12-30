@@ -137,6 +137,7 @@ static func _apply_host(host: Host, cfg: Dictionary) -> void:
 	host.gateway = cfg.get("gateway", "")
 	host.locked = cfg.get("locked", false)
 	host.dhcp = cfg.get("dhcp", false)  # NetworkSim gets the lease once the links exist
+	host.arp_spoof.assign(cfg.get("arp_spoof", []))
 	if host is Server:
 		_apply_server(host as Server, cfg)
 
@@ -166,6 +167,14 @@ static func _apply_switch(s: Switch, cfg: Dictionary) -> void:
 	var interfaces: Dictionary = cfg.get("interfaces", {})
 	for written: String in interfaces:
 		_apply_interface(s.interface(written), interfaces[written])
+	if cfg.has("dhcp_snooping"):
+		var snooping: Dictionary = cfg["dhcp_snooping"]
+		s.dhcp_snooping = true
+		for vlan: Variant in snooping["vlans"]:
+			s.snooping_vlans.append(ScenarioFields.to_int(vlan))
+		s.snooping_vlans.sort()
+		for port: String in snooping["trusted_ports"]:
+			s.interface(port).dhcp_trusted = true
 
 
 ## Physical interfaces first, then subinterfaces, which need their parent to exist.

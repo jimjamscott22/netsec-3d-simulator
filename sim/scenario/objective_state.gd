@@ -5,7 +5,7 @@ extends RefCounted
 ## changing one has no effect on the sim or on later calls. It carries no
 ## `equals` value or any other answer.
 
-enum Type { PING, CONFIG, REPORT, VULN_PATCHED, EXPLOIT_TEST, SSH, NO_PING }
+enum Type { PING, CONFIG, REPORT, VULN_PATCHED, EXPLOIT_TEST, SSH, NO_PING, DHCP_LEASE, ARP_ENTRY }
 
 var id: String
 var type: Type = Type.PING
@@ -30,7 +30,12 @@ var fail_reason: PingResult.FailReason = PingResult.FailReason.NONE
 ## `ssh` objectives only: the first missing SSH precondition, else NONE.
 ## UNREACHABLE comes with `fail_reason`.
 var ssh_reason: SshResult.FailReason = SshResult.FailReason.NONE
-## The scenario's hint for `fail_reason` or `ssh_reason`, or "".
+## `dhcp_lease` objectives only: why the lease doesn't count yet, else NONE.
+var lease_reason: LeaseCheck.FailReason = LeaseCheck.FailReason.NONE
+## `arp_entry` objectives only: why the answer isn't the right one, else NONE.
+var arp_reason: ArpResult.Reason = ArpResult.Reason.NONE
+## The scenario's hint for `fail_reason`, `ssh_reason`, `lease_reason` or
+## `arp_reason`, or "".
 var hint: String = ""
 ## Short status, such as "reached, but not through R1" or "re-run the exploit
 ## since your last save". "" when there is none.

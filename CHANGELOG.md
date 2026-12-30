@@ -17,10 +17,41 @@ workflow uses the section as the release notes and refuses a tag that has none
 
 ### Added
 
-- `ipconfig /all`, `/release` and `/renew` on PCs, and `show ip dhcp binding` on
-  routers. No mission uses DHCP yet; mission 6 will (#56).
+- Mission 7, "Middleman": a box at reception answers ARP for the gateway and
+  the staff PCs and reads their traffic. Spot it with `arp -a` and stop it with
+  Dynamic ARP Inspection on the staff switch.
+- `arp -a` on PCs, and `ip arp inspection`, `arp access-list` and their `show`
+  commands on switches.
+- Sounds for cabling, a link coming up, a refused cable, an objective passing,
+  the mission ending and ping replies. The Volume setting now controls them.
+- A Console text size setting (Normal, Large, Extra large) for the terminal,
+  log viewer and code editor.
+- Rebindable keys (Settings, then Controls) and an Invert mouse look setting.
 
-## [1.0.0-rc.2] - 2026-12-23
+### Changed
+
+- A port's label says whether its link is up, down, reserved or has no cable,
+  and the light on a plugged port that is down blinks, so colour isn't the
+  only sign.
+- The interface now grows with the window, so text stays readable on large and
+  high-resolution screens.
+
+## [1.0.0-rc.3] - 2026-12-29
+
+Six missions: the third release candidate adds mission 6.
+
+### Added
+
+- Mission 6, "Wrong Turn": staff PCs get their addresses from a home router
+  someone plugged in at reception. Find it with `ipconfig /all` and stop it with
+  DHCP snooping on the staff switch (#58, #59).
+
+### Changed
+
+- The main menu opens on the next mission to play, scrolled into view, instead
+  of always on mission 1 (#59).
+
+## [1.0.0-rc.2] - 2026-12-28
 
 Five missions: the second release candidate adds missions 4 and 5.
 
@@ -45,6 +76,11 @@ Five missions: the second release candidate adds missions 4 and 5.
   commands in user EXEC mode (#52).
 - The build's version in the corner of the main menu (#53).
 - The web demo deploys to GitHub Pages on a stable release tag (#36).
+- DHCP, not used by a mission yet: `ipconfig /all`, `/release` and `/renew` on
+  PCs and `show ip dhcp binding` on routers (#55, #56), and DHCP snooping on
+  switches with `ip dhcp snooping`, `ip dhcp snooping vlan`,
+  `ip dhcp snooping trust`, `show ip dhcp snooping` and its `binding` table
+  (#57). The notes on the GitHub release left these out.
 
 ### Changed
 
@@ -74,6 +110,7 @@ The first release candidate, with three missions.
   and debrief cards; the mission HUD.
 - Windows, Linux and Web builds.
 
-[Unreleased]: https://github.com/jimjamscott22/netsec-3d-simulator/compare/v1.0.0-rc.2...HEAD
+[Unreleased]: https://github.com/jimjamscott22/netsec-3d-simulator/compare/v1.0.0-rc.3...HEAD
+[1.0.0-rc.3]: https://github.com/jimjamscott22/netsec-3d-simulator/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/jimjamscott22/netsec-3d-simulator/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/jimjamscott22/netsec-3d-simulator/releases/tag/v1.0.0-rc.1
