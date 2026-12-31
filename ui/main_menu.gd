@@ -4,6 +4,7 @@ extends Control
 ## select, Settings, Credits and Quit. One row per mission from `Sim.scenario_catalog()`, in
 ## `sequence` order, each with its status (Completed, Not started, or Locked until
 ## the mission before it is completed in the saved progress) and a Start button.
+## A mission with a bonus objective also shows a star under its status.
 ## The rows scroll once they no longer fit the window, so Quit stays on screen.
 ##
 ## It opens the player's save (`Progress.open()`) the first time it appears,
@@ -31,7 +32,14 @@ const MISSIONS_MIN_HEIGHT: float = 120.0
 ## Room between the rows and the scroll bar, while there is one.
 const SCROLL_BAR_GAP: int = 8
 
-## One entry per listed mission: `{id, title, locked, title_label, status_label, button}`.
+## Earned bonus star and its words.
+const BONUS: Color = Color(0.95, 0.78, 0.30)
+const BONUS_EARNED: String = "Bonus earned"
+const BONUS_NOT_EARNED: String = "Bonus not earned"
+
+## One entry per listed mission: `{id, title, locked, completed, panel,
+## title_label, status_label, bonus_label, bonus_star, button}`; the two bonus
+## ones are null for a mission without a bonus.
 var _rows: Array[Dictionary] = []
 var _column: VBoxContainer
 var _missions_scroll: ScrollContainer
@@ -181,6 +189,19 @@ func mission_title_text(index: int = 0) -> String:
 ## "Completed", "Not started" or "Locked" for the mission at `index`.
 func mission_status_text(index: int = 0) -> String:
 	return (_rows[index]["status_label"] as Label).text if index < _rows.size() else ""
+
+
+## "Bonus earned" or "Bonus not earned" for the mission at `index`; "" when it has
+## no bonus.
+func mission_bonus_text(index: int = 0) -> String:
+	if index >= _rows.size() or _rows[index]["bonus_label"] == null:
+		return ""
+	return (_rows[index]["bonus_label"] as Label).text
+
+
+## The bonus star of the mission at `index`, or null when it has no bonus.
+func mission_bonus_star(index: int = 0) -> BonusStar:
+	return _rows[index]["bonus_star"] if index < _rows.size() else null
 
 
 func is_mission_locked(index: int) -> bool:
@@ -360,8 +381,28 @@ func _add_row(mission: ScenarioSummary, index: int, locked: bool, completed: Arr
 	var done: bool = completed.has(mission.id)
 	var status_text: String = "Locked" if locked else ("Completed" if done else "Not started")
 	var status: Label = _label(status_text, DONE if done else MUTED, 14)
-	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(status)
+	status.size_flags_horizontal = Control.SIZE_SHRINK_END
+	# Status over the bonus line: the two are no taller than number and title.
+	var state := VBoxContainer.new()
+	state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	state.add_theme_constant_override("separation", 2)
+	state.add_child(status)
+	row.add_child(state)
+	var bonus_label: Label = null
+	var bonus_star: BonusStar = null
+	if mission.has_bonus:
+		var earned: bool = Progress.is_bonus_earned(mission.id)
+		var color: Color = BONUS if earned else MUTED
+		var line := HBoxContainer.new()
+		line.size_flags_horizontal = Control.SIZE_SHRINK_END
+		line.add_theme_constant_override("separation", 5)
+		bonus_star = BonusStar.new()
+		bonus_star.earned = earned
+		bonus_star.color = color
+		line.add_child(bonus_star)
+		bonus_label = _label(BONUS_EARNED if earned else BONUS_NOT_EARNED, color, 12)
+		line.add_child(bonus_label)
+		state.add_child(line)
 
 	var button := Button.new()
 	button.text = "Start"
@@ -375,6 +416,7 @@ func _add_row(mission: ScenarioSummary, index: int, locked: bool, completed: Arr
 	_rows.append({
 		"id": mission.id, "title": mission.title, "locked": locked, "completed": done, "panel": panel,
 		"title_label": title, "status_label": status, "button": button,
+		"bonus_label": bonus_label, "bonus_star": bonus_star,
 	})
 
 
